@@ -130,6 +130,23 @@ class LoeScheduleParserTest {
     }
 
     @Test
+    fun rejectsDatesOutsideTwoDaysAfterPublication() {
+        assertRejected(document.replaceLine("на 16.12.2026", "на 14.12.2026"), "14.12.2026")
+        assertRejected(document.replaceLine("на 16.12.2026", "на 18.12.2026"), "18.12.2026")
+        assertRejected(document.replaceLine("на 16.12.2026", "на 16.12.2027"), "16.12.2027")
+    }
+
+    @Test
+    fun acceptsDatesFromPublicationDayToTwoDaysLater() {
+        // The document was published on 15.12.2026.
+        for (day in 15..17) {
+            val v = LoeScheduleParser.parse(document.replaceLine("на 16.12.2026", "на $day.12.2026"))!!
+
+            assertEquals(LocalDate(2026, 12, day), v.date)
+        }
+    }
+
+    @Test
     fun rejectsExtraLine() = assertRejected(document.replace("</div>", "<p>Увага!</p></div>"), "Увага!")
 
     @Test

@@ -1,7 +1,9 @@
 package party.orlyk.outages.core.source.loe
 
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.plus
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.ScheduleParseException
@@ -16,10 +18,14 @@ import party.orlyk.outages.core.source.ScheduleParseException
  * each either "Група X.Y. Електроенергія є." or
  * "Група X.Y. Електроенергії немає з HH:MM до HH:MM[, з HH:MM до HH:MM…]." Anything else is
  * rejected rather than interpreted, except markup between paragraphs (`<div>`, a stray `</br>`),
- * which is ignored.
+ * which is ignored. A schedule dated before the day it was published or more than two days
+ * after it is rejected too, because only a typo in the date produces one.
  */
 object LoeScheduleParser {
     const val SOURCE_ID = "loe"
+
+    /** The latest schedule date accepted, in days after the publication date; LOE's archive never exceeds 1. */
+    private const val MAX_DAYS_AHEAD = 2
 
     /** The twelve LOE outage groups, "1.1" through "6.2". */
     val GROUPS: List<String> = (1..6).flatMap { listOf("$it.1", "$it.2") }
@@ -46,7 +52,8 @@ object LoeScheduleParser {
      * @throws ScheduleParseException for any other deviation from the format: an unrecognised
      * line or text outside the paragraphs, a missing, duplicate or unknown group, a time
      * that does not exist ("24:00" is valid only as a range end), an empty or reversed range,
-     * or ranges that overlap or are out of order.
+     * ranges that overlap or are out of order, or a date before the publication date or more than
+     * two days after it.
      */
     fun parse(rawHtml: String): ScheduleVersion? {
         if (rawHtml.isBlank()) return null
@@ -66,6 +73,9 @@ object LoeScheduleParser {
 
         val date = parseDate(lines[0])
         val publishedAt = parsePublishedAt(lines[1])
+        if (date < publishedAt.date || date > publishedAt.date.plus(MAX_DAYS_AHEAD, DateTimeUnit.DAY)) {
+            fail("date is not within $MAX_DAYS_AHEAD days after publication on ${publishedAt.date}", lines[0])
+        }
         val groups = LinkedHashMap<String, List<TimeRange>>()
         for (line in lines.drop(2)) {
             val (group, ranges) = parseGroupLine(line)
