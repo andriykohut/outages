@@ -14,8 +14,8 @@ import kotlinx.datetime.LocalDateTime
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.io.TempDir
-import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.source.ArchiveResult
+import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceRateLimitedException
@@ -42,9 +42,9 @@ class PollLoopTest {
     private val push = RecordingPushSender()
     private val start = Instant.parse("2026-12-16T10:00:00Z")
 
-    private val fetchFailure: () -> List<ScheduleVersion> = { throw SourceFetchException("down") }
-    private val parseFailure: () -> List<ScheduleVersion> = { throw ScheduleParseException("unknown line") }
-    private val success: () -> List<ScheduleVersion> = { emptyList() }
+    private val fetchFailure: () -> CurrentResult = { throw SourceFetchException("down") }
+    private val parseFailure: () -> CurrentResult = { CurrentResult(emptyList(), listOf(ScheduleParseException("unknown line"))) }
+    private val success: () -> CurrentResult = { CurrentResult(emptyList(), emptyList()) }
 
     @BeforeEach
     fun openStore() {
@@ -60,7 +60,7 @@ class PollLoopTest {
     }
 
     /** Makes the source answer successive fetches with [outcomes], then succeed; returns the seconds at which each fetch happened. */
-    private fun TestScope.scriptPolls(vararg outcomes: () -> List<ScheduleVersion>): List<Long> {
+    private fun TestScope.scriptPolls(vararg outcomes: () -> CurrentResult): List<Long> {
         val remaining = ArrayDeque(outcomes.toList())
         val pollTimes = mutableListOf<Long>()
         source.respond = {

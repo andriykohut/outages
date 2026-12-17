@@ -53,14 +53,25 @@ interface ScheduleSource {
      * Fetches the schedules the source currently publishes, one version per published date;
      * a date the source has not published yet is absent from the result.
      *
+     * A published document that is not in the format the parser knows, meaning the source changed
+     * its format, does not fail the call: its [ScheduleParseException] is returned in
+     * [CurrentResult.parseFailures] next to the versions of the documents that did parse.
+     *
      * @throws SourceFetchException when the fetch itself failed, so the source's data is unknown;
      * [SourceRateLimitedException] when the source asks the caller to slow down.
-     * @throws ScheduleParseException when the fetch succeeded but a published document is not in
-     * the format the parser knows, meaning the source changed its format. It is not a
-     * [SourceFetchException]; callers report it separately from fetch failures.
      */
-    suspend fun fetchCurrent(): List<ScheduleVersion>
+    suspend fun fetchCurrent(): CurrentResult
 }
+
+/**
+ * What [ScheduleSource.fetchCurrent] read: the [versions] whose documents parsed, one per published
+ * date, and a [ScheduleParseException] for each published document that did not. Callers report
+ * [parseFailures] separately from fetch failures.
+ */
+data class CurrentResult(
+    val versions: List<ScheduleVersion>,
+    val parseFailures: List<ScheduleParseException>,
+)
 
 /** A source that can also list the schedules it published earlier. */
 interface ArchiveSource {

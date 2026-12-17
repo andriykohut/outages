@@ -80,10 +80,31 @@ class LoeSourceTest {
                     ),
                 )
 
-            val versions = loe.source.fetchCurrent()
+            val versions = loe.source.fetchCurrent().versions
 
             assertEquals(listOf(LocalDate(2026, 12, 16)), versions.map { it.date })
             assertEquals(listOf("/menu_items/238", "/menu_items/256"), loe.requested)
+        }
+
+    @Test
+    fun parseFailureInOneDocumentKeepsTheOther() =
+        test {
+            val knownLine = "Група 1.1. Електроенергії немає з 12:30 до 16:30."
+            val unknownLine = "Група 1.1. Відключення за ГАВ."
+            require(knownLine in document)
+            val loe =
+                FakeLoe(
+                    mapOf(
+                        "/menu_items/238" to ok(item(238, "Today", document.replace(knownLine, unknownLine))),
+                        "/menu_items/256" to ok(item(256, "Tomorrow", document.replace("на 16.12.2026", "на 17.12.2026"))),
+                    ),
+                )
+
+            val current = loe.source.fetchCurrent()
+
+            assertEquals(listOf(LocalDate(2026, 12, 17)), current.versions.map { it.date })
+            val failure = current.parseFailures.single()
+            assertTrue(unknownLine in failure.message.orEmpty(), "message was: ${failure.message}")
         }
 
     @Test
@@ -99,7 +120,7 @@ class LoeSourceTest {
                     ),
                 )
 
-            val versions = loe.source.fetchCurrent()
+            val versions = loe.source.fetchCurrent().versions
             loe.source.fetchCurrent()
 
             assertEquals(1, versions.size)
@@ -129,7 +150,7 @@ class LoeSourceTest {
                     ),
                 )
 
-            val versions = loe.source.fetchCurrent()
+            val versions = loe.source.fetchCurrent().versions
 
             assertEquals(listOf(LocalDate(2026, 12, 16)), versions.map { it.date })
             assertEquals(listOf("/menu_items/238", "/menus", "/menu_items/300", "/menu_items/256"), loe.requested)

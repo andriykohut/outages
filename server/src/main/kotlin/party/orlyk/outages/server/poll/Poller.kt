@@ -34,25 +34,28 @@ class Poller(
     private val sourceId get() = source.info.id
 
     /**
-     * Fetches the source's current schedules, stores the new ones, sends the pushes they call for
-     * and marks the source as fetched successfully.
+     * Fetches the source's current schedules, stores the new ones and sends the pushes they call for.
+     * The source is marked as fetched successfully only when every published document was understood.
      *
-     * @throws SourceFetchException if the fetch failed.
-     * @throws ScheduleParseException if the source's format was not understood.
-     * Either way the failure is first recorded as the source's last error, so the caller can back off.
+     * @throws SourceFetchException if the fetch failed; nothing is stored.
+     * @throws ScheduleParseException if a published document was not understood, after the documents
+     * that were understood have been stored and pushed. Its message joins those of every such document.
+     * Either way the failure is first recorded as the source's last error.
      */
     suspend fun pollOnce() {
-        val versions =
+        val current =
             try {
                 source.fetchCurrent()
             } catch (e: SourceFetchException) {
                 recordError(e)
                 throw e
-            } catch (e: ScheduleParseException) {
-                recordError(e)
-                throw e
             }
-        versions.forEach { handle(it) }
+        current.versions.forEach { handle(it) }
+        if (current.parseFailures.isNotEmpty()) {
+            val failure = ScheduleParseException(current.parseFailures.joinToString("; ") { it.message.orEmpty() })
+            recordError(failure)
+            throw failure
+        }
         store.markSuccess(sourceId, clock.now())
     }
 

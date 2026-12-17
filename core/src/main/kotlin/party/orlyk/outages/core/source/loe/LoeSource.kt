@@ -4,6 +4,7 @@ import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.source.ArchiveResult
 import party.orlyk.outages.core.source.ArchiveSource
 import party.orlyk.outages.core.source.Capability
+import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.SourceFetchException
@@ -29,15 +30,23 @@ class LoeSource(
 
     /**
      * Returns the parsed Today and Tomorrow schedules, in that order, leaving out an item whose
-     * document is empty because LOE has not published it yet.
-     *
-     * @throws ScheduleParseException when a published document does not parse.
+     * document is empty because LOE has not published it yet. Both items are fetched even when the
+     * first does not parse; each document that does not parse is reported in
+     * [CurrentResult.parseFailures].
      */
-    override suspend fun fetchCurrent(): List<ScheduleVersion> =
-        listOfNotNull(
-            parse(fetchItem(TODAY_ITEM_NAME, LoeItemIds::today, ITEM_MAX_BYTES)),
-            parse(fetchItem(TOMORROW_ITEM_NAME, LoeItemIds::tomorrow, ITEM_MAX_BYTES)),
-        )
+    override suspend fun fetchCurrent(): CurrentResult {
+        val versions = mutableListOf<ScheduleVersion>()
+        val parseFailures = mutableListOf<ScheduleParseException>()
+        for ((name, idOf) in listOf(TODAY_ITEM_NAME to LoeItemIds::today, TOMORROW_ITEM_NAME to LoeItemIds::tomorrow)) {
+            val item = fetchItem(name, idOf, ITEM_MAX_BYTES)
+            try {
+                parse(item)?.let(versions::add)
+            } catch (e: ScheduleParseException) {
+                parseFailures += e
+            }
+        }
+        return CurrentResult(versions, parseFailures)
+    }
 
     /**
      * Returns the archived versions that parse; children with an empty document are skipped and

@@ -10,6 +10,7 @@ import party.orlyk.outages.core.api.PushPayload
 import party.orlyk.outages.core.api.PushType
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.loe.LoeScheduleParser
@@ -292,10 +293,27 @@ class PollerTest {
     @Test
     fun parseErrorIsRecorded() =
         runTest {
-            source.respond = { throw ScheduleParseException("unknown line") }
+            source.respond = {
+                CurrentResult(emptyList(), listOf(ScheduleParseException("unknown line"), ScheduleParseException("missing groups: 6.2")))
+            }
+
+            val failure = assertFailsWith<ScheduleParseException> { poller.pollOnce() }
+
+            assertEquals("unknown line; missing groups: 6.2", failure.message)
+            assertEquals("unknown line; missing groups: 6.2", store.health("loe").lastError)
+            assertNull(store.health("loe").lastSuccess)
+        }
+
+    @Test
+    fun parseFailureInOneDocumentStillStoresAndPushesTheOther() =
+        runTest {
+            val tomorrowSchedule = scheduleVersion(tomorrow, at(16, 18, 5))
+            source.respond = { CurrentResult(listOf(tomorrowSchedule), listOf(ScheduleParseException("unknown line"))) }
 
             assertFailsWith<ScheduleParseException> { poller.pollOnce() }
 
+            assertEquals(tomorrowSchedule, store.latest("loe", tomorrow))
+            assertPublishedToEveryGroup(tomorrowSchedule)
             assertEquals("unknown line", store.health("loe").lastError)
             assertNull(store.health("loe").lastSuccess)
         }

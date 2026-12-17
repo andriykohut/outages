@@ -11,6 +11,7 @@ import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.ArchiveResult
 import party.orlyk.outages.core.source.ArchiveSource
+import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.loe.LoeScheduleParser
 import party.orlyk.outages.core.source.loe.LoeSource
@@ -42,13 +43,13 @@ internal class FakeScheduleSource : ScheduleSource {
     var calls = 0
         private set
 
-    var respond: suspend () -> List<ScheduleVersion> = { emptyList() }
+    var respond: suspend () -> CurrentResult = { CurrentResult(emptyList(), emptyList()) }
 
     fun serve(vararg versions: ScheduleVersion) {
-        respond = { versions.toList() }
+        respond = { CurrentResult(versions.toList(), emptyList()) }
     }
 
-    override suspend fun fetchCurrent(): List<ScheduleVersion> {
+    override suspend fun fetchCurrent(): CurrentResult {
         calls++
         return respond()
     }
