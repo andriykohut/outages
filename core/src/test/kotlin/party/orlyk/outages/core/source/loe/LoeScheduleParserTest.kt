@@ -132,9 +132,16 @@ class LoeScheduleParserTest {
         assertRejected(document.withLine11("Група 1.1. <i>Електроенергія є.</i>"), "<i>")
 
     @Test
+    fun ignoresMarkupBetweenParagraphs() {
+        val withStrayTags = document.replaceLine(publishedLine, "$publishedLine</br><br/>\n<br>")
+
+        assertEquals(LoeScheduleParser.parse(document), LoeScheduleParser.parse(withStrayTags))
+    }
+
+    @Test
     fun rejectsContentOutsideParagraphs() {
         assertRejected(document.replace("</div>", "Увага!</div>"), "Увага!")
-        assertRejected(document.replaceLine(publishedLine, "$publishedLine</br>"), "</br>")
+        assertRejected(document.replaceLine(publishedLine, "$publishedLine</br>Увага!"), "Увага!")
     }
 
     @Test

@@ -15,7 +15,8 @@ import party.orlyk.outages.core.source.ScheduleParseException
  * ("Інформація станом на HH:MM DD.MM.YYYY"), then one line per group of [GROUPS] in any order,
  * each either "Група X.Y. Електроенергія є." or
  * "Група X.Y. Електроенергії немає з HH:MM до HH:MM[, з HH:MM до HH:MM…]." Anything else is
- * rejected rather than interpreted.
+ * rejected rather than interpreted, except markup between paragraphs (`<div>`, a stray `</br>`),
+ * which is ignored.
  */
 object LoeScheduleParser {
     const val SOURCE_ID = "loe"
@@ -24,7 +25,7 @@ object LoeScheduleParser {
     val GROUPS: List<String> = (1..6).flatMap { listOf("$it.1", "$it.2") }
 
     private val PARAGRAPH = Regex("<p>(.*?)</p>", RegexOption.DOT_MATCHES_ALL)
-    private val DIV_TAG = Regex("</?div>")
+    private val TAG = Regex("<[^>]*>")
     private val BOLD_TAG = Regex("</?b>")
     private val DATE_LINE = Regex("""Графік погодинних відключень на (\d{2})\.(\d{2})\.(\d{4})""")
     private val PUBLISHED_LINE = Regex("""Інформація станом на (\d{2}):(\d{2}) (\d{2})\.(\d{2})\.(\d{4})""")
@@ -42,15 +43,15 @@ object LoeScheduleParser {
      * ("з 06:00 до 09:00, з 09:00 до 10:00") are kept as written, not merged.
      *
      * @throws ScheduleParseException for any other deviation from the format: an unrecognised
-     * line or content outside the paragraphs, a missing, duplicate or unknown group, a time
+     * line or text outside the paragraphs, a missing, duplicate or unknown group, a time
      * that does not exist ("24:00" is valid only as a range end), an empty or reversed range,
      * or ranges that overlap or are out of order.
      */
     fun parse(rawHtml: String): ScheduleVersion? {
         if (rawHtml.isBlank()) return null
 
-        val outsideParagraphs = DIV_TAG.replace(PARAGRAPH.replace(rawHtml, ""), "")
-        if (outsideParagraphs.isNotBlank()) fail("content outside paragraphs", outsideParagraphs.trim())
+        val textOutsideParagraphs = TAG.replace(PARAGRAPH.replace(rawHtml, ""), "")
+        if (textOutsideParagraphs.isNotBlank()) fail("text outside paragraphs", textOutsideParagraphs.trim())
 
         val lines = PARAGRAPH.findAll(rawHtml)
             .map { BOLD_TAG.replace(it.groupValues[1], "").trim() }
