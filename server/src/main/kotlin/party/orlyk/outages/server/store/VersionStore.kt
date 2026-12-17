@@ -23,7 +23,7 @@ sealed interface RecordResult {
     /**
      * The version was stored. [previousLatest] is the latest version for its source and date before the insert,
      * or null if there was none. [isNewLatest] is true when the stored version now is the latest, that is, its
-     * `publishedAt` is later than that of [previousLatest] (or there was no previous version).
+     * `publishedAt` is later than or equal to that of [previousLatest] (or there was no previous version).
      */
     data class Inserted(val previousLatest: ScheduleVersion?, val isNewLatest: Boolean) : RecordResult
 }

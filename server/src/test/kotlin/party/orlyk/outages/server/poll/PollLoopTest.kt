@@ -1,0 +1,198 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
+package party.orlyk.outages.server.poll
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.io.TempDir
+import party.orlyk.outages.core.model.ScheduleVersion
+import party.orlyk.outages.core.source.ArchiveResult
+import party.orlyk.outages.core.source.ScheduleParseException
+import party.orlyk.outages.core.source.SourceFetchException
+import party.orlyk.outages.core.source.SourceRateLimitedException
+import party.orlyk.outages.server.store.VersionStore
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+class PollLoopTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    private lateinit var store: VersionStore
+    private val source = FakeScheduleSource()
+    private val archive = FakeArchiveSource()
+    private val push = RecordingPushSender()
+    private val start = Instant.parse("2026-12-16T10:00:00Z")
+
+    private val fetchFailure: () -> List<ScheduleVersion> = { throw SourceFetchException("down") }
+    private val parseFailure: () -> List<ScheduleVersion> = { throw ScheduleParseException("unknown line") }
+    private val success: () -> List<ScheduleVersion> = { emptyList() }
+
+    @BeforeEach
+    fun openStore() {
+        store = VersionStore(tempDir.resolve("outages.db").toString())
+    }
+
+    @AfterEach
+    fun closeStore() = store.close()
+
+    private fun TestScope.loop(archiveInterval: Duration = 6.hours): PollLoop {
+        val clock = virtualClock(start)
+        return PollLoop(Poller(source, store, push, clock), archive, store, clock, archiveInterval = archiveInterval)
+    }
+
+    /** Makes the source answer successive fetches with [outcomes], then succeed; returns the seconds at which each fetch happened. */
+    private fun TestScope.scriptPolls(vararg outcomes: () -> List<ScheduleVersion>): List<Long> {
+        val remaining = ArrayDeque(outcomes.toList())
+        val pollTimes = mutableListOf<Long>()
+        source.respond = {
+            pollTimes += testScheduler.currentTime / 1000
+            (remaining.removeFirstOrNull() ?: success)()
+        }
+        return pollTimes
+    }
+
+    private suspend fun TestScope.runFor(duration: Duration) {
+        advanceTimeBy(duration)
+        runCurrent()
+    }
+
+    @Test
+    fun backsOffOnFailuresAndResets() = runTest {
+        val pollTimes = scriptPolls(fetchFailure, fetchFailure, success)
+        backgroundScope.launch { loop().run() }
+
+        runFor(840.seconds)
+
+        assertEquals(listOf(0L, 240, 720, 840), pollTimes)
+    }
+
+    @Test
+    fun backoffCapsAtFifteenMinutes() = runTest {
+        val pollTimes = scriptPolls(*Array(6) { fetchFailure })
+        backgroundScope.launch { loop().run() }
+
+        runFor(3420.seconds)
+
+        assertEquals(listOf(0L, 240, 720, 1620, 2520, 3420), pollTimes)
+    }
+
+    @Test
+    fun rateLimitingBacksOffLikeAnyFetchFailure() = runTest {
+        val pollTimes = scriptPolls({ throw SourceRateLimitedException("429") }, success)
+        backgroundScope.launch { loop().run() }
+
+        runFor(240.seconds)
+
+        assertEquals(listOf(0L, 240), pollTimes)
+    }
+
+    @Test
+    fun parseFailureWaitsTheNormalIntervalAndKeepsTheBackoff() = runTest {
+        val pollTimes = scriptPolls(fetchFailure, fetchFailure, parseFailure, fetchFailure, success, success)
+        backgroundScope.launch { loop().run() }
+
+        runFor(1860.seconds)
+
+        assertEquals(listOf(0L, 240, 720, 840, 1740, 1860), pollTimes)
+    }
+
+    @Test
+    fun unexpectedPollFailureWaitsTheNormalInterval() = runTest {
+        val pollTimes = scriptPolls({ error("boom") }, success)
+        backgroundScope.launch { loop().run() }
+
+        runFor(120.seconds)
+
+        assertEquals(listOf(0L, 120), pollTimes)
+    }
+
+    @Test
+    fun archiveFailuresDoNotStopPolling() = runTest {
+        val archiveTimes = mutableListOf<Long>()
+        archive.respond = {
+            archiveTimes += testScheduler.currentTime / 1000
+            error("archive boom")
+        }
+        val pollTimes = scriptPolls()
+        backgroundScope.launch { loop(archiveInterval = 10.minutes).run() }
+
+        runFor(720.seconds)
+
+        assertEquals(listOf(0L, 600), archiveTimes)
+        assertEquals(listOf(0L, 120, 240, 360, 480, 600, 720), pollTimes)
+    }
+
+    @Test
+    fun cancellationEndsTheLoop() = runTest {
+        archive.respond = { awaitCancellation() }
+        val job = launch { loop().run() }
+        runCurrent()
+
+        job.cancel()
+        runCurrent()
+
+        assertTrue(job.isCancelled)
+        assertEquals(0, source.calls)
+    }
+
+    @Test
+    fun syncsTheArchiveEveryArchiveInterval() = runTest {
+        val archiveTimes = mutableListOf<Long>()
+        archive.respond = {
+            archiveTimes += testScheduler.currentTime / 1000
+            ArchiveResult(emptyList(), 0)
+        }
+        scriptPolls()
+        backgroundScope.launch { loop(archiveInterval = 10.minutes).run() }
+
+        runFor(1200.seconds)
+
+        assertEquals(listOf(0L, 600, 1200), archiveTimes)
+    }
+
+    @Test
+    fun prunesOncePerKyivDay() = runTest {
+        val tooOld = LocalDate(2025, 12, 15)
+        val oldest = LocalDate(2025, 12, 16)
+        val published = LocalDateTime(2025, 12, 14, 12, 0)
+        store.record(scheduleVersion(tooOld, published), start)
+        store.record(scheduleVersion(oldest, published), start)
+        scriptPolls()
+        backgroundScope.launch { loop().run() }
+
+        runCurrent()
+
+        assertNull(store.latest("loe", tooOld))
+        assertNotNull(store.latest("loe", oldest))
+
+        advanceTimeBy(1.hours)
+        val anotherOld = LocalDate(2025, 1, 1)
+        store.record(scheduleVersion(anotherOld, published), start)
+        advanceTimeBy(10.hours + 59.minutes)
+
+        assertNotNull(store.latest("loe", anotherOld))
+
+        runFor(1.minutes)
+
+        assertNull(store.latest("loe", anotherOld))
+    }
+}

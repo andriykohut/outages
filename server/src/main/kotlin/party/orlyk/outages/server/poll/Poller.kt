@@ -1,0 +1,134 @@
+package party.orlyk.outages.server.poll
+
+import org.slf4j.LoggerFactory
+import party.orlyk.outages.core.api.PushPayload
+import party.orlyk.outages.core.api.PushType
+import party.orlyk.outages.core.api.topicFor
+import party.orlyk.outages.core.diff.diff
+import party.orlyk.outages.core.model.Kyiv
+import party.orlyk.outages.core.model.ScheduleVersion
+import party.orlyk.outages.core.source.ArchiveSource
+import party.orlyk.outages.core.source.ScheduleParseException
+import party.orlyk.outages.core.source.ScheduleSource
+import party.orlyk.outages.core.source.SourceFetchException
+import party.orlyk.outages.server.push.PushSender
+import party.orlyk.outages.server.store.RecordResult
+import party.orlyk.outages.server.store.VersionStore
+import kotlin.time.Clock
+
+/**
+ * Takes one source's published schedules into [store] and tells devices through [push] about the
+ * changes that matter to them.
+ *
+ * Which pushes are due follows only from what [store] returns when a version is recorded, so a
+ * restarted process never repeats a push for a version that an earlier process stored. A push is
+ * sent after its version is stored, so a crash in between loses that push instead of repeating it.
+ */
+class Poller(
+    private val source: ScheduleSource,
+    private val store: VersionStore,
+    private val push: PushSender,
+    private val clock: Clock,
+) {
+    private val log = LoggerFactory.getLogger(Poller::class.java)
+    private val sourceId get() = source.info.id
+
+    /**
+     * Fetches the source's current schedules, stores the new ones, sends the pushes they call for
+     * and marks the source as fetched successfully.
+     *
+     * @throws SourceFetchException if the fetch failed.
+     * @throws ScheduleParseException if the source's format was not understood.
+     * Either way the failure is first recorded as the source's last error, so the caller can back off.
+     */
+    suspend fun pollOnce() {
+        val versions = try {
+            source.fetchCurrent()
+        } catch (e: SourceFetchException) {
+            recordError(e)
+            throw e
+        } catch (e: ScheduleParseException) {
+            recordError(e)
+            throw e
+        }
+        versions.forEach { handle(it) }
+        store.markSuccess(sourceId, clock.now())
+    }
+
+    /**
+     * Stores every version of [archive] when the store holds nothing for this source yet, without
+     * pushing: the history is old news. Returns the number of versions stored, 0 when the store was
+     * not empty and the archive was not fetched.
+     *
+     * @throws SourceFetchException if the archive could not be fetched.
+     */
+    suspend fun backfillIfEmpty(archive: ArchiveSource): Int {
+        if (!store.isEmpty(sourceId)) return 0
+        val fetchedAt = clock.now()
+        return fetchArchive(archive).count { store.record(it, fetchedAt) is RecordResult.Inserted }
+    }
+
+    /**
+     * Records every version of [archive] like [pollOnce] records a polled one, so a version of today
+     * or later that polling missed still triggers its push. Returns the number of versions stored.
+     *
+     * @throws SourceFetchException if the archive could not be fetched.
+     */
+    suspend fun syncArchive(archive: ArchiveSource): Int = fetchArchive(archive).count { handle(it) }
+
+    private fun recordError(e: Exception) {
+        store.markError(sourceId, e.message.orEmpty(), clock.now())
+    }
+
+    private suspend fun fetchArchive(archive: ArchiveSource): List<ScheduleVersion> {
+        val result = archive.fetchArchive()
+        if (result.unparseable > KNOWN_UNPARSEABLE_ARCHIVE_ENTRIES) {
+            log.warn("{} archived schedules could not be parsed", result.unparseable)
+        }
+        return result.versions
+    }
+
+    /** Stores [version] and, when it became the latest for its date, pushes it. Returns whether it was stored. */
+    private suspend fun handle(version: ScheduleVersion): Boolean {
+        val result = store.record(version, clock.now())
+        if (result !is RecordResult.Inserted) return false
+        log.info("Stored the schedule for {} published at {}", version.date, version.publishedAt)
+        if (result.isNewLatest) pushChanges(result.previousLatest, version)
+        return true
+    }
+
+    /**
+     * Pushes [version], which just became the latest for its date after [previous], to the devices of
+     * the groups it concerns, one group after another in group order:
+     * - a date before today gets no push, because a schedule for a past day is of no use to a device;
+     * - the first version of a later date is a TOMORROW_PUBLISHED push for every group;
+     * - the first version of today gets no push;
+     * - otherwise each group whose ranges differ from [previous] gets a SCHEDULE_CHANGED push.
+     */
+    private suspend fun pushChanges(previous: ScheduleVersion?, version: ScheduleVersion) {
+        val today = Kyiv.today(clock)
+        if (version.date < today) return
+        // Today's schedule seen for the first time was already announced as tomorrow's, or predates this
+        // server's database; either way a device has nothing new to learn.
+        if (previous == null && version.date == today) return
+
+        val type = if (previous == null) PushType.TOMORROW_PUBLISHED else PushType.SCHEDULE_CHANGED
+        for (change in diff(previous, version)) {
+            val payload = PushPayload(
+                type = type,
+                sourceId = version.sourceId,
+                group = change.group,
+                date = version.date,
+                publishedAt = version.publishedAt,
+                ranges = change.new,
+                previous = change.old,
+            )
+            push.send(topicFor(version.sourceId, change.group), payload)
+        }
+    }
+
+    private companion object {
+        /** LOE's archive holds one malformed placeholder from 2024, which is no reason to warn. */
+        const val KNOWN_UNPARSEABLE_ARCHIVE_ENTRIES = 1
+    }
+}
