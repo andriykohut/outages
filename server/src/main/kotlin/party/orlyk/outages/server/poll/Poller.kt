@@ -1,5 +1,7 @@
 package party.orlyk.outages.server.poll
 
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
 import org.slf4j.LoggerFactory
 import party.orlyk.outages.core.api.PushPayload
 import party.orlyk.outages.core.api.PushType
@@ -15,6 +17,9 @@ import party.orlyk.outages.server.push.PushSender
 import party.orlyk.outages.server.store.RecordResult
 import party.orlyk.outages.server.store.VersionStore
 import kotlin.time.Clock
+
+/** How long the history goes back: versions dated more than this many days before today are pruned. */
+internal const val RETENTION_DAYS = 365
 
 /**
  * Takes one source's published schedules into [store] and tells devices through [push] about the
@@ -60,10 +65,10 @@ class Poller(
     }
 
     /**
-     * Stores every version of [archive] when the store holds nothing for this source yet, without
-     * pushing: the archive is history, and having it stored keeps the first polls of a fresh database
-     * from announcing it as newly published. Returns the number of versions stored, 0 when the store
-     * was not empty and the archive was not fetched.
+     * Stores every version of [archive] dated within the last [RETENTION_DAYS] days when the store holds
+     * nothing for this source yet, without pushing: the archive is history, and having it stored keeps the
+     * first polls of a fresh database from announcing it as newly published. Returns the number of versions
+     * stored, 0 when the store was not empty and the archive was not fetched.
      *
      * @throws SourceFetchException if the archive could not be fetched.
      */
@@ -74,23 +79,33 @@ class Poller(
     }
 
     /**
-     * Records every version of [archive] like [pollOnce] records a polled one, so a version of today
-     * or later that polling missed still triggers its push. Returns the number of versions stored.
+     * Records every version of [archive] dated within the last [RETENTION_DAYS] days like [pollOnce] records
+     * a polled one, so a version of today or later that polling missed still triggers its push. An archived
+     * version published at the same time as the stored latest version of its date is skipped, so it never
+     * replaces that version. Returns the number of versions stored.
      *
      * @throws SourceFetchException if the archive could not be fetched.
      */
-    suspend fun syncArchive(archive: ArchiveSource): Int = fetchArchive(archive).count { handle(it) }
+    suspend fun syncArchive(archive: ArchiveSource): Int =
+        fetchArchive(archive).count { version ->
+            // The store gives a publishedAt tie to the version stored last, which for polls is the order LOE
+            // sent them in. An archived version can be one LOE replaced long ago under the same timestamp.
+            val latest = store.latest(version.sourceId, version.date)
+            if (latest?.publishedAt == version.publishedAt) false else handle(version)
+        }
 
     private fun recordError(e: Exception) {
         store.markError(sourceId, e.message.orEmpty(), clock.now())
     }
 
+    /** Fetches [archive] and returns its versions dated within the last [RETENTION_DAYS] days, which pruning keeps. */
     private suspend fun fetchArchive(archive: ArchiveSource): List<ScheduleVersion> {
         val result = archive.fetchArchive()
         if (result.unparseable > KNOWN_UNPARSEABLE_ARCHIVE_ENTRIES) {
             log.warn("{} archived schedules could not be parsed", result.unparseable)
         }
-        return result.versions
+        val oldestKept = Kyiv.today(clock).minus(RETENTION_DAYS, DateTimeUnit.DAY)
+        return result.versions.filter { it.date >= oldestKept }
     }
 
     /** Stores [version] and, when it became the latest for its date, pushes it. Returns whether it was stored. */

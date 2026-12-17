@@ -39,6 +39,10 @@ class PollerTest {
     private val tomorrow = LocalDate(2026, 12, 17)
     private val newRanges = listOf(TimeRange(600, 660), TimeRange(1020, 1080))
 
+    /** With [clock] on 2026-12-16 in Kyiv, the store keeps dates from 2025-12-16 on. */
+    private val tooOldForRetention = scheduleVersion(LocalDate(2025, 12, 15), LocalDateTime(2025, 12, 14, 21, 30))
+    private val oldestRetained = scheduleVersion(LocalDate(2025, 12, 16), LocalDateTime(2025, 12, 15, 21, 30))
+
     private val dbPath get() = tempDir.resolve("outages.db").toString()
 
     @BeforeEach
@@ -385,6 +389,60 @@ class PollerTest {
             assertEquals(2, poller.syncArchive(archive))
 
             assertEquals(emptyList(), push.sent)
+        }
+
+    @Test
+    fun laterPollWinsAPublishedAtTie() =
+        runTest {
+            val first = scheduleVersion(tomorrow, at(16, 21, 32))
+            val sameMinuteCorrection = scheduleVersion(tomorrow, at(16, 21, 32), "3.1" to newRanges)
+            alreadyStored(first)
+            source.serve(sameMinuteCorrection)
+
+            poller.pollOnce()
+
+            assertEquals(listOf("loe-3.1"), push.sent.map { it.first })
+            assertEquals(sameMinuteCorrection, store.latest("loe", tomorrow))
+        }
+
+    @Test
+    fun archivedCopyNeverWinsAPublishedAtTie() =
+        runTest {
+            val first = scheduleVersion(tomorrow, at(16, 21, 32))
+            val sameMinuteCorrection = scheduleVersion(tomorrow, at(16, 21, 32), "3.1" to newRanges)
+            alreadyStored(sameMinuteCorrection)
+            val archive = FakeArchiveSource()
+            archive.serve(first, sameMinuteCorrection)
+
+            assertEquals(0, poller.syncArchive(archive))
+
+            assertEquals(emptyList(), push.sent)
+            assertEquals(sameMinuteCorrection, store.latest("loe", tomorrow))
+            assertEquals(listOf(sameMinuteCorrection), store.currentDays("loe", tomorrow))
+        }
+
+    @Test
+    fun backfillSkipsVersionsOlderThanTheRetentionPeriod() =
+        runTest {
+            val archive = FakeArchiveSource()
+            archive.serve(tooOldForRetention, oldestRetained)
+
+            assertEquals(1, poller.backfillIfEmpty(archive))
+
+            assertNull(store.latest("loe", tooOldForRetention.date))
+            assertEquals(oldestRetained, store.latest("loe", oldestRetained.date))
+        }
+
+    @Test
+    fun archiveSyncSkipsVersionsOlderThanTheRetentionPeriod() =
+        runTest {
+            val archive = FakeArchiveSource()
+            archive.serve(tooOldForRetention, oldestRetained)
+
+            assertEquals(1, poller.syncArchive(archive))
+
+            assertNull(store.latest("loe", tooOldForRetention.date))
+            assertEquals(oldestRetained, store.latest("loe", oldestRetained.date))
         }
 
     @Test

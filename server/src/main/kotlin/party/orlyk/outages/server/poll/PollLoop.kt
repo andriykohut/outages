@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Drives [poller] for the lifetime of the server: one poll every [pollInterval], an archive sync every
- * [archiveInterval], and a once-a-day prune of versions dated more than 365 days before today.
+ * [archiveInterval], and a once-a-day prune of versions dated more than [RETENTION_DAYS] days before today.
  *
  * After each consecutive [SourceFetchException] (a rate-limited answer included) the wait before the
  * next poll doubles, up to 15 minutes, and returns to [pollInterval] after a successful poll.
@@ -104,7 +104,6 @@ class PollLoop(
     }
 
     private companion object {
-        const val RETENTION_DAYS = 365
         val MAX_BACKOFF = 15.minutes
     }
 }
