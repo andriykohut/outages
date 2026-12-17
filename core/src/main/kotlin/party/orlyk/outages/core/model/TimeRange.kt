@@ -5,7 +5,10 @@ import kotlinx.serialization.Serializable
 private const val MINUTES_PER_DAY = 1440
 
 /**
- * A span of wall-clock Europe/Kyiv time within one day, in minutes from local midnight.
+ * A span of wall-clock Europe/Kyiv time within one day. [start] and [end] are the wall-clock
+ * hour × 60 + minute, not minutes elapsed since midnight: on the days daylight saving time
+ * begins or ends the two differ ("04:00" is 240 although only 180 minutes have passed), so
+ * convert to an instant through the date, the wall-clock time and the zone.
  *
  * [start] is inclusive and [end] exclusive; an outage that runs to the end of the day
  * ends at 1440, which prints as "24:00".
