@@ -64,6 +64,7 @@ class ConfigTest {
             "PORT" to "70000",
             "POLL_INTERVAL_SECONDS" to "0",
             "POLL_INTERVAL_SECONDS" to "-5",
+            "POLL_INTERVAL_SECONDS" to "59",
         )) {
             val failure = assertFailsWith<IllegalArgumentException>("$name=$value") { Config.fromEnv(mapOf(name to value)) }
 
