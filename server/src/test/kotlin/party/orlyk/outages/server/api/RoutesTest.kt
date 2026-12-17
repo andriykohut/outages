@@ -26,6 +26,7 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -106,6 +107,19 @@ class RoutesTest {
             val body = ApiJson.json.decodeFromString(ScheduleResponse.serializer(), response.bodyAsText())
             assertNull(body.checkedAt)
             assertEquals(emptyList(), body.days)
+        }
+
+    /** The state `server/scripts/smoke.sh` checks: an empty database and LOE unreachable since startup. */
+    @Test
+    fun scheduleOnEmptyDatabaseWithLoeUnreachable() =
+        withApi {
+            store.markError("loe", "LOE request to https://api.loe.lviv.ua/api/menu_items/241 failed: Connection refused", now)
+
+            val response = client.get("/v1/sources/loe/schedule")
+
+            assertEquals(HttpStatusCode.OK, response.status)
+            val body = response.bodyAsText()
+            assertTrue(""""checkedAt":null""" in body && """"days":[]""" in body, "body was: $body")
         }
 
     @Test

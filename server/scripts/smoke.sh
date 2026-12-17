@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Starts the server image with an empty database, checks that it serves /v1/sources and that the container uses at
-# most 100 MiB after 30 seconds, then removes the container. Exits non-zero, printing the server's log, on any failure.
+# Starts the server image with an empty database and LOE unreachable, checks that it serves /v1/sources, an empty
+# schedule for loe and 404 for an unknown source, and that the container uses at most 100 MiB after 30 seconds, then
+# removes the container. Exits non-zero, printing the server's log, on any failure.
 #
 # Usage: server/scripts/smoke.sh <image>
 set -euo pipefail
@@ -27,11 +28,11 @@ trap cleanup EXIT
 container=$(docker run --detach --memory=128m --mount type=volume,dst=/data \
   --add-host=api.loe.lviv.ua:127.0.0.1 --publish 127.0.0.1::8080 "$image")
 
-url="http://$(docker port "$container" 8080/tcp | head -n 1)/v1/sources"
+base="http://$(docker port "$container" 8080/tcp | head -n 1)"
 deadline=$((SECONDS + 20))
-until [ "$(curl --silent --max-time 2 --output "$body" --write-out '%{http_code}' "$url" || true)" = 200 ]; do
+until [ "$(curl --silent --max-time 2 --output "$body" --write-out '%{http_code}' "$base/v1/sources" || true)" = 200 ]; do
   if [ "$SECONDS" -ge "$deadline" ]; then
-    echo "FAIL: $url did not answer 200 within 20 s" >&2
+    echo "FAIL: $base/v1/sources did not answer 200 within 20 s" >&2
     exit 1
   fi
   sleep 0.5
@@ -41,6 +42,28 @@ if ! grep -q '"loe"' "$body"; then
   exit 1
 fi
 echo "OK: /v1/sources answers 200 and lists loe"
+
+# Fails unless GET <path> answers <status>, leaving the response body in $body.
+expect_status() {
+  local path=$1 expected=$2 actual
+  actual=$(curl --silent --max-time 5 --output "$body" --write-out '%{http_code}' "$base$path" || true)
+  if [ "$actual" != "$expected" ]; then
+    echo "FAIL: $path answered $actual instead of $expected: $(cat "$body")" >&2
+    exit 1
+  fi
+}
+
+# This route needs the native image's time-zone data (today in Kyiv) and date serializers. With no schedule ever
+# fetched it must answer an empty schedule that was never checked, not an error.
+expect_status /v1/sources/loe/schedule 200
+if ! grep -q '"checkedAt":null' "$body" || ! grep -q '"days":\[\]' "$body"; then
+  echo "FAIL: /v1/sources/loe/schedule is not empty and unchecked: $(cat "$body")" >&2
+  exit 1
+fi
+echo "OK: /v1/sources/loe/schedule answers 200 with no days"
+
+expect_status /v1/sources/x/schedule 404
+echo "OK: /v1/sources/x/schedule answers 404"
 
 sleep 30
 if [ "$(docker inspect --format '{{.State.Running}}' "$container")" != true ]; then
