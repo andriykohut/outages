@@ -21,6 +21,7 @@ ktlint {
 dependencies {
     implementation(project(":core"))
     implementation(libs.ktor.client.cio)
+    implementation(libs.ktor.client.encoding)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
     implementation(libs.sqlite.jdbc)

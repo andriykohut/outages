@@ -1,7 +1,9 @@
 package party.orlyk.outages.server
 
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.engine.embeddedServer
 import kotlinx.coroutines.CoroutineScope
@@ -54,16 +56,7 @@ fun main() {
         }
     val clock = Clock.System
 
-    // One client for LOE and FCM. Both read status codes themselves, so it must not throw on non-2xx answers
-    // (the default); the timeouts stop a response that trickles in from stalling a poll for good.
-    val http =
-        HttpClient(ClientCIO) {
-            install(HttpTimeout) {
-                connectTimeoutMillis = CONNECT_TIMEOUT_MILLIS
-                socketTimeoutMillis = SOCKET_TIMEOUT_MILLIS
-                requestTimeoutMillis = REQUEST_TIMEOUT_MILLIS
-            }
-        }
+    val http = HttpClient(ClientCIO) { configureOutboundClient() }
     val push =
         try {
             createPushSender(config, http, clock)
@@ -92,6 +85,25 @@ fun main() {
     } catch (e: Exception) {
         log.error("The HTTP server failed", e)
         exitProcess(1)
+    }
+}
+
+/**
+ * Configures the one HTTP client the server uses for LOE and FCM. Both read status codes themselves, so it keeps
+ * the default of not throwing on non-2xx answers. It asks for gzip or deflate responses and decodes them before
+ * the caller reads the body, so [LoeClient]'s byte cap counts decoded bytes.
+ */
+internal fun HttpClientConfig<*>.configureOutboundClient() {
+    // The timeouts stop a response that trickles in from stalling a poll for good.
+    install(HttpTimeout) {
+        connectTimeoutMillis = CONNECT_TIMEOUT_MILLIS
+        socketTimeoutMillis = SOCKET_TIMEOUT_MILLIS
+        requestTimeoutMillis = REQUEST_TIMEOUT_MILLIS
+    }
+    // LOE's menu and archive are 2.6 MB of JSON each.
+    install(ContentEncoding) {
+        gzip()
+        deflate()
     }
 }
 

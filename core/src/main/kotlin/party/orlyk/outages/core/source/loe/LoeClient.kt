@@ -56,8 +56,9 @@ internal class LoeNotFoundException(
 /**
  * Thin HTTP client for the LOE website API, sending one request per call with [userAgent].
  *
- * Responses are untrusted: every body is read through a byte cap and anything that is not the
- * expected JSON is a [SourceFetchException]. So is any failure to perform the request or read
+ * Responses are untrusted: every body is read through a byte cap, which counts decoded bytes when
+ * [http] decodes compressed responses, and anything that is not the expected JSON is a
+ * [SourceFetchException]. So is any failure to perform the request or read
  * the body, such as a connection error or a timeout, with the original exception as its cause;
  * only coroutine cancellation passes through unchanged. The caller supplies the [http] client
  * and its engine, and decides when to retry; this class never does.
