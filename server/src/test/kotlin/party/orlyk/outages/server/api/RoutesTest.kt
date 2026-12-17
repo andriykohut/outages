@@ -1,0 +1,148 @@
+package party.orlyk.outages.server.api
+
+import io.ktor.client.request.get
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.testing.ApplicationTestBuilder
+import io.ktor.server.testing.testApplication
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.serialization.builtins.ListSerializer
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.io.TempDir
+import party.orlyk.outages.core.api.ApiJson
+import party.orlyk.outages.core.api.HealthResponse
+import party.orlyk.outages.core.api.ScheduleResponse
+import party.orlyk.outages.core.source.SourceInfo
+import party.orlyk.outages.core.source.loe.LoeSource
+import party.orlyk.outages.server.poll.FakeScheduleSource
+import party.orlyk.outages.server.poll.baseRanges
+import party.orlyk.outages.server.poll.scheduleVersion
+import party.orlyk.outages.server.store.VersionStore
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+class RoutesTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    private lateinit var store: VersionStore
+
+    private var now = Instant.parse("2026-12-16T10:00:00Z")
+    private val clock = object : Clock {
+        override fun now() = now
+    }
+
+    @BeforeEach
+    fun openStore() {
+        store = VersionStore(tempDir.resolve("outages.db").toString())
+    }
+
+    @AfterEach
+    fun closeStore() = store.close()
+
+    private fun at(day: Int, hour: Int) = LocalDateTime(2026, 12, day, hour, 0)
+
+    private fun withApi(block: suspend ApplicationTestBuilder.() -> Unit) = testApplication {
+        application { module(store, listOf(FakeScheduleSource()), pushMode = "logging", clock = clock) }
+        block()
+    }
+
+    private suspend fun HttpResponse.health() = ApiJson.json.decodeFromString(HealthResponse.serializer(), bodyAsText())
+
+    @Test
+    fun scheduleReturnsTodayAndTomorrow() = withApi {
+        for (day in 15..17) store.record(scheduleVersion(LocalDate(2026, 12, day), at(day - 1, 20)), now)
+        store.markSuccess("loe", now - 5.minutes)
+
+        val response = client.get("/v1/sources/loe/schedule")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("public, max-age=60", response.headers[HttpHeaders.CacheControl])
+        val body = ApiJson.json.decodeFromString(ScheduleResponse.serializer(), response.bodyAsText())
+        assertEquals(LoeSource.INFO, body.source)
+        assertEquals(now - 5.minutes, body.checkedAt)
+        assertEquals(listOf(LocalDate(2026, 12, 16), LocalDate(2026, 12, 17)), body.days.map { it.date })
+        assertEquals(baseRanges("3.1"), body.days.first().groups.getValue("3.1"))
+    }
+
+    @Test
+    fun scheduleUsesTheKyivDateAfterKyivMidnight() = withApi {
+        now = Instant.parse("2026-12-16T22:30:00Z")
+        for (day in 15..17) store.record(scheduleVersion(LocalDate(2026, 12, day), at(day - 1, 20)), now)
+
+        val body = ApiJson.json.decodeFromString(ScheduleResponse.serializer(), client.get("/v1/sources/loe/schedule").bodyAsText())
+
+        assertEquals(listOf(LocalDate(2026, 12, 17)), body.days.map { it.date })
+    }
+
+    @Test
+    fun scheduleOfSourceNeverFetchedHasNoCheckedAt() = withApi {
+        val response = client.get("/v1/sources/loe/schedule")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        val body = ApiJson.json.decodeFromString(ScheduleResponse.serializer(), response.bodyAsText())
+        assertNull(body.checkedAt)
+        assertEquals(emptyList(), body.days)
+    }
+
+    @Test
+    fun unknownSourceIs404() = withApi {
+        assertEquals(HttpStatusCode.NotFound, client.get("/v1/sources/nope/schedule").status)
+    }
+
+    @Test
+    fun sourcesListsLoe() = withApi {
+        val response = client.get("/v1/sources")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("public, max-age=3600", response.headers[HttpHeaders.CacheControl])
+        val body = ApiJson.json.decodeFromString(ListSerializer(SourceInfo.serializer()), response.bodyAsText())
+        assertEquals(listOf(LoeSource.INFO), body)
+    }
+
+    @Test
+    fun healthOkWhenFresh() = withApi {
+        store.markSuccess("loe", now - 5.minutes)
+
+        val response = client.get("/health")
+
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+        val body = response.health()
+        assertEquals("logging", body.push)
+        assertEquals(listOf("loe"), body.sources.map { it.id })
+        assertEquals(now - 5.minutes, body.sources.single().lastSuccess)
+    }
+
+    @Test
+    fun healthFailsWhenStale() = withApi {
+        store.markSuccess("loe", now - 40.minutes)
+
+        val response = client.get("/health")
+
+        assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+        assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+        assertEquals(now - 40.minutes, response.health().sources.single().lastSuccess)
+    }
+
+    @Test
+    fun healthFailsWhenSourceNeverSucceeded() = withApi {
+        store.markError("loe", "LOE answered HTTP 500", now - 1.minutes)
+
+        val response = client.get("/health")
+
+        assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+        val health = response.health().sources.single()
+        assertNull(health.lastSuccess)
+        assertEquals("LOE answered HTTP 500", health.lastError)
+    }
+}

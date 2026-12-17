@@ -1,0 +1,120 @@
+package party.orlyk.outages.server
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO as ClientCIO
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.server.application.ApplicationStopped
+import io.ktor.server.cio.CIO as ServerCIO
+import io.ktor.server.engine.embeddedServer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.slf4j.LoggerFactory
+import party.orlyk.outages.core.source.loe.LoeClient
+import party.orlyk.outages.core.source.loe.LoeSource
+import party.orlyk.outages.server.api.module
+import party.orlyk.outages.server.poll.PollLoop
+import party.orlyk.outages.server.poll.Poller
+import party.orlyk.outages.server.push.FcmPushSender
+import party.orlyk.outages.server.push.GoogleAccessTokenProvider
+import party.orlyk.outages.server.push.LoggingPushSender
+import party.orlyk.outages.server.push.PushSender
+import party.orlyk.outages.server.push.ServiceAccount
+import party.orlyk.outages.server.store.VersionStore
+import java.io.File
+import kotlin.system.exitProcess
+import kotlin.time.Clock
+
+private val log = LoggerFactory.getLogger("party.orlyk.outages.server.Main")
+
+private const val CONNECT_TIMEOUT_MILLIS = 10_000L
+private const val SOCKET_TIMEOUT_MILLIS = 30_000L
+
+/** Enough for LOE's 2.6 MB archive over a slow link. */
+private const val REQUEST_TIMEOUT_MILLIS = 90_000L
+
+/**
+ * Runs the server until the process is stopped: polls LOE in the background and serves the HTTP API on the
+ * configured port, with settings from the environment (see [Config.fromEnv]).
+ *
+ * Exits with status 1 when the configuration is invalid, when a service-account file is present but unusable (the
+ * server never falls back to logging pushes silently, because that would hide a broken production setup), or when
+ * the HTTP server cannot start. On SIGTERM Ktor's shutdown hook stops the server, after which the poll loop is
+ * cancelled and the HTTP client and the store are closed.
+ */
+fun main() {
+    val config = try {
+        Config.fromEnv(System.getenv())
+    } catch (e: IllegalArgumentException) {
+        fail("Invalid configuration: ${e.message}")
+    }
+    val clock = Clock.System
+
+    // One client for LOE and FCM. Both read status codes themselves, so it must not throw on non-2xx answers
+    // (the default); the timeouts stop a response that trickles in from stalling a poll for good.
+    val http = HttpClient(ClientCIO) {
+        install(HttpTimeout) {
+            connectTimeoutMillis = CONNECT_TIMEOUT_MILLIS
+            socketTimeoutMillis = SOCKET_TIMEOUT_MILLIS
+            requestTimeoutMillis = REQUEST_TIMEOUT_MILLIS
+        }
+    }
+    val push = try {
+        createPushSender(config, http, clock)
+    } catch (e: Exception) {
+        fail("Cannot set up FCM pushes: ${e.message}")
+    }
+    val store = VersionStore(config.dbPath)
+
+    val source = LoeSource(LoeClient(http, config.userAgent))
+    val loop = PollLoop(Poller(source, store, push, clock), source, store, clock, config.pollInterval)
+    // The store is blocking JDBC, so the loop runs on the IO dispatcher.
+    val pollJob = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { loop.run() }
+
+    val server = embeddedServer(ServerCIO, port = config.port, host = "0.0.0.0") {
+        module(store, listOf(source), push.mode, clock)
+    }
+    server.monitor.subscribe(ApplicationStopped) {
+        log.info("Shutting down")
+        runBlocking { pollJob.cancelAndJoin() }
+        http.close()
+        store.close()
+    }
+    try {
+        server.start(wait = true)
+    } catch (e: Exception) {
+        log.error("The HTTP server failed", e)
+        exitProcess(1)
+    }
+}
+
+/**
+ * Returns a [FcmPushSender] for the service account at [Config.fcmServiceAccountPath], or a [LoggingPushSender]
+ * when there is no file at that path.
+ *
+ * @throws java.io.IOException if the file exists but cannot be read.
+ * @throws IllegalArgumentException if the file is not a usable service-account key. The message never quotes the file.
+ */
+private fun createPushSender(config: Config, http: HttpClient, clock: Clock): PushSender {
+    val path = config.fcmServiceAccountPath
+    if (!File(path).exists()) {
+        log.warn("No FCM service account at {}; pushes are only logged", path)
+        return LoggingPushSender()
+    }
+    val account = ServiceAccount.load(path)
+    val tokens = try {
+        GoogleAccessTokenProvider(http, account, clock)
+    } catch (_: Exception) {
+        // The exception's message can quote part of the key.
+        throw IllegalArgumentException("$path does not hold a PKCS#8 RSA private key")
+    }
+    return FcmPushSender(http, account, tokens)
+}
+
+private fun fail(message: String): Nothing {
+    log.error(message)
+    exitProcess(1)
+}

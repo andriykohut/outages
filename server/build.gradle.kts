@@ -14,6 +14,9 @@ application {
 
 dependencies {
     implementation(project(":core"))
+    implementation(libs.ktor.client.cio)
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.cio)
     implementation(libs.sqlite.jdbc)
     implementation(libs.slf4j.api)
     runtimeOnly(libs.slf4j.simple)
@@ -21,6 +24,7 @@ dependencies {
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.ktor.server.test.host)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

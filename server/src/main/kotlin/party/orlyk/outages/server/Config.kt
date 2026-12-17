@@ -1,0 +1,44 @@
+package party.orlyk.outages.server
+
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/** The server's settings: where to listen and store data, how to reach FCM and how to behave towards LOE. */
+data class Config(
+    val port: Int,
+    val dbPath: String,
+    val fcmServiceAccountPath: String,
+    val pollInterval: Duration,
+    val userAgent: String,
+) {
+    companion object {
+        /**
+         * Reads the settings from [env]. Each variable that is unset or blank takes its default:
+         * - `PORT` (8080), the TCP port to listen on;
+         * - `DB_PATH` (`/data/outages.db`), the SQLite database file;
+         * - `FCM_SERVICE_ACCOUNT` (`/run/secrets/fcm-service-account.json`), the Firebase key file;
+         * - `POLL_INTERVAL_SECONDS` (120), the time between polls of LOE;
+         * - `USER_AGENT` (`outages-server/0.1`), sent with every request to LOE.
+         *
+         * @throws IllegalArgumentException if `PORT` is not a whole number from 1 to 65535 or
+         * `POLL_INTERVAL_SECONDS` is not a positive whole number. The message names the variable.
+         */
+        fun fromEnv(env: Map<String, String>): Config {
+            fun text(name: String, default: String) = env[name]?.takeIf { it.isNotBlank() } ?: default
+
+            fun number(name: String, default: Int, range: IntRange): Int {
+                val raw = env[name]?.takeIf { it.isNotBlank() } ?: return default
+                return raw.trim().toIntOrNull()?.takeIf { it in range }
+                    ?: throw IllegalArgumentException("$name must be a whole number in $range, got \"$raw\"")
+            }
+
+            return Config(
+                port = number("PORT", 8080, 1..65535),
+                dbPath = text("DB_PATH", "/data/outages.db"),
+                fcmServiceAccountPath = text("FCM_SERVICE_ACCOUNT", "/run/secrets/fcm-service-account.json"),
+                pollInterval = number("POLL_INTERVAL_SECONDS", 120, 1..Int.MAX_VALUE).seconds,
+                userAgent = text("USER_AGENT", "outages-server/0.1"),
+            )
+        }
+    }
+}
