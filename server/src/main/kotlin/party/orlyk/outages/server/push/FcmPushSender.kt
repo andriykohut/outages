@@ -23,10 +23,12 @@ import kotlin.time.Duration.Companion.seconds
  * A [PushSender] that publishes each payload as an FCM HTTP v1 data message to its topic, with high
  * Android priority, authorised by [tokens].
  *
- * HTTP 429 and 5xx answers are retried after 60 s and then after 120 s, so a push is attempted at
- * most three times; any other non-2xx answer is final. Every failure, including one to obtain the
- * access token or to reach FCM, is logged and swallowed, so [send] returns normally in all cases
- * except coroutine cancellation.
+ * HTTP 429, 5xx and failures to reach FCM at all are retried after 60 s and then after 120 s, so a
+ * push is attempted at most three times; any other non-2xx answer is final. An HTTP 401 means the
+ * access token was refused: the cached token is dropped and the push is retried at once with a new
+ * one, a single time per push, outside that three-attempt schedule. Every failure, including one to
+ * obtain the access token, is logged and swallowed, so [send] returns normally in all cases except
+ * coroutine cancellation.
  */
 class FcmPushSender(
     private val http: HttpClient,
@@ -50,32 +52,54 @@ class FcmPushSender(
 
     private suspend fun deliver(topic: String, payload: PushPayload) {
         val body = messageJson(topic, payload)
-        for (attempt in 1..MAX_ATTEMPTS) {
-            val response = post(body)
-            val status = response.status
-            if (status.isSuccess()) {
-                log.info("Pushed to topic {}: {}", topic, payload)
-                return
+        var attempt = 1
+        var tokenRefreshed = false
+        while (true) {
+            val token = tokens.token()
+            val response = postOrNull(token, body)
+            if (response != null) {
+                val status = response.status
+                if (status.isSuccess()) {
+                    log.info("Pushed to topic {}: {}", topic, payload)
+                    return
+                }
+                if (status == HttpStatusCode.Unauthorized && !tokenRefreshed) {
+                    tokenRefreshed = true
+                    tokens.invalidate()
+                    log.warn("FCM refused the access token for the push to topic {}; retrying with a new one", topic)
+                    continue
+                }
+                if (!status.isRetryable()) {
+                    log.error("FCM rejected the push to topic {} with HTTP {}: {}", topic, status.value, response.bodyExcerpt())
+                    return
+                }
             }
-            if (!status.isRetryable()) {
-                log.error("FCM rejected the push to topic {} with HTTP {}: {}", topic, status.value, response.bodyExcerpt())
-                return
-            }
+            val failure = response?.let { "HTTP ${it.status.value}" } ?: "no answer"
             if (attempt == MAX_ATTEMPTS) {
-                log.error("Giving up on the push to topic {} after {} attempts, last answer HTTP {}", topic, attempt, status.value)
+                log.error("Giving up on the push to topic {} after {} attempts, last failure: {}", topic, attempt, failure)
                 return
             }
             val wait = RETRY_DELAYS[attempt - 1]
-            log.warn("FCM answered HTTP {} for topic {}; retrying in {}", status.value, topic, wait)
+            log.warn("FCM push to topic {} failed ({}); retrying in {}", topic, failure, wait)
             delay(wait)
+            attempt++
         }
     }
 
-    private suspend fun post(body: String): HttpResponse = http.post(sendUrl) {
-        bearerAuth(tokens.token())
-        contentType(ContentType.Application.Json)
-        setBody(body)
-    }
+    /** Posts [body] with [token], or returns null, after logging, when the request itself fails. */
+    private suspend fun postOrNull(token: String, body: String): HttpResponse? =
+        try {
+            http.post(sendUrl) {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.warn("Request to FCM failed", e)
+            null
+        }
 
     private fun messageJson(topic: String, payload: PushPayload): String =
         buildJsonObject {

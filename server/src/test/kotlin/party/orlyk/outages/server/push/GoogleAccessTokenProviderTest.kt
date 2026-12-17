@@ -89,6 +89,16 @@ class GoogleAccessTokenProviderTest {
     }
 
     @Test
+    fun invalidatedTokenIsFetchedAgain() = runTest {
+        assertEquals("t1", provider.token())
+
+        provider.invalidate()
+
+        assertEquals("t2", provider.token())
+        assertEquals(2, requests.size)
+    }
+
+    @Test
     fun tokenRefreshedNearExpiry() = runTest {
         assertEquals("t1", provider.token())
 

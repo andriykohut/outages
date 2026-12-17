@@ -64,6 +64,9 @@ class GoogleAccessTokenProvider(
         fetchToken().also { cached = it }.value
     }
 
+    /** Drops the cached token, so the next [token] call requests a new one; used when Google rejects the cached one. */
+    suspend fun invalidate() = mutex.withLock { cached = null }
+
     private suspend fun fetchToken(): CachedToken {
         val requestedAt = clock.now()
         val response = http.submitForm(

@@ -29,6 +29,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import party.orlyk.outages.core.api.PushPayload
 import party.orlyk.outages.core.api.PushType
 import party.orlyk.outages.core.model.TimeRange
+import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,7 +55,9 @@ class FcmPushSenderTest {
     private val fcmCalls = mutableListOf<FcmCall>()
     private val firstFcmCall = CompletableDeferred<Unit>()
     private val fcmStatuses = ArrayDeque<HttpStatusCode>()
+    private var transportErrors = 0
     private var tokenStatus = HttpStatusCode.OK
+    private var tokenRequests = 0
 
     private fun TestScope.sender(): FcmPushSender {
         val engine = MockEngine(
@@ -65,9 +68,13 @@ class FcmPushSenderTest {
                         val body = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
                         fcmCalls += FcmCall(request, body, testScheduler.currentTime)
                         firstFcmCall.complete(Unit)
+                        if (transportErrors > 0) {
+                            transportErrors--
+                            throw IOException("connection reset")
+                        }
                         respond("{}", fcmStatuses.removeFirstOrNull() ?: HttpStatusCode.OK, jsonHeaders)
                     } else if (tokenStatus == HttpStatusCode.OK) {
-                        respond("""{"access_token":"t1","expires_in":3600,"token_type":"Bearer"}""", tokenStatus, jsonHeaders)
+                        respond("""{"access_token":"t${++tokenRequests}","expires_in":3600,"token_type":"Bearer"}""", tokenStatus, jsonHeaders)
                     } else {
                         respond("""{"error":"server_error"}""", tokenStatus, jsonHeaders)
                     }
@@ -127,6 +134,58 @@ class FcmPushSenderTest {
         sender().send(topic, payload)
 
         assertEquals(1, fcmCalls.size)
+    }
+
+    @Test
+    fun retriesOnTransportErrorThenSucceeds() = runTest {
+        transportErrors = 1
+
+        sender().send(topic, payload)
+
+        assertEquals(2, fcmCalls.size)
+        assertEquals(60_000, fcmCalls[1].atMillis - fcmCalls[0].atMillis)
+    }
+
+    @Test
+    fun givesUpAfterThreeTransportErrors() = runTest {
+        transportErrors = 3
+
+        sender().send(topic, payload)
+
+        assertEquals(3, fcmCalls.size)
+        assertEquals(60_000, fcmCalls[1].atMillis - fcmCalls[0].atMillis)
+        assertEquals(120_000, fcmCalls[2].atMillis - fcmCalls[1].atMillis)
+    }
+
+    @Test
+    fun refreshesTokenAndRetriesAtOnceOn401() = runTest {
+        fcmStatuses += HttpStatusCode.Unauthorized
+
+        sender().send(topic, payload)
+
+        assertEquals(2, tokenRequests)
+        assertEquals(listOf("Bearer t1", "Bearer t2"), fcmCalls.map { it.request.headers[HttpHeaders.Authorization] })
+        assertEquals(0, fcmCalls[1].atMillis - fcmCalls[0].atMillis)
+    }
+
+    @Test
+    fun givesUpOnSecond401() = runTest {
+        repeat(2) { fcmStatuses += HttpStatusCode.Unauthorized }
+
+        sender().send(topic, payload)
+
+        assertEquals(2, tokenRequests)
+        assertEquals(2, fcmCalls.size)
+    }
+
+    @Test
+    fun tokenRefreshDoesNotUseUpTheRetrySchedule() = runTest {
+        fcmStatuses += HttpStatusCode.Unauthorized
+        repeat(2) { fcmStatuses += HttpStatusCode.ServiceUnavailable }
+
+        sender().send(topic, payload)
+
+        assertEquals(listOf(0L, 0L, 60_000L, 180_000L), fcmCalls.map { it.atMillis })
     }
 
     @Test
