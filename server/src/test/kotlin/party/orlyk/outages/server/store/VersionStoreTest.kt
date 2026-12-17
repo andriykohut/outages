@@ -1,0 +1,191 @@
+package party.orlyk.outages.server.store
+
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.plus
+import org.junit.jupiter.api.io.TempDir
+import party.orlyk.outages.core.api.SourceHealth
+import party.orlyk.outages.core.model.ScheduleVersion
+import party.orlyk.outages.core.model.TimeRange
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+class VersionStoreTest {
+    @TempDir
+    lateinit var tempDir: Path
+
+    private val today = LocalDate(2026, 12, 17)
+    private val fetchedAt = Instant.parse("2026-12-16T18:05:00Z")
+    private val morning = mapOf("3.1" to listOf(TimeRange(360, 570)))
+    private val evening = mapOf("3.1" to listOf(TimeRange(990, 1200)))
+
+    private fun version(
+        publishedAt: LocalDateTime,
+        groups: Map<String, List<TimeRange>> = morning,
+        date: LocalDate = today,
+        sourceId: String = "loe",
+    ) = ScheduleVersion(sourceId, date, publishedAt, groups)
+
+    private fun december(day: Int) = LocalDate(2026, 12, day)
+
+    private fun at(day: Int, hour: Int, minute: Int = 0) = LocalDateTime(2026, 12, day, hour, minute)
+
+    private fun withStore(block: (VersionStore) -> Unit) =
+        VersionStore(tempDir.resolve("outages.db").toString()).use(block)
+
+    @Test
+    fun firstRecordIsNewLatest() = withStore { store ->
+        val v = version(at(16, 18))
+
+        assertEquals(RecordResult.Inserted(previousLatest = null, isNewLatest = true), store.record(v, fetchedAt))
+        assertEquals(v, store.latest("loe", today))
+    }
+
+    @Test
+    fun sameContentLaterTimeIsUnchanged() = withStore { store ->
+        val v = version(at(16, 18))
+        store.record(v, fetchedAt)
+
+        assertEquals(RecordResult.Unchanged, store.record(v.copy(publishedAt = at(17, 7)), fetchedAt))
+        assertEquals(v.publishedAt, store.latest("loe", today)?.publishedAt)
+    }
+
+    @Test
+    fun changedContentReturnsPrevious() = withStore { store ->
+        val v = version(at(16, 18))
+        val changed = version(at(17, 7), evening)
+        store.record(v, fetchedAt)
+
+        assertEquals(RecordResult.Inserted(previousLatest = v, isNewLatest = true), store.record(changed, fetchedAt))
+        assertEquals(changed, store.latest("loe", today))
+    }
+
+    @Test
+    fun olderArrivalIsNotNewLatest() = withStore { store ->
+        val newer = version(at(17, 7), evening)
+        val older = version(at(16, 18))
+        store.record(newer, fetchedAt)
+
+        assertEquals(RecordResult.Inserted(previousLatest = newer, isNewLatest = false), store.record(older, fetchedAt))
+        assertEquals(newer, store.latest("loe", today))
+    }
+
+    @Test
+    fun duplicateIsUnchanged() = withStore { store ->
+        val v = version(at(16, 18))
+        store.record(v, fetchedAt)
+
+        assertEquals(RecordResult.Unchanged, store.record(v, fetchedAt))
+    }
+
+    @Test
+    fun replayedOlderVersionIsUnchanged() = withStore { store ->
+        val first = version(at(16, 18))
+        store.record(first, fetchedAt)
+        store.record(version(at(17, 7), evening), fetchedAt)
+
+        assertEquals(RecordResult.Unchanged, store.record(first, fetchedAt))
+    }
+
+    @Test
+    fun samePublishedAtWithOtherContentIsKeptButNeverLatest() = withStore { store ->
+        val first = version(at(16, 18))
+        val sameMinuteCorrection = version(at(16, 18), evening)
+        store.record(first, fetchedAt)
+
+        assertEquals(
+            RecordResult.Inserted(previousLatest = first, isNewLatest = false),
+            store.record(sameMinuteCorrection, fetchedAt),
+        )
+        assertEquals(first, store.latest("loe", today))
+        assertEquals(listOf(first), store.currentDays("loe", today))
+    }
+
+    @Test
+    fun publishedAtRoundTripsAndOrdersByTime() = withStore { store ->
+        val onTheMinute = version(LocalDateTime(2026, 12, 16, 18, 0))
+        val withSeconds = version(LocalDateTime(2026, 12, 16, 18, 0, 30, 5_000_000), evening)
+        store.record(withSeconds, fetchedAt)
+
+        assertEquals(RecordResult.Inserted(withSeconds, isNewLatest = false), store.record(onTheMinute, fetchedAt))
+        assertEquals(withSeconds, store.latest("loe", today))
+    }
+
+    @Test
+    fun latestIsScopedToSourceAndDate() = withStore { store ->
+        val v = version(at(16, 18))
+        store.record(v, fetchedAt)
+
+        assertNull(store.latest("other", today))
+        assertNull(store.latest("loe", today.plus(1, DateTimeUnit.DAY)))
+    }
+
+    @Test
+    fun currentDaysPicksLatestPerDate() = withStore { store ->
+        store.record(version(at(14, 18), date = december(15)), fetchedAt)
+        store.record(version(at(15, 7), evening, date = december(15)), fetchedAt)
+        store.record(version(at(15, 18), date = december(16)), fetchedAt)
+        val latest16 = version(at(16, 7), evening, date = december(16))
+        store.record(latest16, fetchedAt)
+        val only17 = version(at(16, 18), date = december(17))
+        store.record(only17, fetchedAt)
+        store.record(version(at(16, 18), date = december(17), sourceId = "other"), fetchedAt)
+
+        assertEquals(listOf(latest16, only17), store.currentDays("loe", december(16)))
+    }
+
+    @Test
+    fun pruneDeletesOldDates() = withStore { store ->
+        val old = version(LocalDateTime(2025, 11, 30, 18, 0), date = LocalDate(2025, 12, 1))
+        val recent = version(at(15, 18), date = LocalDate(2026, 12, 16))
+        store.record(old, fetchedAt)
+        store.record(recent, fetchedAt)
+
+        assertEquals(1, store.pruneBefore(LocalDate(2025, 12, 16)))
+        assertNull(store.latest("loe", old.date))
+        assertEquals(recent, store.latest("loe", recent.date))
+        assertEquals(0, store.pruneBefore(LocalDate(2025, 12, 16)))
+    }
+
+    @Test
+    fun isEmptyIsPerSource() = withStore { store ->
+        assertTrue(store.isEmpty("loe"))
+
+        store.record(version(at(16, 18)), fetchedAt)
+
+        assertFalse(store.isEmpty("loe"))
+        assertTrue(store.isEmpty("other"))
+    }
+
+    @Test
+    fun survivesReopen() {
+        val v = version(at(16, 18))
+        withStore { it.record(v, fetchedAt) }
+
+        withStore { store ->
+            assertEquals(v, store.latest("loe", today))
+            assertEquals(RecordResult.Unchanged, store.record(v, fetchedAt))
+        }
+    }
+
+    @Test
+    fun healthReflectsMarks() = withStore { store ->
+        val errorAt = Instant.parse("2026-12-16T18:00:00Z")
+        val successAt = Instant.parse("2026-12-16T18:02:00Z")
+
+        assertEquals(SourceHealth("loe", null, null, null), store.health("loe"))
+
+        store.markError("loe", "HTTP 503", errorAt)
+        assertEquals(SourceHealth("loe", null, "HTTP 503", errorAt), store.health("loe"))
+
+        store.markSuccess("loe", successAt)
+        assertEquals(SourceHealth("loe", successAt, "HTTP 503", errorAt), store.health("loe"))
+        assertEquals(SourceHealth("other", null, null, null), store.health("other"))
+    }
+}
