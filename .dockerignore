@@ -1,0 +1,9 @@
+# The server image needs only the Gradle build and the core and server sources.
+*
+!gradle/
+!gradlew
+!settings.gradle.kts
+!build.gradle.kts
+!core/
+!server/
+**/build/
