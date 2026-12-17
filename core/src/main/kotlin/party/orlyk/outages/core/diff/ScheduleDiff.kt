@@ -25,7 +25,10 @@ data class GroupChange(
  *
  * @throws IllegalArgumentException if [previous] has a different source or date than [current].
  */
-fun diff(previous: ScheduleVersion?, current: ScheduleVersion): List<GroupChange> {
+fun diff(
+    previous: ScheduleVersion?,
+    current: ScheduleVersion,
+): List<GroupChange> {
     require(previous == null || (previous.sourceId == current.sourceId && previous.date == current.date)) {
         "Cannot diff ${previous?.sourceId} ${previous?.date} against ${current.sourceId} ${current.date}"
     }
@@ -39,5 +42,4 @@ fun diff(previous: ScheduleVersion?, current: ScheduleVersion): List<GroupChange
  * Formats the change for a notification: "16:30–20:00 → 17:00–20:30", where an empty side reads
  * "без відключень". A first publication ([GroupChange.old] is null) reads as the new ranges alone.
  */
-fun GroupChange.describe(): String =
-    if (old == null) new.formatRanges() else "${old.formatRanges()} → ${new.formatRanges()}"
+fun GroupChange.describe(): String = if (old == null) new.formatRanges() else "${old.formatRanges()} → ${new.formatRanges()}"

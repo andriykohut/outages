@@ -9,17 +9,24 @@ import party.orlyk.outages.core.model.ScheduleVersion
  * Source data is untrusted, so a parser rejects the whole document on the first deviation
  * from the format it knows instead of guessing; the message names the offending line.
  */
-class ScheduleParseException(message: String) : Exception(message)
+class ScheduleParseException(
+    message: String,
+) : Exception(message)
 
 /**
  * Thrown when a fetch from a source failed: the request could not be completed (connection
  * error, timeout), the source answered with an error status, or its body was not the document
  * it should be. The cause is attached when there is one.
  */
-open class SourceFetchException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class SourceFetchException(
+    message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause)
 
 /** Thrown when a source answers HTTP 429; the caller is expected to back off before the next request. */
-class SourceRateLimitedException(message: String) : SourceFetchException(message)
+class SourceRateLimitedException(
+    message: String,
+) : SourceFetchException(message)
 
 /** What a [ScheduleSource] offers beyond its current schedule. */
 enum class Capability { SCHEDULE, ADDRESS_LOOKUP, LIVE_OUTAGES, ARCHIVE }
@@ -67,4 +74,7 @@ interface ArchiveSource {
 }
 
 /** The archived [versions] a source could parse and the number of archived documents it could not. */
-data class ArchiveResult(val versions: List<ScheduleVersion>, val unparseable: Int)
+data class ArchiveResult(
+    val versions: List<ScheduleVersion>,
+    val unparseable: Int,
+)

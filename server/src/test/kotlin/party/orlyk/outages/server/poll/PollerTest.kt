@@ -48,7 +48,11 @@ class PollerTest {
     @AfterEach
     fun closeStore() = store.close()
 
-    private fun at(day: Int, hour: Int, minute: Int = 0) = LocalDateTime(2026, 12, day, hour, minute)
+    private fun at(
+        day: Int,
+        hour: Int,
+        minute: Int = 0,
+    ) = LocalDateTime(2026, 12, day, hour, minute)
 
     private fun storedRows(): Int =
         DriverManager.getConnection("jdbc:sqlite:$dbPath").use { connection ->
@@ -84,260 +88,294 @@ class PollerTest {
     }
 
     @Test
-    fun firstPublicationOfTodayPushesEveryGroup() = runTest {
-        val todaySchedule = scheduleVersion(today, at(16, 9, 15), "3.1" to newRanges)
-        source.serve(todaySchedule)
+    fun firstPublicationOfTodayPushesEveryGroup() =
+        runTest {
+            val todaySchedule = scheduleVersion(today, at(16, 9, 15), "3.1" to newRanges)
+            source.serve(todaySchedule)
 
-        poller.pollOnce()
+            poller.pollOnce()
 
-        assertEquals(todaySchedule, store.latest("loe", today))
-        assertPublishedToEveryGroup(todaySchedule)
-        assertEquals(clock.current, store.health("loe").lastSuccess)
-    }
-
-    @Test
-    fun firstPublicationOfTomorrowPushesEveryGroup() = runTest {
-        val todaySchedule = scheduleVersion(today, at(15, 21, 30))
-        val tomorrowSchedule = scheduleVersion(tomorrow, at(16, 18, 5), "3.1" to newRanges)
-        alreadyStored(todaySchedule)
-        source.serve(todaySchedule, tomorrowSchedule)
-
-        poller.pollOnce()
-
-        assertPublishedToEveryGroup(tomorrowSchedule)
-    }
+            assertEquals(todaySchedule, store.latest("loe", today))
+            assertPublishedToEveryGroup(todaySchedule)
+            assertEquals(clock.current, store.health("loe").lastSuccess)
+        }
 
     @Test
-    fun backfilledTodayDoesNotPushOnFirstPoll() = runTest {
-        val todaySchedule = scheduleVersion(today, at(15, 21, 30))
-        val archive = FakeArchiveSource()
-        archive.serve(todaySchedule)
-        assertEquals(1, poller.backfillIfEmpty(archive))
-        source.serve(todaySchedule)
+    fun firstPublicationOfTomorrowPushesEveryGroup() =
+        runTest {
+            val todaySchedule = scheduleVersion(today, at(15, 21, 30))
+            val tomorrowSchedule = scheduleVersion(tomorrow, at(16, 18, 5), "3.1" to newRanges)
+            alreadyStored(todaySchedule)
+            source.serve(todaySchedule, tomorrowSchedule)
 
-        poller.pollOnce()
+            poller.pollOnce()
 
-        assertEquals(emptyList(), push.sent)
-        assertEquals(1, storedRows())
-    }
-
-    @Test
-    fun afterKyivMidnightYesterdayIsThePast() = runTest {
-        clock.current = Instant.parse("2026-12-16T22:30:00Z")
-        val kyivYesterday = scheduleVersion(today, at(16, 18, 5))
-        val kyivToday = scheduleVersion(tomorrow, at(16, 19, 30))
-        source.serve(kyivYesterday, kyivToday)
-
-        poller.pollOnce()
-
-        assertEquals(kyivYesterday, store.latest("loe", today))
-        assertPublishedToEveryGroup(kyivToday)
-    }
+            assertPublishedToEveryGroup(tomorrowSchedule)
+        }
 
     @Test
-    fun changedTomorrowPushesScheduleChangedForChangedGroupOnly() = runTest {
-        val first = scheduleVersion(tomorrow, at(16, 18, 5))
-        val corrected = scheduleVersion(tomorrow, at(16, 19, 40), "5.2" to newRanges)
-        alreadyStored(first)
-        source.serve(corrected)
-        poller.pollOnce()
+    fun backfilledTodayDoesNotPushOnFirstPoll() =
+        runTest {
+            val todaySchedule = scheduleVersion(today, at(15, 21, 30))
+            val archive = FakeArchiveSource()
+            archive.serve(todaySchedule)
+            assertEquals(1, poller.backfillIfEmpty(archive))
+            source.serve(todaySchedule)
 
-        assertEquals(
-            listOf(
-                "loe-5.2" to PushPayload(
-                    type = PushType.SCHEDULE_CHANGED,
-                    sourceId = "loe",
-                    group = "5.2",
-                    date = tomorrow,
-                    publishedAt = at(16, 19, 40),
-                    ranges = newRanges,
-                    previous = baseRanges("5.2"),
+            poller.pollOnce()
+
+            assertEquals(emptyList(), push.sent)
+            assertEquals(1, storedRows())
+        }
+
+    @Test
+    fun afterKyivMidnightYesterdayIsThePast() =
+        runTest {
+            clock.current = Instant.parse("2026-12-16T22:30:00Z")
+            val kyivYesterday = scheduleVersion(today, at(16, 18, 5))
+            val kyivToday = scheduleVersion(tomorrow, at(16, 19, 30))
+            source.serve(kyivYesterday, kyivToday)
+
+            poller.pollOnce()
+
+            assertEquals(kyivYesterday, store.latest("loe", today))
+            assertPublishedToEveryGroup(kyivToday)
+        }
+
+    @Test
+    fun changedTomorrowPushesScheduleChangedForChangedGroupOnly() =
+        runTest {
+            val first = scheduleVersion(tomorrow, at(16, 18, 5))
+            val corrected = scheduleVersion(tomorrow, at(16, 19, 40), "5.2" to newRanges)
+            alreadyStored(first)
+            source.serve(corrected)
+            poller.pollOnce()
+
+            assertEquals(
+                listOf(
+                    "loe-5.2" to
+                        PushPayload(
+                            type = PushType.SCHEDULE_CHANGED,
+                            sourceId = "loe",
+                            group = "5.2",
+                            date = tomorrow,
+                            publishedAt = at(16, 19, 40),
+                            ranges = newRanges,
+                            previous = baseRanges("5.2"),
+                        ),
                 ),
-            ),
-            push.sent,
-        )
-    }
+                push.sent,
+            )
+        }
 
     @Test
-    fun changePushesOnlyChangedGroup() = runTest {
-        val original = scheduleVersion(today, at(15, 21, 30))
-        val changed = scheduleVersion(today, at(16, 9, 15), "3.1" to newRanges)
-        alreadyStored(original)
-        source.serve(changed)
+    fun changePushesOnlyChangedGroup() =
+        runTest {
+            val original = scheduleVersion(today, at(15, 21, 30))
+            val changed = scheduleVersion(today, at(16, 9, 15), "3.1" to newRanges)
+            alreadyStored(original)
+            source.serve(changed)
 
-        poller.pollOnce()
+            poller.pollOnce()
 
-        assertEquals(
-            listOf(
-                "loe-3.1" to PushPayload(
-                    type = PushType.SCHEDULE_CHANGED,
-                    sourceId = "loe",
-                    group = "3.1",
-                    date = today,
-                    publishedAt = at(16, 9, 15),
-                    ranges = newRanges,
-                    previous = baseRanges("3.1"),
+            assertEquals(
+                listOf(
+                    "loe-3.1" to
+                        PushPayload(
+                            type = PushType.SCHEDULE_CHANGED,
+                            sourceId = "loe",
+                            group = "3.1",
+                            date = today,
+                            publishedAt = at(16, 9, 15),
+                            ranges = newRanges,
+                            previous = baseRanges("3.1"),
+                        ),
                 ),
-            ),
-            push.sent,
-        )
-        assertEquals(changed, store.latest("loe", today))
-    }
+                push.sent,
+            )
+            assertEquals(changed, store.latest("loe", today))
+        }
 
     @Test
-    fun republishedSameContentDoesNotPush() = runTest {
-        val original = scheduleVersion(today, at(15, 21, 30))
-        alreadyStored(original)
-        source.serve(original.copy(publishedAt = at(16, 9, 15)))
+    fun republishedSameContentDoesNotPush() =
+        runTest {
+            val original = scheduleVersion(today, at(15, 21, 30))
+            alreadyStored(original)
+            source.serve(original.copy(publishedAt = at(16, 9, 15)))
 
-        poller.pollOnce()
+            poller.pollOnce()
 
-        assertEquals(emptyList(), push.sent)
-        assertEquals(original, store.latest("loe", today))
-        assertEquals(1, storedRows())
-    }
-
-    @Test
-    fun lateCorrectionForYesterdayDoesNotPush() = runTest {
-        val original = scheduleVersion(yesterday, at(14, 21, 30))
-        val corrected = scheduleVersion(yesterday, at(16, 9, 15), "3.1" to newRanges)
-        source.serve(original)
-        poller.pollOnce()
-
-        source.serve(corrected)
-        poller.pollOnce()
-
-        assertEquals(emptyList(), push.sent)
-        assertEquals(corrected, store.latest("loe", yesterday))
-    }
+            assertEquals(emptyList(), push.sent)
+            assertEquals(original, store.latest("loe", today))
+            assertEquals(1, storedRows())
+        }
 
     @Test
-    fun todayItemStillYesterdayAfterMidnight() = runTest {
-        val staleToday = scheduleVersion(today, at(15, 21, 30))
-        alreadyStored(staleToday)
-        source.serve(staleToday)
-        clock.current = Instant.parse("2026-12-16T22:30:00Z")
+    fun lateCorrectionForYesterdayDoesNotPush() =
+        runTest {
+            val original = scheduleVersion(yesterday, at(14, 21, 30))
+            val corrected = scheduleVersion(yesterday, at(16, 9, 15), "3.1" to newRanges)
+            source.serve(original)
+            poller.pollOnce()
 
-        poller.pollOnce()
+            source.serve(corrected)
+            poller.pollOnce()
 
-        assertEquals(emptyList(), push.sent)
-        assertEquals(1, storedRows())
-        assertEquals(staleToday, store.latest("loe", today))
-    }
-
-    @Test
-    fun olderVersionIsStoredWithoutPushing() = runTest {
-        val newer = scheduleVersion(today, at(16, 9, 15), "3.1" to newRanges)
-        val older = scheduleVersion(today, at(15, 21, 30))
-        alreadyStored(newer)
-        source.serve(older)
-
-        poller.pollOnce()
-
-        assertEquals(emptyList(), push.sent)
-        assertEquals(newer, store.latest("loe", today))
-        assertEquals(2, storedRows())
-    }
+            assertEquals(emptyList(), push.sent)
+            assertEquals(corrected, store.latest("loe", yesterday))
+        }
 
     @Test
-    fun restartDoesNotRepush() = runTest {
-        val original = scheduleVersion(today, at(15, 21, 30))
-        val changed = scheduleVersion(today, at(16, 9, 15), "3.1" to newRanges)
-        source.serve(original)
-        poller.pollOnce()
-        source.serve(changed)
-        poller.pollOnce()
-        val pushedBeforeRestart = push.sent.toList()
-        assertEquals(LoeScheduleParser.GROUPS.size + 1, pushedBeforeRestart.size)
+    fun todayItemStillYesterdayAfterMidnight() =
+        runTest {
+            val staleToday = scheduleVersion(today, at(15, 21, 30))
+            alreadyStored(staleToday)
+            source.serve(staleToday)
+            clock.current = Instant.parse("2026-12-16T22:30:00Z")
 
-        Poller(source, store, push, clock).pollOnce()
+            poller.pollOnce()
 
-        assertEquals(pushedBeforeRestart, push.sent)
-    }
-
-    @Test
-    fun fetchErrorIsRecorded() = runTest {
-        val original = scheduleVersion(today, at(15, 21, 30))
-        source.serve(original)
-        poller.pollOnce()
-        source.respond = { throw SourceFetchException("boom") }
-
-        val failure = assertFailsWith<SourceFetchException> { poller.pollOnce() }
-
-        assertEquals("boom", failure.message)
-        val health = store.health("loe")
-        assertEquals("boom", health.lastError)
-        assertEquals(clock.current, health.lastErrorAt)
-        assertEquals(listOf(original), store.currentDays("loe", today))
-    }
+            assertEquals(emptyList(), push.sent)
+            assertEquals(1, storedRows())
+            assertEquals(staleToday, store.latest("loe", today))
+        }
 
     @Test
-    fun parseErrorIsRecorded() = runTest {
-        source.respond = { throw ScheduleParseException("unknown line") }
+    fun olderVersionIsStoredWithoutPushing() =
+        runTest {
+            val newer = scheduleVersion(today, at(16, 9, 15), "3.1" to newRanges)
+            val older = scheduleVersion(today, at(15, 21, 30))
+            alreadyStored(newer)
+            source.serve(older)
 
-        assertFailsWith<ScheduleParseException> { poller.pollOnce() }
+            poller.pollOnce()
 
-        assertEquals("unknown line", store.health("loe").lastError)
-        assertNull(store.health("loe").lastSuccess)
-    }
-
-    @Test
-    fun backfillStoresWithoutPushing() = runTest {
-        val archive = FakeArchiveSource()
-        archive.serve(
-            scheduleVersion(yesterday, at(14, 21, 30)),
-            scheduleVersion(today, at(15, 21, 30)),
-            scheduleVersion(tomorrow, at(16, 18, 5)),
-        )
-
-        assertEquals(3, poller.backfillIfEmpty(archive))
-
-        assertEquals(emptyList(), push.sent)
-        assertEquals(3, storedRows())
-
-        assertEquals(0, poller.backfillIfEmpty(archive))
-        assertEquals(1, archive.calls)
-    }
+            assertEquals(emptyList(), push.sent)
+            assertEquals(newer, store.latest("loe", today))
+            assertEquals(2, storedRows())
+        }
 
     @Test
-    fun archiveSyncPushesMissedChange() = runTest {
-        val original = scheduleVersion(today, at(15, 21, 30))
-        val changed = scheduleVersion(today, at(16, 9, 15), "3.1" to newRanges)
-        alreadyStored(original)
-        val archive = FakeArchiveSource()
-        archive.serve(original, changed)
+    fun restartDoesNotRepush() =
+        runTest {
+            val original = scheduleVersion(today, at(15, 21, 30))
+            val changed = scheduleVersion(today, at(16, 9, 15), "3.1" to newRanges)
+            source.serve(original)
+            poller.pollOnce()
+            source.serve(changed)
+            poller.pollOnce()
+            val pushedBeforeRestart = push.sent.toList()
+            assertEquals(LoeScheduleParser.GROUPS.size + 1, pushedBeforeRestart.size)
 
-        assertEquals(1, poller.syncArchive(archive))
+            Poller(source, store, push, clock).pollOnce()
 
-        assertEquals(listOf("loe-3.1"), push.sent.map { it.first })
-        assertEquals(PushType.SCHEDULE_CHANGED, push.sent.single().second.type)
-        assertEquals(newRanges, push.sent.single().second.ranges)
-        assertEquals(baseRanges("3.1"), push.sent.single().second.previous)
-        assertEquals(changed, store.latest("loe", today))
-
-        assertEquals(0, poller.syncArchive(archive))
-        assertEquals(1, push.sent.size)
-    }
+            assertEquals(pushedBeforeRestart, push.sent)
+        }
 
     @Test
-    fun archiveSyncDoesNotPushThePast() = runTest {
-        val archive = FakeArchiveSource()
-        archive.serve(
-            scheduleVersion(yesterday, at(14, 21, 30)),
-            scheduleVersion(yesterday, at(15, 8, 0), "3.1" to newRanges),
-        )
+    fun fetchErrorIsRecorded() =
+        runTest {
+            val original = scheduleVersion(today, at(15, 21, 30))
+            source.serve(original)
+            poller.pollOnce()
+            source.respond = { throw SourceFetchException("boom") }
 
-        assertEquals(2, poller.syncArchive(archive))
+            val failure = assertFailsWith<SourceFetchException> { poller.pollOnce() }
 
-        assertEquals(emptyList(), push.sent)
-    }
+            assertEquals("boom", failure.message)
+            val health = store.health("loe")
+            assertEquals("boom", health.lastError)
+            assertEquals(clock.current, health.lastErrorAt)
+            assertEquals(listOf(original), store.currentDays("loe", today))
+        }
 
     @Test
-    fun archiveFetchFailurePropagates() = runTest {
-        val archive = FakeArchiveSource()
-        archive.respond = { throw SourceFetchException("archive down") }
+    fun parseErrorIsRecorded() =
+        runTest {
+            source.respond = { throw ScheduleParseException("unknown line") }
 
-        assertFailsWith<SourceFetchException> { poller.backfillIfEmpty(archive) }
-        assertFailsWith<SourceFetchException> { poller.syncArchive(archive) }
-    }
+            assertFailsWith<ScheduleParseException> { poller.pollOnce() }
+
+            assertEquals("unknown line", store.health("loe").lastError)
+            assertNull(store.health("loe").lastSuccess)
+        }
+
+    @Test
+    fun backfillStoresWithoutPushing() =
+        runTest {
+            val archive = FakeArchiveSource()
+            archive.serve(
+                scheduleVersion(yesterday, at(14, 21, 30)),
+                scheduleVersion(today, at(15, 21, 30)),
+                scheduleVersion(tomorrow, at(16, 18, 5)),
+            )
+
+            assertEquals(3, poller.backfillIfEmpty(archive))
+
+            assertEquals(emptyList(), push.sent)
+            assertEquals(3, storedRows())
+
+            assertEquals(0, poller.backfillIfEmpty(archive))
+            assertEquals(1, archive.calls)
+        }
+
+    @Test
+    fun archiveSyncPushesMissedChange() =
+        runTest {
+            val original = scheduleVersion(today, at(15, 21, 30))
+            val changed = scheduleVersion(today, at(16, 9, 15), "3.1" to newRanges)
+            alreadyStored(original)
+            val archive = FakeArchiveSource()
+            archive.serve(original, changed)
+
+            assertEquals(1, poller.syncArchive(archive))
+
+            assertEquals(listOf("loe-3.1"), push.sent.map { it.first })
+            assertEquals(
+                PushType.SCHEDULE_CHANGED,
+                push.sent
+                    .single()
+                    .second.type,
+            )
+            assertEquals(
+                newRanges,
+                push.sent
+                    .single()
+                    .second.ranges,
+            )
+            assertEquals(
+                baseRanges("3.1"),
+                push.sent
+                    .single()
+                    .second.previous,
+            )
+            assertEquals(changed, store.latest("loe", today))
+
+            assertEquals(0, poller.syncArchive(archive))
+            assertEquals(1, push.sent.size)
+        }
+
+    @Test
+    fun archiveSyncDoesNotPushThePast() =
+        runTest {
+            val archive = FakeArchiveSource()
+            archive.serve(
+                scheduleVersion(yesterday, at(14, 21, 30)),
+                scheduleVersion(yesterday, at(15, 8, 0), "3.1" to newRanges),
+            )
+
+            assertEquals(2, poller.syncArchive(archive))
+
+            assertEquals(emptyList(), push.sent)
+        }
+
+    @Test
+    fun archiveFetchFailurePropagates() =
+        runTest {
+            val archive = FakeArchiveSource()
+            archive.respond = { throw SourceFetchException("archive down") }
+
+            assertFailsWith<SourceFetchException> { poller.backfillIfEmpty(archive) }
+            assertFailsWith<SourceFetchException> { poller.syncArchive(archive) }
+        }
 }

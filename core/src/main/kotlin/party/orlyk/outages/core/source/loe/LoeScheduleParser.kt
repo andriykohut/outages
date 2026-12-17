@@ -30,9 +30,10 @@ object LoeScheduleParser {
     private val DATE_LINE = Regex("""Графік погодинних відключень на (\d{2})\.(\d{2})\.(\d{4})""")
     private val PUBLISHED_LINE = Regex("""Інформація станом на (\d{2}):(\d{2}) (\d{2})\.(\d{2})\.(\d{4})""")
     private val POWER_ON_LINE = Regex("""Група (\d+\.\d+)\. Електроенергія є\.""")
-    private val OUTAGE_LINE = Regex(
-        """Група (\d+\.\d+)\. Електроенергії немає (з \d{2}:\d{2} до \d{2}:\d{2}(?:, з \d{2}:\d{2} до \d{2}:\d{2})*)\.""",
-    )
+    private val OUTAGE_LINE =
+        Regex(
+            """Група (\d+\.\d+)\. Електроенергії немає (з \d{2}:\d{2} до \d{2}:\d{2}(?:, з \d{2}:\d{2} до \d{2}:\d{2})*)\.""",
+        )
     private val RANGE = Regex("""з (\d{2}):(\d{2}) до (\d{2}):(\d{2})""")
 
     /**
@@ -53,10 +54,12 @@ object LoeScheduleParser {
         val textOutsideParagraphs = TAG.replace(PARAGRAPH.replace(rawHtml, ""), "")
         if (textOutsideParagraphs.isNotBlank()) fail("text outside paragraphs", textOutsideParagraphs.trim())
 
-        val lines = PARAGRAPH.findAll(rawHtml)
-            .map { BOLD_TAG.replace(it.groupValues[1], "").trim() }
-            .filter { it.isNotEmpty() }
-            .toList()
+        val lines =
+            PARAGRAPH
+                .findAll(rawHtml)
+                .map { BOLD_TAG.replace(it.groupValues[1], "").trim() }
+                .filter { it.isNotEmpty() }
+                .toList()
         if (lines.size < 2) {
             throw ScheduleParseException("expected a date line and a publication line, found ${lines.size} lines")
         }
@@ -100,7 +103,10 @@ object LoeScheduleParser {
         return match.groupValues[1] to parseRanges(match.groupValues[2], line)
     }
 
-    private fun parseRanges(text: String, line: String): List<TimeRange> {
+    private fun parseRanges(
+        text: String,
+        line: String,
+    ): List<TimeRange> {
         val ranges = mutableListOf<TimeRange>()
         for (range in RANGE.findAll(text)) {
             val (startHour, startMinute, endHour, endMinute) = range.destructured
@@ -113,7 +119,11 @@ object LoeScheduleParser {
         return ranges
     }
 
-    private fun minuteOfDay(hours: String, minutes: String, line: String): Int {
+    private fun minuteOfDay(
+        hours: String,
+        minutes: String,
+        line: String,
+    ): Int {
         val hour = hours.toInt()
         val minute = minutes.toInt()
         // "24:00" as a start is caught by the start >= end check in parseRanges.
@@ -122,6 +132,8 @@ object LoeScheduleParser {
         return hour * 60 + minute
     }
 
-    private fun fail(reason: String, line: String): Nothing =
-        throw ScheduleParseException("$reason: \"$line\"")
+    private fun fail(
+        reason: String,
+        line: String,
+    ): Nothing = throw ScheduleParseException("$reason: \"$line\"")
 }

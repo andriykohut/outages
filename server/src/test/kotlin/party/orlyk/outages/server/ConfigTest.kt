@@ -24,15 +24,16 @@ class ConfigTest {
 
     @Test
     fun configOverrides() {
-        val config = Config.fromEnv(
-            mapOf(
-                "PORT" to "9000",
-                "DB_PATH" to "/tmp/x.db",
-                "FCM_SERVICE_ACCOUNT" to "/tmp/sa.json",
-                "POLL_INTERVAL_SECONDS" to "60",
-                "USER_AGENT" to "outages-server/9",
-            ),
-        )
+        val config =
+            Config.fromEnv(
+                mapOf(
+                    "PORT" to "9000",
+                    "DB_PATH" to "/tmp/x.db",
+                    "FCM_SERVICE_ACCOUNT" to "/tmp/sa.json",
+                    "POLL_INTERVAL_SECONDS" to "60",
+                    "USER_AGENT" to "outages-server/9",
+                ),
+            )
 
         assertEquals(
             Config(
@@ -57,7 +58,13 @@ class ConfigTest {
 
     @Test
     fun invalidNumbersAreRejectedByName() {
-        for ((name, value) in listOf("PORT" to "abc", "PORT" to "0", "PORT" to "70000", "POLL_INTERVAL_SECONDS" to "0", "POLL_INTERVAL_SECONDS" to "-5")) {
+        for ((name, value) in listOf(
+            "PORT" to "abc",
+            "PORT" to "0",
+            "PORT" to "70000",
+            "POLL_INTERVAL_SECONDS" to "0",
+            "POLL_INTERVAL_SECONDS" to "-5",
+        )) {
             val failure = assertFailsWith<IllegalArgumentException>("$name=$value") { Config.fromEnv(mapOf(name to value)) }
 
             assertEquals(true, name in failure.message.orEmpty(), failure.message)

@@ -23,10 +23,11 @@ class ScheduleVersionTest {
     @Test
     fun hashIgnoresPublishedAtAndMapOrder() {
         val first = version(linkedMapOf("3.1" to listOf(morning, evening), "1.1" to listOf(morning)))
-        val second = version(
-            linkedMapOf("1.1" to listOf(morning), "3.1" to listOf(morning, evening)),
-            publishedAt = LocalDateTime(2026, 12, 17, 7, 45),
-        )
+        val second =
+            version(
+                linkedMapOf("1.1" to listOf(morning), "3.1" to listOf(morning, evening)),
+                publishedAt = LocalDateTime(2026, 12, 17, 7, 45),
+            )
 
         assertEquals(first.contentHash, second.contentHash)
     }

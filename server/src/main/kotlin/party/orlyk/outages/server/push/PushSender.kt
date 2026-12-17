@@ -14,7 +14,10 @@ interface PushSender {
      * Delivery problems are the sender's to handle: it never throws for them, so one failed push does
      * not stop the pushes after it. Coroutine cancellation still propagates.
      */
-    suspend fun send(topic: String, payload: PushPayload)
+    suspend fun send(
+        topic: String,
+        payload: PushPayload,
+    )
 }
 
 /** A [PushSender] that only logs each push at INFO, for running the server without Firebase credentials. */
@@ -23,7 +26,10 @@ class LoggingPushSender : PushSender {
 
     private val log = LoggerFactory.getLogger(LoggingPushSender::class.java)
 
-    override suspend fun send(topic: String, payload: PushPayload) {
+    override suspend fun send(
+        topic: String,
+        payload: PushPayload,
+    ) {
         log.info("Push to topic {}: {}", topic, payload)
     }
 }

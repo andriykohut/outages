@@ -42,10 +42,16 @@ data class LoeItem(
  * client was written; LOE has no stable contract for them, so [LoeClient.resolveItemIds] looks
  * them up by name.
  */
-data class LoeItemIds(val today: Int = 238, val tomorrow: Int = 256, val archive: Int = 241)
+data class LoeItemIds(
+    val today: Int = 238,
+    val tomorrow: Int = 256,
+    val archive: Int = 241,
+)
 
 /** Thrown when LOE answers HTTP 404, which for a menu item means it was renumbered or removed. */
-internal class LoeNotFoundException(message: String) : SourceFetchException(message)
+internal class LoeNotFoundException(
+    message: String,
+) : SourceFetchException(message)
 
 /**
  * Thin HTTP client for the LOE website API, sending one request per call with [userAgent].
@@ -70,8 +76,10 @@ class LoeClient(
      * renumbered or removed), a transport failure, a body over [maxBytes], or a body that is not
      * a menu item as JSON.
      */
-    suspend fun fetchItem(id: Int, maxBytes: Long = 1L shl 20): LoeItem =
-        decode(LoeItem.serializer(), get("/menu_items/$id", maxBytes))
+    suspend fun fetchItem(
+        id: Int,
+        maxBytes: Long = 1L shl 20,
+    ): LoeItem = decode(LoeItem.serializer(), get("/menu_items/$id", maxBytes))
 
     /**
      * Looks up the ids of the Today, Tomorrow and Arhiv items in the website's menu, which is
@@ -81,30 +89,42 @@ class LoeClient(
      */
     suspend fun resolveItemIds(): LoeItemIds {
         val menu = decode(MenuPage.serializer(), get("/menus?page=1&type=photo-grafic", MENU_MAX_BYTES))
-        val items = menu.members.firstOrNull()?.menuItems
-            ?: throw SourceFetchException("LOE menu response has no menu")
-        fun idOf(name: String) = items.firstOrNull { it.name == name }?.id
-            ?: throw SourceFetchException("LOE menu has no item named \"$name\"")
+        val items =
+            menu.members.firstOrNull()?.menuItems
+                ?: throw SourceFetchException("LOE menu response has no menu")
+
+        fun idOf(name: String) =
+            items.firstOrNull { it.name == name }?.id
+                ?: throw SourceFetchException("LOE menu has no item named \"$name\"")
         return LoeItemIds(idOf(TODAY_ITEM_NAME), idOf(TOMORROW_ITEM_NAME), idOf(ARCHIVE_ITEM_NAME))
     }
 
-    private suspend fun get(path: String, maxBytes: Long): String {
+    private suspend fun get(
+        path: String,
+        maxBytes: Long,
+    ): String {
         val url = baseUrl + path
         try {
-            return http.prepareGet(url) {
-                header(HttpHeaders.UserAgent, userAgent)
-                accept(ContentType.Application.Json)
-            }.execute { response ->
-                when {
-                    response.status == HttpStatusCode.TooManyRequests ->
-                        throw SourceRateLimitedException("LOE answered HTTP 429 for $url")
-                    response.status == HttpStatusCode.NotFound ->
-                        throw LoeNotFoundException("LOE answered HTTP 404 for $url")
-                    response.status.value !in 200..299 ->
-                        throw SourceFetchException("LOE answered HTTP ${response.status.value} for $url")
+            return http
+                .prepareGet(url) {
+                    header(HttpHeaders.UserAgent, userAgent)
+                    accept(ContentType.Application.Json)
+                }.execute { response ->
+                    when {
+                        response.status == HttpStatusCode.TooManyRequests -> {
+                            throw SourceRateLimitedException("LOE answered HTTP 429 for $url")
+                        }
+
+                        response.status == HttpStatusCode.NotFound -> {
+                            throw LoeNotFoundException("LOE answered HTTP 404 for $url")
+                        }
+
+                        response.status.value !in 200..299 -> {
+                            throw SourceFetchException("LOE answered HTTP ${response.status.value} for $url")
+                        }
+                    }
+                    response.readBounded(maxBytes, url)
                 }
-                response.readBounded(maxBytes, url)
-            }
         } catch (e: SourceFetchException) {
             // Already classified above; only unclassified failures are wrapped below.
             throw e
@@ -115,14 +135,20 @@ class LoeClient(
         }
     }
 
-    private suspend fun HttpResponse.readBounded(maxBytes: Long, url: String): String {
+    private suspend fun HttpResponse.readBounded(
+        maxBytes: Long,
+        url: String,
+    ): String {
         // One byte past the cap tells "exactly maxBytes" from "more than maxBytes" without reading the rest.
         val bytes = bodyAsChannel().readBuffer(maxBytes + 1).readByteArray()
         if (bytes.size > maxBytes) throw SourceFetchException("LOE response for $url exceeds $maxBytes bytes")
         return bytes.decodeToString()
     }
 
-    private fun <T> decode(deserializer: DeserializationStrategy<T>, body: String): T =
+    private fun <T> decode(
+        deserializer: DeserializationStrategy<T>,
+        body: String,
+    ): T =
         try {
             json.decodeFromString(deserializer, body)
         } catch (e: SerializationException) {
@@ -130,13 +156,20 @@ class LoeClient(
         }
 
     @Serializable
-    private class MenuPage(@SerialName("hydra:member") val members: List<MenuEntry>)
+    private class MenuPage(
+        @SerialName("hydra:member") val members: List<MenuEntry>,
+    )
 
     @Serializable
-    private class MenuEntry(val menuItems: List<MenuItemRef>)
+    private class MenuEntry(
+        val menuItems: List<MenuItemRef>,
+    )
 
     @Serializable
-    private class MenuItemRef(val id: Int, val name: String)
+    private class MenuItemRef(
+        val id: Int,
+        val name: String,
+    )
 
     private companion object {
         const val MENU_MAX_BYTES = 16L shl 20

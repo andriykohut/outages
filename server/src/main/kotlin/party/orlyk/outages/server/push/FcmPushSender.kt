@@ -40,7 +40,10 @@ class FcmPushSender(
     private val log = LoggerFactory.getLogger(FcmPushSender::class.java)
     private val sendUrl = "https://fcm.googleapis.com/v1/projects/${account.projectId}/messages:send"
 
-    override suspend fun send(topic: String, payload: PushPayload) {
+    override suspend fun send(
+        topic: String,
+        payload: PushPayload,
+    ) {
         try {
             deliver(topic, payload)
         } catch (e: CancellationException) {
@@ -50,7 +53,10 @@ class FcmPushSender(
         }
     }
 
-    private suspend fun deliver(topic: String, payload: PushPayload) {
+    private suspend fun deliver(
+        topic: String,
+        payload: PushPayload,
+    ) {
         val body = messageJson(topic, payload)
         var attempt = 1
         var tokenRefreshed = false
@@ -87,7 +93,10 @@ class FcmPushSender(
     }
 
     /** Posts [body] with [token], or returns null, after logging, when the request itself fails. */
-    private suspend fun postOrNull(token: String, body: String): HttpResponse? =
+    private suspend fun postOrNull(
+        token: String,
+        body: String,
+    ): HttpResponse? =
         try {
             http.post(sendUrl) {
                 bearerAuth(token)
@@ -101,7 +110,10 @@ class FcmPushSender(
             null
         }
 
-    private fun messageJson(topic: String, payload: PushPayload): String =
+    private fun messageJson(
+        topic: String,
+        payload: PushPayload,
+    ): String =
         buildJsonObject {
             putJsonObject("message") {
                 put("topic", topic)

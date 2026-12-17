@@ -12,10 +12,11 @@ class TimeRangeTest {
     fun formatsMidnightEnd() = assertEquals("21:30–24:00", TimeRange(1290, 1440).format())
 
     @Test
-    fun formatsList() = assertEquals(
-        "06:00–09:30, 16:30–20:00",
-        listOf(TimeRange(360, 570), TimeRange(990, 1200)).formatRanges(),
-    )
+    fun formatsList() =
+        assertEquals(
+            "06:00–09:30, 16:30–20:00",
+            listOf(TimeRange(360, 570), TimeRange(990, 1200)).formatRanges(),
+        )
 
     @Test
     fun formatsEmpty() = assertEquals("без відключень", emptyList<TimeRange>().formatRanges())

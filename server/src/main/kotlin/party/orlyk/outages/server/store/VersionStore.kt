@@ -25,7 +25,10 @@ sealed interface RecordResult {
      * or null if there was none. [isNewLatest] is true when the stored version now is the latest, that is, its
      * `publishedAt` is later than or equal to that of [previousLatest] (or there was no previous version).
      */
-    data class Inserted(val previousLatest: ScheduleVersion?, val isNewLatest: Boolean) : RecordResult
+    data class Inserted(
+        val previousLatest: ScheduleVersion?,
+        val isNewLatest: Boolean,
+    ) : RecordResult
 }
 
 /**
@@ -35,12 +38,15 @@ sealed interface RecordResult {
  * The latest version of a (source, date) is the one with the greatest `publishedAt`; among versions with
  * the same `publishedAt` the one stored last. All methods are safe to call from several threads.
  */
-class VersionStore(dbPath: String) : AutoCloseable {
-    private val connection: Connection = DriverManager.getConnection("jdbc:sqlite:$dbPath").also { connection ->
-        connection.createStatement().use { statement ->
-            statement.execute("PRAGMA journal_mode = WAL")
-            statement.execute(
-                """
+class VersionStore(
+    dbPath: String,
+) : AutoCloseable {
+    private val connection: Connection =
+        DriverManager.getConnection("jdbc:sqlite:$dbPath").also { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute("PRAGMA journal_mode = WAL")
+                statement.execute(
+                    """
                 CREATE TABLE IF NOT EXISTS versions (
                     id INTEGER PRIMARY KEY,
                     source TEXT NOT NULL,
@@ -52,10 +58,10 @@ class VersionStore(dbPath: String) : AutoCloseable {
                     UNIQUE (source, date, published_at, content_hash)
                 )
                 """,
-            )
-            statement.execute("CREATE INDEX IF NOT EXISTS versions_by_date ON versions (source, date, published_at)")
-            statement.execute(
-                """
+                )
+                statement.execute("CREATE INDEX IF NOT EXISTS versions_by_date ON versions (source, date, published_at)")
+                statement.execute(
+                    """
                 CREATE TABLE IF NOT EXISTS source_status (
                     source TEXT PRIMARY KEY,
                     last_success TEXT,
@@ -63,9 +69,9 @@ class VersionStore(dbPath: String) : AutoCloseable {
                     last_error_at TEXT
                 )
                 """,
-            )
+                )
+            }
         }
-    }
 
     /**
      * Stores [version], fetched at [fetchedAt], unless the store already has it.
@@ -78,26 +84,31 @@ class VersionStore(dbPath: String) : AutoCloseable {
      * its publication time.
      */
     @Synchronized
-    fun record(version: ScheduleVersion, fetchedAt: Instant): RecordResult {
+    fun record(
+        version: ScheduleVersion,
+        fetchedAt: Instant,
+    ): RecordResult {
         val contentHash = version.contentHash
         val previousLatest = latest(version.sourceId, version.date)
         if (previousLatest?.contentHash == contentHash) return RecordResult.Unchanged
 
-        val inserted = connection.prepareStatement(
-            """
+        val inserted =
+            connection
+                .prepareStatement(
+                    """
             INSERT INTO versions (source, date, published_at, content_hash, groups_json, fetched_at)
             VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT DO NOTHING
             """,
-        ).use { statement ->
-            statement.setString(1, version.sourceId)
-            statement.setString(2, version.date.toString())
-            statement.setString(3, PUBLISHED_AT_FORMAT.format(version.publishedAt))
-            statement.setString(4, contentHash)
-            statement.setString(5, ApiJson.json.encodeToString(GROUPS_SERIALIZER, version.groups))
-            statement.setString(6, fetchedAt.toString())
-            statement.executeUpdate()
-        }
+                ).use { statement ->
+                    statement.setString(1, version.sourceId)
+                    statement.setString(2, version.date.toString())
+                    statement.setString(3, PUBLISHED_AT_FORMAT.format(version.publishedAt))
+                    statement.setString(4, contentHash)
+                    statement.setString(5, ApiJson.json.encodeToString(GROUPS_SERIALIZER, version.groups))
+                    statement.setString(6, fetchedAt.toString())
+                    statement.executeUpdate()
+                }
         if (inserted == 0) return RecordResult.Unchanged
 
         return RecordResult.Inserted(
@@ -108,25 +119,33 @@ class VersionStore(dbPath: String) : AutoCloseable {
 
     /** The latest version published for [date] by [sourceId], or null if there is none. */
     @Synchronized
-    fun latest(sourceId: String, date: LocalDate): ScheduleVersion? =
-        connection.prepareStatement(
-            """
+    fun latest(
+        sourceId: String,
+        date: LocalDate,
+    ): ScheduleVersion? =
+        connection
+            .prepareStatement(
+                """
             SELECT source, date, published_at, groups_json FROM versions
             WHERE source = ? AND date = ?
             ORDER BY published_at DESC, id DESC
             LIMIT 1
             """,
-        ).use { statement ->
-            statement.setString(1, sourceId)
-            statement.setString(2, date.toString())
-            statement.executeQuery().use { rows -> rows.versions().firstOrNull() }
-        }
+            ).use { statement ->
+                statement.setString(1, sourceId)
+                statement.setString(2, date.toString())
+                statement.executeQuery().use { rows -> rows.versions().firstOrNull() }
+            }
 
     /** The latest version of each date from [fromDate] onwards for [sourceId], ascending by date. */
     @Synchronized
-    fun currentDays(sourceId: String, fromDate: LocalDate): List<ScheduleVersion> =
-        connection.prepareStatement(
-            """
+    fun currentDays(
+        sourceId: String,
+        fromDate: LocalDate,
+    ): List<ScheduleVersion> =
+        connection
+            .prepareStatement(
+                """
             SELECT source, date, published_at, groups_json FROM (
                 SELECT source, date, published_at, groups_json,
                     ROW_NUMBER() OVER (PARTITION BY date ORDER BY published_at DESC, id DESC) AS row_num
@@ -136,11 +155,11 @@ class VersionStore(dbPath: String) : AutoCloseable {
             WHERE row_num = 1
             ORDER BY date
             """,
-        ).use { statement ->
-            statement.setString(1, sourceId)
-            statement.setString(2, fromDate.toString())
-            statement.executeQuery().use { rows -> rows.versions() }
-        }
+            ).use { statement ->
+                statement.setString(1, sourceId)
+                statement.setString(2, fromDate.toString())
+                statement.executeQuery().use { rows -> rows.versions() }
+            }
 
     /** True when the store holds no version for [sourceId]. */
     @Synchronized
@@ -160,72 +179,83 @@ class VersionStore(dbPath: String) : AutoCloseable {
 
     /** Records that [sourceId] was fetched successfully at [at]. Its last error is kept. */
     @Synchronized
-    fun markSuccess(sourceId: String, at: Instant) {
-        connection.prepareStatement(
-            """
+    fun markSuccess(
+        sourceId: String,
+        at: Instant,
+    ) {
+        connection
+            .prepareStatement(
+                """
             INSERT INTO source_status (source, last_success) VALUES (?, ?)
             ON CONFLICT (source) DO UPDATE SET last_success = excluded.last_success
             """,
-        ).use { statement ->
-            statement.setString(1, sourceId)
-            statement.setString(2, at.toString())
-            statement.executeUpdate()
-        }
+            ).use { statement ->
+                statement.setString(1, sourceId)
+                statement.setString(2, at.toString())
+                statement.executeUpdate()
+            }
     }
 
     /** Records that fetching [sourceId] failed with [message] at [at]. Its last success is kept. */
     @Synchronized
-    fun markError(sourceId: String, message: String, at: Instant) {
-        connection.prepareStatement(
-            """
+    fun markError(
+        sourceId: String,
+        message: String,
+        at: Instant,
+    ) {
+        connection
+            .prepareStatement(
+                """
             INSERT INTO source_status (source, last_error, last_error_at) VALUES (?, ?, ?)
             ON CONFLICT (source) DO UPDATE SET last_error = excluded.last_error, last_error_at = excluded.last_error_at
             """,
-        ).use { statement ->
-            statement.setString(1, sourceId)
-            statement.setString(2, message)
-            statement.setString(3, at.toString())
-            statement.executeUpdate()
-        }
+            ).use { statement ->
+                statement.setString(1, sourceId)
+                statement.setString(2, message)
+                statement.setString(3, at.toString())
+                statement.executeUpdate()
+            }
     }
 
     /** The fetch status of [sourceId]; every field is null for a source that has not been marked yet. */
     @Synchronized
     fun health(sourceId: String): SourceHealth =
-        connection.prepareStatement(
-            "SELECT last_success, last_error, last_error_at FROM source_status WHERE source = ?",
-        ).use { statement ->
-            statement.setString(1, sourceId)
-            statement.executeQuery().use { rows ->
-                if (rows.next()) {
-                    SourceHealth(
-                        id = sourceId,
-                        lastSuccess = rows.getString(1)?.let(Instant.Companion::parse),
-                        lastError = rows.getString(2),
-                        lastErrorAt = rows.getString(3)?.let(Instant.Companion::parse),
-                    )
-                } else {
-                    SourceHealth(id = sourceId, lastSuccess = null, lastError = null, lastErrorAt = null)
+        connection
+            .prepareStatement(
+                "SELECT last_success, last_error, last_error_at FROM source_status WHERE source = ?",
+            ).use { statement ->
+                statement.setString(1, sourceId)
+                statement.executeQuery().use { rows ->
+                    if (rows.next()) {
+                        SourceHealth(
+                            id = sourceId,
+                            lastSuccess = rows.getString(1)?.let(Instant.Companion::parse),
+                            lastError = rows.getString(2),
+                            lastErrorAt = rows.getString(3)?.let(Instant.Companion::parse),
+                        )
+                    } else {
+                        SourceHealth(id = sourceId, lastSuccess = null, lastError = null, lastErrorAt = null)
+                    }
                 }
             }
-        }
 
     @Synchronized
     override fun close() = connection.close()
 
     /** Reads the remaining rows of a query selecting `source, date, published_at, groups_json`. */
-    private fun ResultSet.versions(): List<ScheduleVersion> = buildList {
-        while (next()) {
-            add(
-                ScheduleVersion(
-                    sourceId = getString(1),
-                    date = LocalDate.parse(getString(2)),
-                    publishedAt = PUBLISHED_AT_FORMAT.parse(getString(3)),
-                    groups = ApiJson.json.decodeFromString(GROUPS_SERIALIZER, getString(4)),
-                ),
-            )
+    private fun ResultSet.versions(): List<ScheduleVersion> =
+        buildList {
+            while (next()) {
+                add(
+                    ScheduleVersion(
+                        sourceId = getString(1),
+                        date = LocalDate.parse(getString(2)),
+                        publishedAt = PUBLISHED_AT_FORMAT.parse(getString(3)),
+                        groups = ApiJson.json.decodeFromString(GROUPS_SERIALIZER, getString(4)),
+                    ),
+                )
+            }
         }
-    }
 
     private companion object {
         /**
@@ -233,17 +263,18 @@ class VersionStore(dbPath: String) : AutoCloseable {
          * every `LocalDateTime` round-trips. `LocalDateTime.toString()` omits zero seconds and fractions, which
          * would break both.
          */
-        val PUBLISHED_AT_FORMAT = LocalDateTime.Format {
-            date(LocalDate.Formats.ISO)
-            char('T')
-            hour()
-            char(':')
-            minute()
-            char(':')
-            second()
-            char('.')
-            secondFraction(9)
-        }
+        val PUBLISHED_AT_FORMAT =
+            LocalDateTime.Format {
+                date(LocalDate.Formats.ISO)
+                char('T')
+                hour()
+                char(':')
+                minute()
+                char(':')
+                second()
+                char('.')
+                secondFraction(9)
+            }
 
         val GROUPS_SERIALIZER = MapSerializer(String.serializer(), ListSerializer(TimeRange.serializer()))
     }

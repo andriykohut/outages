@@ -1,0 +1,5 @@
+root = true
+
+# Holds GroupChange together with the diff() and describe() functions, so it is named after the topic, not the class.
+[core/src/main/kotlin/party/orlyk/outages/core/diff/ScheduleDiff.kt]
+ktlint_standard_filename = disabled

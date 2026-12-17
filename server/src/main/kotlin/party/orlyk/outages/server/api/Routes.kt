@@ -37,7 +37,12 @@ private val HEALTH_MAX_AGE = 30.minutes
  * which finds serializers by reflection on the response's type. `Cache-Control` tells Cloudflare and the app
  * how long a response may be reused.
  */
-fun Application.module(store: VersionStore, sources: List<ScheduleSource>, pushMode: String, clock: Clock) {
+fun Application.module(
+    store: VersionStore,
+    sources: List<ScheduleSource>,
+    pushMode: String,
+    clock: Clock,
+) {
     routing {
         get("/v1/sources") {
             call.response.header(HttpHeaders.CacheControl, "public, max-age=3600")
@@ -50,11 +55,12 @@ fun Application.module(store: VersionStore, sources: List<ScheduleSource>, pushM
                 call.respond(HttpStatusCode.NotFound)
                 return@get
             }
-            val response = ScheduleResponse(
-                source = info,
-                checkedAt = store.health(info.id).lastSuccess,
-                days = store.currentDays(info.id, Kyiv.today(clock)),
-            )
+            val response =
+                ScheduleResponse(
+                    source = info,
+                    checkedAt = store.health(info.id).lastSuccess,
+                    days = store.currentDays(info.id, Kyiv.today(clock)),
+                )
             call.response.header(HttpHeaders.CacheControl, "public, max-age=60")
             call.respondJson(ScheduleResponse.serializer(), response)
         }

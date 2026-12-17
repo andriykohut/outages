@@ -90,7 +90,10 @@ class PollLoop(
     }
 
     /** Runs [block], logging instead of propagating any failure other than cancellation. */
-    private suspend fun attempt(what: String, block: suspend () -> Unit) {
+    private suspend fun attempt(
+        what: String,
+        block: suspend () -> Unit,
+    ) {
         try {
             block()
         } catch (e: CancellationException) {

@@ -11,10 +11,11 @@ import kotlin.time.Instant
  * It ignores unknown keys so older clients keep decoding responses that gain fields.
  */
 object ApiJson {
-    val json: Json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
+    val json: Json =
+        Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
 }
 
 /**

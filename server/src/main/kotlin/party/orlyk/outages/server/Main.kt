@@ -1,10 +1,8 @@
 package party.orlyk.outages.server
 
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO as ClientCIO
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.server.application.ApplicationStopped
-import io.ktor.server.cio.CIO as ServerCIO
 import io.ktor.server.engine.embeddedServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +25,8 @@ import party.orlyk.outages.server.store.VersionStore
 import java.io.File
 import kotlin.system.exitProcess
 import kotlin.time.Clock
+import io.ktor.client.engine.cio.CIO as ClientCIO
+import io.ktor.server.cio.CIO as ServerCIO
 
 private val log = LoggerFactory.getLogger("party.orlyk.outages.server.Main")
 
@@ -46,27 +46,30 @@ private const val REQUEST_TIMEOUT_MILLIS = 90_000L
  * cancelled and the HTTP client and the store are closed.
  */
 fun main() {
-    val config = try {
-        Config.fromEnv(System.getenv())
-    } catch (e: IllegalArgumentException) {
-        fail("Invalid configuration: ${e.message}")
-    }
+    val config =
+        try {
+            Config.fromEnv(System.getenv())
+        } catch (e: IllegalArgumentException) {
+            fail("Invalid configuration: ${e.message}")
+        }
     val clock = Clock.System
 
     // One client for LOE and FCM. Both read status codes themselves, so it must not throw on non-2xx answers
     // (the default); the timeouts stop a response that trickles in from stalling a poll for good.
-    val http = HttpClient(ClientCIO) {
-        install(HttpTimeout) {
-            connectTimeoutMillis = CONNECT_TIMEOUT_MILLIS
-            socketTimeoutMillis = SOCKET_TIMEOUT_MILLIS
-            requestTimeoutMillis = REQUEST_TIMEOUT_MILLIS
+    val http =
+        HttpClient(ClientCIO) {
+            install(HttpTimeout) {
+                connectTimeoutMillis = CONNECT_TIMEOUT_MILLIS
+                socketTimeoutMillis = SOCKET_TIMEOUT_MILLIS
+                requestTimeoutMillis = REQUEST_TIMEOUT_MILLIS
+            }
         }
-    }
-    val push = try {
-        createPushSender(config, http, clock)
-    } catch (e: Exception) {
-        fail("Cannot set up FCM pushes: ${e.message}")
-    }
+    val push =
+        try {
+            createPushSender(config, http, clock)
+        } catch (e: Exception) {
+            fail("Cannot set up FCM pushes: ${e.message}")
+        }
     val store = VersionStore(config.dbPath)
 
     val source = LoeSource(LoeClient(http, config.userAgent))
@@ -74,9 +77,10 @@ fun main() {
     // The store is blocking JDBC, so the loop runs on the IO dispatcher.
     val pollJob = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { loop.run() }
 
-    val server = embeddedServer(ServerCIO, port = config.port, host = "0.0.0.0") {
-        module(store, listOf(source), push.mode, clock)
-    }
+    val server =
+        embeddedServer(ServerCIO, port = config.port, host = "0.0.0.0") {
+            module(store, listOf(source), push.mode, clock)
+        }
     server.monitor.subscribe(ApplicationStopped) {
         log.info("Shutting down")
         runBlocking { pollJob.cancelAndJoin() }
@@ -98,19 +102,24 @@ fun main() {
  * @throws java.io.IOException if the file exists but cannot be read.
  * @throws IllegalArgumentException if the file is not a usable service-account key. The message never quotes the file.
  */
-private fun createPushSender(config: Config, http: HttpClient, clock: Clock): PushSender {
+private fun createPushSender(
+    config: Config,
+    http: HttpClient,
+    clock: Clock,
+): PushSender {
     val path = config.fcmServiceAccountPath
     if (!File(path).exists()) {
         log.warn("No FCM service account at {}; pushes are only logged", path)
         return LoggingPushSender()
     }
     val account = ServiceAccount.load(path)
-    val tokens = try {
-        GoogleAccessTokenProvider(http, account, clock)
-    } catch (_: Exception) {
-        // The exception's message can quote part of the key.
-        throw IllegalArgumentException("$path does not hold a PKCS#8 RSA private key")
-    }
+    val tokens =
+        try {
+            GoogleAccessTokenProvider(http, account, clock)
+        } catch (_: Exception) {
+            // The exception's message can quote part of the key.
+            throw IllegalArgumentException("$path does not hold a PKCS#8 RSA private key")
+        }
     return FcmPushSender(http, account, tokens)
 }
 

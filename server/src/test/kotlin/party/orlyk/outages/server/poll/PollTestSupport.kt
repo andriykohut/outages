@@ -77,12 +77,16 @@ internal class RecordingPushSender : PushSender {
 
     val sent = mutableListOf<Pair<String, PushPayload>>()
 
-    override suspend fun send(topic: String, payload: PushPayload) {
+    override suspend fun send(
+        topic: String,
+        payload: PushPayload,
+    ) {
         sent += topic to payload
     }
 }
 
 /** A [Clock] that starts at [start] and moves with this test's virtual time. */
-internal fun TestScope.virtualClock(start: Instant): Clock = object : Clock {
-    override fun now(): Instant = start + testScheduler.currentTime.milliseconds
-}
+internal fun TestScope.virtualClock(start: Instant): Clock =
+    object : Clock {
+        override fun now(): Instant = start + testScheduler.currentTime.milliseconds
+    }

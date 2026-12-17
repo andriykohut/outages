@@ -50,4 +50,7 @@ data class PushPayload(
 }
 
 /** The FCM topic that devices subscribe to for [group] of the source [sourceId], such as "loe-3.1". */
-fun topicFor(sourceId: String, group: String): String = "$sourceId-$group"
+fun topicFor(
+    sourceId: String,
+    group: String,
+): String = "$sourceId-$group"

@@ -24,9 +24,16 @@ data class Config(
          * `POLL_INTERVAL_SECONDS` is not a positive whole number. The message names the variable.
          */
         fun fromEnv(env: Map<String, String>): Config {
-            fun text(name: String, default: String) = env[name]?.takeIf { it.isNotBlank() } ?: default
+            fun text(
+                name: String,
+                default: String,
+            ) = env[name]?.takeIf { it.isNotBlank() } ?: default
 
-            fun number(name: String, default: Int, range: IntRange): Int {
+            fun number(
+                name: String,
+                default: Int,
+                range: IntRange,
+            ): Int {
                 val raw = env[name]?.takeIf { it.isNotBlank() } ?: return default
                 return raw.trim().toIntOrNull()?.takeIf { it in range }
                     ?: throw IllegalArgumentException("$name must be a whole number in $range, got \"$raw\"")

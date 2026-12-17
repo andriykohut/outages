@@ -27,14 +27,16 @@ data class ScheduleVersion(
      */
     val contentHash: String
         get() {
-            val canonical = buildString {
-                append(sourceId).append('\n').append(date)
-                for ((group, ranges) in groups.entries.sortedBy { it.key }) {
-                    append('\n').append(group).append(':')
-                    ranges.joinTo(this, ",") { "${it.start}-${it.end}" }
+            val canonical =
+                buildString {
+                    append(sourceId).append('\n').append(date)
+                    for ((group, ranges) in groups.entries.sortedBy { it.key }) {
+                        append('\n').append(group).append(':')
+                        ranges.joinTo(this, ",") { "${it.start}-${it.end}" }
+                    }
                 }
-            }
-            return MessageDigest.getInstance("SHA-256")
+            return MessageDigest
+                .getInstance("SHA-256")
                 .digest(canonical.toByteArray(Charsets.UTF_8))
                 .toHexString()
         }

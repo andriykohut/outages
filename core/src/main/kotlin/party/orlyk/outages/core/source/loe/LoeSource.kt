@@ -18,7 +18,10 @@ import party.orlyk.outages.core.source.SourceInfo
  * retries that item once. Calls are expected to be sequential; overlapping calls are safe but
  * may each fetch the menu.
  */
-class LoeSource(private val client: LoeClient) : ScheduleSource, ArchiveSource {
+class LoeSource(
+    private val client: LoeClient,
+) : ScheduleSource,
+    ArchiveSource {
     override val info: SourceInfo get() = INFO
 
     @Volatile
@@ -43,20 +46,25 @@ class LoeSource(private val client: LoeClient) : ScheduleSource, ArchiveSource {
     override suspend fun fetchArchive(): ArchiveResult {
         val archive = fetchItem(ARCHIVE_ITEM_NAME, LoeItemIds::archive, ARCHIVE_MAX_BYTES)
         var unparseable = 0
-        val versions = archive.children.mapNotNull { child ->
-            try {
-                parse(child)
-            } catch (_: ScheduleParseException) {
-                unparseable++
-                null
+        val versions =
+            archive.children.mapNotNull { child ->
+                try {
+                    parse(child)
+                } catch (_: ScheduleParseException) {
+                    unparseable++
+                    null
+                }
             }
-        }
         return ArchiveResult(versions, unparseable)
     }
 
     private fun parse(item: LoeItem): ScheduleVersion? = LoeScheduleParser.parse(item.rawHtml.orEmpty())
 
-    private suspend fun fetchItem(name: String, idOf: (LoeItemIds) -> Int, maxBytes: Long): LoeItem {
+    private suspend fun fetchItem(
+        name: String,
+        idOf: (LoeItemIds) -> Int,
+        maxBytes: Long,
+    ): LoeItem {
         fetchExpected(name, idOf(ids), maxBytes)?.let { return it }
         ids = client.resolveItemIds()
         return fetchExpected(name, idOf(ids), maxBytes)
@@ -64,28 +72,35 @@ class LoeSource(private val client: LoeClient) : ScheduleSource, ArchiveSource {
     }
 
     /** Returns the item with [id] if it exists and is named [name], null if it is absent or named otherwise. */
-    private suspend fun fetchExpected(name: String, id: Int, maxBytes: Long): LoeItem? {
-        val item = try {
-            client.fetchItem(id, maxBytes)
-        } catch (_: LoeNotFoundException) {
-            return null
-        }
+    private suspend fun fetchExpected(
+        name: String,
+        id: Int,
+        maxBytes: Long,
+    ): LoeItem? {
+        val item =
+            try {
+                client.fetchItem(id, maxBytes)
+            } catch (_: LoeNotFoundException) {
+                return null
+            }
         return item.takeIf { it.name == name }
     }
 
     companion object {
-        val INFO = SourceInfo(
-            id = LoeScheduleParser.SOURCE_ID,
-            name = "Львівобленерго",
-            region = "Львівська область",
-            groups = LoeScheduleParser.GROUPS,
-            capabilities = setOf(
-                Capability.SCHEDULE,
-                Capability.ADDRESS_LOOKUP,
-                Capability.LIVE_OUTAGES,
-                Capability.ARCHIVE,
-            ),
-        )
+        val INFO =
+            SourceInfo(
+                id = LoeScheduleParser.SOURCE_ID,
+                name = "Львівобленерго",
+                region = "Львівська область",
+                groups = LoeScheduleParser.GROUPS,
+                capabilities =
+                    setOf(
+                        Capability.SCHEDULE,
+                        Capability.ADDRESS_LOOKUP,
+                        Capability.LIVE_OUTAGES,
+                        Capability.ARCHIVE,
+                    ),
+            )
 
         private const val ITEM_MAX_BYTES = 1L shl 20
         private const val ARCHIVE_MAX_BYTES = 16L shl 20

@@ -28,124 +28,137 @@ class LoeClientTest {
     private val document = resource("today-2026-12-16.html")
     private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
 
-    private fun client(handler: MockRequestHandler) =
-        LoeClient(HttpClient(MockEngine(handler)), userAgent = "outages-server/test")
+    private fun client(handler: MockRequestHandler) = LoeClient(HttpClient(MockEngine(handler)), userAgent = "outages-server/test")
 
     private fun test(block: suspend () -> Unit) = runBlocking { block() }
 
     @Test
-    fun sendsUserAgentAndDecodesItem() = test {
-        var seen: HttpRequestData? = null
-        val client = client { request ->
-            seen = request
-            respond(
-                """{"@id":"/api/menu_items/238","id":238,"name":"Today","orders":0,"children":[],""" +
-                    """"rawHtml":${Json.encodeToString(document)}}""",
-                HttpStatusCode.OK,
-                jsonHeaders,
-            )
+    fun sendsUserAgentAndDecodesItem() =
+        test {
+            var seen: HttpRequestData? = null
+            val client =
+                client { request ->
+                    seen = request
+                    respond(
+                        """{"@id":"/api/menu_items/238","id":238,"name":"Today","orders":0,"children":[],""" +
+                            """"rawHtml":${Json.encodeToString(document)}}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                }
+
+            val item = client.fetchItem(238)
+
+            assertEquals(LoeItem(238, "Today", rawHtml = document), item)
+            val request = checkNotNull(seen)
+            assertEquals("outages-server/test", request.headers[HttpHeaders.UserAgent])
+            assertEquals("application/json", request.headers[HttpHeaders.Accept])
+            assertEquals("/api/menu_items/238", request.url.encodedPath)
         }
 
-        val item = client.fetchItem(238)
-
-        assertEquals(LoeItem(238, "Today", rawHtml = document), item)
-        val request = checkNotNull(seen)
-        assertEquals("outages-server/test", request.headers[HttpHeaders.UserAgent])
-        assertEquals("application/json", request.headers[HttpHeaders.Accept])
-        assertEquals("/api/menu_items/238", request.url.encodedPath)
-    }
-
     @Test
-    fun rateLimitedOn429() = test {
-        val client = client { respond("", HttpStatusCode.TooManyRequests) }
+    fun rateLimitedOn429() =
+        test {
+            val client = client { respond("", HttpStatusCode.TooManyRequests) }
 
-        assertFailsWith<SourceRateLimitedException> { client.fetchItem(238) }
-    }
-
-    @Test
-    fun notFoundIsReportedAsLoeNotFound() = test {
-        val client = client { respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/ld+json")) }
-
-        assertFailsWith<LoeNotFoundException> { client.fetchItem(999) }
-    }
-
-    @Test
-    fun serverErrorIsFetchError() = test {
-        val client = client { respond("", HttpStatusCode.ServiceUnavailable) }
-
-        val failure = assertFailsWith<SourceFetchException> { client.fetchItem(238) }
-
-        assertTrue("503" in failure.message.orEmpty(), "message was: ${failure.message}")
-    }
-
-    @Test
-    fun transportFailureIsFetchErrorWithCause() = test {
-        val failure = IOException("connection reset")
-        val client = client { throw failure }
-
-        val thrown = assertFailsWith<SourceFetchException> { client.fetchItem(238) }
-        val menuThrown = assertFailsWith<SourceFetchException> { client.resolveItemIds() }
-
-        assertIs<IOException>(thrown.cause)
-        assertEquals("connection reset", thrown.cause?.message)
-        assertIs<IOException>(menuThrown.cause)
-    }
-
-    @Test
-    fun cancellationIsNotWrapped() = test {
-        val client = client { throw CancellationException("stop") }
-
-        assertFailsWith<CancellationException> { client.fetchItem(238) }
-    }
-
-    @Test
-    fun htmlBodyWithStatus200IsFetchError() = test {
-        val client = client {
-            respond("<html>Just a moment...</html>", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/html"))
+            assertFailsWith<SourceRateLimitedException> { client.fetchItem(238) }
         }
 
-        assertFailsWith<SourceFetchException> { client.fetchItem(238) }
-    }
-
     @Test
-    fun oversizedBodyIsFetchError() = test {
-        val body = """{"id":238,"name":"Today","rawHtml":"${"a".repeat(2 shl 20)}"}"""
-        val client = client { respond(body, HttpStatusCode.OK, jsonHeaders) }
+    fun notFoundIsReportedAsLoeNotFound() =
+        test {
+            val client = client { respond("{}", HttpStatusCode.NotFound, headersOf(HttpHeaders.ContentType, "application/ld+json")) }
 
-        val failure = assertFailsWith<SourceFetchException> { client.fetchItem(238) }
-
-        assertTrue("exceeds" in failure.message.orEmpty(), "message was: ${failure.message}")
-        assertEquals(238, client.fetchItem(238, maxBytes = 4L shl 20).id)
-    }
-
-    @Test
-    fun resolvesIdsFromMenu() = test {
-        var seen: HttpRequestData? = null
-        val client = client { request ->
-            seen = request
-            respond(resource("menu.json"), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/ld+json"))
+            assertFailsWith<LoeNotFoundException> { client.fetchItem(999) }
         }
 
-        assertEquals(LoeItemIds(today = 238, tomorrow = 256, archive = 241), client.resolveItemIds())
-
-        val request = checkNotNull(seen)
-        assertEquals("/api/menus", request.url.encodedPath)
-        assertEquals("page=1&type=photo-grafic", request.url.encodedQuery)
-        assertEquals("application/json", request.headers[HttpHeaders.Accept])
-    }
-
     @Test
-    fun menuWithoutAnExpectedItemIsFetchError() = test {
-        val client = client {
-            respond(
-                """{"hydra:member":[{"menuItems":[{"id":238,"name":"Today"},{"id":241,"name":"Arhiv"}]}]}""",
-                HttpStatusCode.OK,
-                jsonHeaders,
-            )
+    fun serverErrorIsFetchError() =
+        test {
+            val client = client { respond("", HttpStatusCode.ServiceUnavailable) }
+
+            val failure = assertFailsWith<SourceFetchException> { client.fetchItem(238) }
+
+            assertTrue("503" in failure.message.orEmpty(), "message was: ${failure.message}")
         }
 
-        val failure = assertFailsWith<SourceFetchException> { client.resolveItemIds() }
+    @Test
+    fun transportFailureIsFetchErrorWithCause() =
+        test {
+            val failure = IOException("connection reset")
+            val client = client { throw failure }
 
-        assertTrue("Tomorrow" in failure.message.orEmpty(), "message was: ${failure.message}")
-    }
+            val thrown = assertFailsWith<SourceFetchException> { client.fetchItem(238) }
+            val menuThrown = assertFailsWith<SourceFetchException> { client.resolveItemIds() }
+
+            assertIs<IOException>(thrown.cause)
+            assertEquals("connection reset", thrown.cause?.message)
+            assertIs<IOException>(menuThrown.cause)
+        }
+
+    @Test
+    fun cancellationIsNotWrapped() =
+        test {
+            val client = client { throw CancellationException("stop") }
+
+            assertFailsWith<CancellationException> { client.fetchItem(238) }
+        }
+
+    @Test
+    fun htmlBodyWithStatus200IsFetchError() =
+        test {
+            val client =
+                client {
+                    respond("<html>Just a moment...</html>", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/html"))
+                }
+
+            assertFailsWith<SourceFetchException> { client.fetchItem(238) }
+        }
+
+    @Test
+    fun oversizedBodyIsFetchError() =
+        test {
+            val body = """{"id":238,"name":"Today","rawHtml":"${"a".repeat(2 shl 20)}"}"""
+            val client = client { respond(body, HttpStatusCode.OK, jsonHeaders) }
+
+            val failure = assertFailsWith<SourceFetchException> { client.fetchItem(238) }
+
+            assertTrue("exceeds" in failure.message.orEmpty(), "message was: ${failure.message}")
+            assertEquals(238, client.fetchItem(238, maxBytes = 4L shl 20).id)
+        }
+
+    @Test
+    fun resolvesIdsFromMenu() =
+        test {
+            var seen: HttpRequestData? = null
+            val client =
+                client { request ->
+                    seen = request
+                    respond(resource("menu.json"), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/ld+json"))
+                }
+
+            assertEquals(LoeItemIds(today = 238, tomorrow = 256, archive = 241), client.resolveItemIds())
+
+            val request = checkNotNull(seen)
+            assertEquals("/api/menus", request.url.encodedPath)
+            assertEquals("page=1&type=photo-grafic", request.url.encodedQuery)
+            assertEquals("application/json", request.headers[HttpHeaders.Accept])
+        }
+
+    @Test
+    fun menuWithoutAnExpectedItemIsFetchError() =
+        test {
+            val client =
+                client {
+                    respond(
+                        """{"hydra:member":[{"menuItems":[{"id":238,"name":"Today"},{"id":241,"name":"Arhiv"}]}]}""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                }
+
+            val failure = assertFailsWith<SourceFetchException> { client.resolveItemIds() }
+
+            assertTrue("Tomorrow" in failure.message.orEmpty(), "message was: ${failure.message}")
+        }
 }

@@ -42,15 +42,16 @@ class Poller(
      * Either way the failure is first recorded as the source's last error, so the caller can back off.
      */
     suspend fun pollOnce() {
-        val versions = try {
-            source.fetchCurrent()
-        } catch (e: SourceFetchException) {
-            recordError(e)
-            throw e
-        } catch (e: ScheduleParseException) {
-            recordError(e)
-            throw e
-        }
+        val versions =
+            try {
+                source.fetchCurrent()
+            } catch (e: SourceFetchException) {
+                recordError(e)
+                throw e
+            } catch (e: ScheduleParseException) {
+                recordError(e)
+                throw e
+            }
         versions.forEach { handle(it) }
         store.markSuccess(sourceId, clock.now())
     }
@@ -109,20 +110,24 @@ class Poller(
      * A server started on an empty database does not announce the schedules LOE published before it
      * started: [backfillIfEmpty] stores them first, so the polls that follow find them already stored.
      */
-    private suspend fun pushChanges(previous: ScheduleVersion?, version: ScheduleVersion) {
+    private suspend fun pushChanges(
+        previous: ScheduleVersion?,
+        version: ScheduleVersion,
+    ) {
         if (version.date < Kyiv.today(clock)) return
 
         val type = if (previous == null) PushType.PUBLISHED else PushType.SCHEDULE_CHANGED
         for (change in diff(previous, version)) {
-            val payload = PushPayload(
-                type = type,
-                sourceId = version.sourceId,
-                group = change.group,
-                date = version.date,
-                publishedAt = version.publishedAt,
-                ranges = change.new,
-                previous = change.old,
-            )
+            val payload =
+                PushPayload(
+                    type = type,
+                    sourceId = version.sourceId,
+                    group = change.group,
+                    date = version.date,
+                    publishedAt = version.publishedAt,
+                    ranges = change.new,
+                    previous = change.old,
+                )
             push.send(topicFor(version.sourceId, change.group), payload)
         }
     }

@@ -7,6 +7,8 @@ ktor = "3.6.2"
 sqlite-jdbc = "3.55.0.0"
 slf4j = "2.0.20"
 kotlinx-coroutines = "1.11.0"
+ktlint = "1.8.0"
+ktlint-gradle = "15.0.1"
 
 [libraries]
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
@@ -29,3 +31,4 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint-gradle" }

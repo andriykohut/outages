@@ -13,7 +13,10 @@ private const val MINUTES_PER_DAY = 1440
  * @throws IllegalArgumentException unless `0 <= start < end <= 1440`.
  */
 @Serializable
-data class TimeRange(val start: Int, val end: Int) {
+data class TimeRange(
+    val start: Int,
+    val end: Int,
+) {
     init {
         require(start >= 0 && start < end && end <= MINUTES_PER_DAY) {
             "TimeRange must satisfy 0 <= start < end <= $MINUTES_PER_DAY, got $start..$end"
@@ -25,8 +28,6 @@ data class TimeRange(val start: Int, val end: Int) {
 fun TimeRange.format(): String = "${clock(start)}–${clock(end)}"
 
 /** Formats the ranges separated by ", "; an empty list is "без відключень" ("no outages"). */
-fun List<TimeRange>.formatRanges(): String =
-    if (isEmpty()) "без відключень" else joinToString(", ") { it.format() }
+fun List<TimeRange>.formatRanges(): String = if (isEmpty()) "без відключень" else joinToString(", ") { it.format() }
 
-private fun clock(minutes: Int): String =
-    "${(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}"
+private fun clock(minutes: Int): String = "${(minutes / 60).toString().padStart(2, '0')}:${(minutes % 60).toString().padStart(2, '0')}"

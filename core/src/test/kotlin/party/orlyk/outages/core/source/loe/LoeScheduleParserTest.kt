@@ -24,14 +24,20 @@ class LoeScheduleParserTest {
     private val line62 = "<p>Група 6.2. Електроенергії немає з 06:00 до 09:30, з 14:00 до 18:30.</p>"
     private val publishedLine = "<p><b>Інформація станом на 21:32 15.12.2026</b></p>"
 
-    private fun String.replaceLine(old: String, new: String): String {
+    private fun String.replaceLine(
+        old: String,
+        new: String,
+    ): String {
         require(old in this) { "document does not contain $old" }
         return replace(old, new)
     }
 
     private fun String.withLine11(text: String) = replaceLine(line11, "<p>$text</p>")
 
-    private fun assertRejected(rawHtml: String, expectedInMessage: String? = null) {
+    private fun assertRejected(
+        rawHtml: String,
+        expectedInMessage: String? = null,
+    ) {
         val failure = assertFailsWith<ScheduleParseException> { LoeScheduleParser.parse(rawHtml) }
         if (expectedInMessage != null) {
             assertTrue(expectedInMessage in failure.message.orEmpty(), "message was: ${failure.message}")
@@ -105,8 +111,7 @@ class LoeScheduleParserTest {
     }
 
     @Test
-    fun rejectsMidnightAsStart() =
-        assertRejected(document.withLine11("Група 1.1. Електроенергії немає з 24:00 до 24:00."), "24:00")
+    fun rejectsMidnightAsStart() = assertRejected(document.withLine11("Група 1.1. Електроенергії немає з 24:00 до 24:00."), "24:00")
 
     @Test
     fun rejectsMissingHeader() = assertRejected(document.replaceLine(publishedLine, ""), "Група 1.1.")
@@ -128,8 +133,7 @@ class LoeScheduleParserTest {
     fun rejectsExtraLine() = assertRejected(document.replace("</div>", "<p>Увага!</p></div>"), "Увага!")
 
     @Test
-    fun rejectsTagsOtherThanBoldInsideParagraphs() =
-        assertRejected(document.withLine11("Група 1.1. <i>Електроенергія є.</i>"), "<i>")
+    fun rejectsTagsOtherThanBoldInsideParagraphs() = assertRejected(document.withLine11("Група 1.1. <i>Електроенергія є.</i>"), "<i>")
 
     @Test
     fun ignoresMarkupBetweenParagraphs() {
@@ -148,14 +152,21 @@ class LoeScheduleParserTest {
     fun parsesWholeArchive() {
         val archive = Json.decodeFromString<List<String>>(resource("archive-texts.json"))
 
-        val rejected = archive.filter {
-            try {
-                assertEquals(LoeScheduleParser.GROUPS, LoeScheduleParser.parse(it)!!.groups.keys.sorted())
-                false
-            } catch (_: ScheduleParseException) {
-                true
+        val rejected =
+            archive.filter {
+                try {
+                    assertEquals(
+                        LoeScheduleParser.GROUPS,
+                        LoeScheduleParser
+                            .parse(it)!!
+                            .groups.keys
+                            .sorted(),
+                    )
+                    false
+                } catch (_: ScheduleParseException) {
+                    true
+                }
             }
-        }
 
         // The 12.08.2024 entry is a placeholder with zero-length ranges; it is the only one outside the format.
         assertEquals(1, rejected.size)

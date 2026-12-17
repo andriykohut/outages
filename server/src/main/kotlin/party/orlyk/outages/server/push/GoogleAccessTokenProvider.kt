@@ -39,7 +39,10 @@ class GoogleAccessTokenProvider(
     private val account: ServiceAccount,
     private val clock: Clock,
 ) {
-    private class CachedToken(val value: String, val refreshAt: Instant)
+    private class CachedToken(
+        val value: String,
+        val refreshAt: Instant,
+    )
 
     @Serializable
     private class TokenResponse(
@@ -58,51 +61,57 @@ class GoogleAccessTokenProvider(
      * @throws IOException if the token endpoint answers with a non-2xx status, or with a body that is not
      * a token response. The message of the second kind never quotes the body, which holds the token.
      */
-    suspend fun token(): String = mutex.withLock {
-        val current = cached
-        if (current != null && clock.now() < current.refreshAt) return current.value
-        fetchToken().also { cached = it }.value
-    }
+    suspend fun token(): String =
+        mutex.withLock {
+            val current = cached
+            if (current != null && clock.now() < current.refreshAt) return current.value
+            fetchToken().also { cached = it }.value
+        }
 
     /** Drops the cached token, so the next [token] call requests a new one; used when Google rejects the cached one. */
     suspend fun invalidate() = mutex.withLock { cached = null }
 
     private suspend fun fetchToken(): CachedToken {
         val requestedAt = clock.now()
-        val response = http.submitForm(
-            url = account.tokenUri,
-            formParameters = parameters {
-                append("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer")
-                append("assertion", signedJwt(requestedAt))
-            },
-        )
+        val response =
+            http.submitForm(
+                url = account.tokenUri,
+                formParameters =
+                    parameters {
+                        append("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer")
+                        append("assertion", signedJwt(requestedAt))
+                    },
+            )
         val body = response.bodyAsText()
         if (!response.status.isSuccess()) {
             throw IOException("Google token endpoint answered HTTP ${response.status.value}: ${body.take(MAX_ERROR_BODY)}")
         }
-        val token = try {
-            ApiJson.json.decodeFromString(TokenResponse.serializer(), body)
-        } catch (_: IllegalArgumentException) {
-            // SerializationException is an IllegalArgumentException; its message quotes the body, which holds the token.
-            throw IOException("Google token endpoint answered HTTP ${response.status.value} with a body that is not a token response")
-        }
+        val token =
+            try {
+                ApiJson.json.decodeFromString(TokenResponse.serializer(), body)
+            } catch (_: IllegalArgumentException) {
+                // SerializationException is an IllegalArgumentException; its message quotes the body, which holds the token.
+                throw IOException("Google token endpoint answered HTTP ${response.status.value} with a body that is not a token response")
+            }
         return CachedToken(token.accessToken, refreshAt = requestedAt + token.expiresInSeconds.seconds - REFRESH_MARGIN)
     }
 
     private fun signedJwt(issuedAt: Instant): String {
-        val claims = buildJsonObject {
-            put("iss", account.clientEmail)
-            put("scope", FCM_SCOPE)
-            put("aud", account.tokenUri)
-            put("iat", issuedAt.epochSeconds)
-            put("exp", issuedAt.epochSeconds + JWT_LIFETIME_SECONDS)
-        }
+        val claims =
+            buildJsonObject {
+                put("iss", account.clientEmail)
+                put("scope", FCM_SCOPE)
+                put("aud", account.tokenUri)
+                put("iat", issuedAt.epochSeconds)
+                put("exp", issuedAt.epochSeconds + JWT_LIFETIME_SECONDS)
+            }
         val signingInput = "${base64Url(JWT_HEADER.toByteArray())}.${base64Url(claims.toString().toByteArray())}"
-        val signature = Signature.getInstance("SHA256withRSA").run {
-            initSign(privateKey)
-            update(signingInput.toByteArray(Charsets.US_ASCII))
-            sign()
-        }
+        val signature =
+            Signature.getInstance("SHA256withRSA").run {
+                initSign(privateKey)
+                update(signingInput.toByteArray(Charsets.US_ASCII))
+                sign()
+            }
         return "$signingInput.${base64Url(signature)}"
     }
 

@@ -14,10 +14,11 @@ import kotlin.test.assertTrue
 class ScheduleDiffTest {
     private val date = LocalDate(2026, 12, 16)
 
-    private val fixture: ScheduleVersion = LoeScheduleParser.parse(
-        checkNotNull(javaClass.getResourceAsStream("/loe/today-2026-12-16.html")) { "missing test resource" }
-            .use { it.readBytes().toString(Charsets.UTF_8) },
-    )!!
+    private val fixture: ScheduleVersion =
+        LoeScheduleParser.parse(
+            checkNotNull(javaClass.getResourceAsStream("/loe/today-2026-12-16.html")) { "missing test resource" }
+                .use { it.readBytes().toString(Charsets.UTF_8) },
+        )!!
 
     @Test
     fun onlyChangedGroups() {
@@ -31,9 +32,10 @@ class ScheduleDiffTest {
 
     @Test
     fun changesAreSortedByGroup() {
-        val current = fixture.copy(
-            groups = fixture.groups + ("6.2" to emptyList()) + ("1.2" to emptyList()) + ("3.1" to emptyList()),
-        )
+        val current =
+            fixture.copy(
+                groups = fixture.groups + ("6.2" to emptyList()) + ("1.2" to emptyList()) + ("3.1" to emptyList()),
+            )
 
         assertEquals(listOf("1.2", "3.1", "6.2"), diff(fixture, current).map { it.group })
     }
@@ -74,16 +76,18 @@ class ScheduleDiffTest {
     }
 
     @Test
-    fun describesChange() = assertEquals(
-        "16:30–20:00 → 17:00–20:30",
-        GroupChange("3.1", date, listOf(TimeRange(990, 1200)), listOf(TimeRange(1020, 1230))).describe(),
-    )
+    fun describesChange() =
+        assertEquals(
+            "16:30–20:00 → 17:00–20:30",
+            GroupChange("3.1", date, listOf(TimeRange(990, 1200)), listOf(TimeRange(1020, 1230))).describe(),
+        )
 
     @Test
-    fun describesCleared() = assertEquals(
-        "06:00–09:30 → без відключень",
-        GroupChange("1.1", date, listOf(TimeRange(360, 570)), emptyList()).describe(),
-    )
+    fun describesCleared() =
+        assertEquals(
+            "06:00–09:30 → без відключень",
+            GroupChange("1.1", date, listOf(TimeRange(360, 570)), emptyList()).describe(),
+        )
 
     @Test
     fun describesFirstPublicationWithoutArrow() {
