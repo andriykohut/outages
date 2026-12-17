@@ -6,6 +6,7 @@ build/
 local.properties
 *.p12
 fcm-service-account*.json
+*firebase-adminsdk*.json
 google-services.json
 .kotlin/
 docs/superpowers/
