@@ -18,6 +18,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceRateLimitedException
+import kotlin.coroutines.cancellation.CancellationException
 
 internal const val TODAY_ITEM_NAME = "Today"
 internal const val TOMORROW_ITEM_NAME = "Tomorrow"
@@ -44,14 +45,16 @@ data class LoeItem(
 data class LoeItemIds(val today: Int = 238, val tomorrow: Int = 256, val archive: Int = 241)
 
 /** Thrown when LOE answers HTTP 404, which for a menu item means it was renumbered or removed. */
-class LoeNotFoundException(message: String) : SourceFetchException(message)
+internal class LoeNotFoundException(message: String) : SourceFetchException(message)
 
 /**
  * Thin HTTP client for the LOE website API, sending one request per call with [userAgent].
  *
  * Responses are untrusted: every body is read through a byte cap and anything that is not the
- * expected JSON is a [SourceFetchException]. The caller supplies the [http] client and its
- * engine, and decides when to retry; this class never does.
+ * expected JSON is a [SourceFetchException]. So is any failure to perform the request or read
+ * the body, such as a connection error or a timeout, with the original exception as its cause;
+ * only coroutine cancellation passes through unchanged. The caller supplies the [http] client
+ * and its engine, and decides when to retry; this class never does.
  */
 class LoeClient(
     private val http: HttpClient,
@@ -62,10 +65,10 @@ class LoeClient(
      * Fetches the menu item [id] and returns it with its children.
      *
      * @param maxBytes largest accepted response body.
-     * @throws LoeNotFoundException when LOE answers 404.
      * @throws SourceRateLimitedException when LOE answers 429.
-     * @throws SourceFetchException for any other non-2xx status, a body over [maxBytes], or a
-     * body that is not a menu item as JSON.
+     * @throws SourceFetchException for any other non-2xx status (a 404 means the item was
+     * renumbered or removed), a transport failure, a body over [maxBytes], or a body that is not
+     * a menu item as JSON.
      */
     suspend fun fetchItem(id: Int, maxBytes: Long = 1L shl 20): LoeItem =
         decode(LoeItem.serializer(), get("/menu_items/$id", maxBytes))
@@ -87,19 +90,28 @@ class LoeClient(
 
     private suspend fun get(path: String, maxBytes: Long): String {
         val url = baseUrl + path
-        return http.prepareGet(url) {
-            header(HttpHeaders.UserAgent, userAgent)
-            accept(ContentType.Application.Json)
-        }.execute { response ->
-            when {
-                response.status == HttpStatusCode.TooManyRequests ->
-                    throw SourceRateLimitedException("LOE answered HTTP 429 for $url")
-                response.status == HttpStatusCode.NotFound ->
-                    throw LoeNotFoundException("LOE answered HTTP 404 for $url")
-                response.status.value !in 200..299 ->
-                    throw SourceFetchException("LOE answered HTTP ${response.status.value} for $url")
+        try {
+            return http.prepareGet(url) {
+                header(HttpHeaders.UserAgent, userAgent)
+                accept(ContentType.Application.Json)
+            }.execute { response ->
+                when {
+                    response.status == HttpStatusCode.TooManyRequests ->
+                        throw SourceRateLimitedException("LOE answered HTTP 429 for $url")
+                    response.status == HttpStatusCode.NotFound ->
+                        throw LoeNotFoundException("LOE answered HTTP 404 for $url")
+                    response.status.value !in 200..299 ->
+                        throw SourceFetchException("LOE answered HTTP ${response.status.value} for $url")
+                }
+                response.readBounded(maxBytes, url)
             }
-            response.readBounded(maxBytes, url)
+        } catch (e: SourceFetchException) {
+            // Already classified above; only unclassified failures are wrapped below.
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw SourceFetchException("LOE request to $url failed: ${e.message}", e)
         }
     }
 

@@ -12,9 +12,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceRateLimitedException
+import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class LoeClientTest {
@@ -73,6 +76,26 @@ class LoeClientTest {
         val failure = assertFailsWith<SourceFetchException> { client.fetchItem(238) }
 
         assertTrue("503" in failure.message.orEmpty(), "message was: ${failure.message}")
+    }
+
+    @Test
+    fun transportFailureIsFetchErrorWithCause() = test {
+        val failure = IOException("connection reset")
+        val client = client { throw failure }
+
+        val thrown = assertFailsWith<SourceFetchException> { client.fetchItem(238) }
+        val menuThrown = assertFailsWith<SourceFetchException> { client.resolveItemIds() }
+
+        assertIs<IOException>(thrown.cause)
+        assertEquals("connection reset", thrown.cause?.message)
+        assertIs<IOException>(menuThrown.cause)
+    }
+
+    @Test
+    fun cancellationIsNotWrapped() = test {
+        val client = client { throw CancellationException("stop") }
+
+        assertFailsWith<CancellationException> { client.fetchItem(238) }
     }
 
     @Test

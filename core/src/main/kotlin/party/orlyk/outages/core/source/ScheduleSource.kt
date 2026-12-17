@@ -11,7 +11,11 @@ import party.orlyk.outages.core.model.ScheduleVersion
  */
 class ScheduleParseException(message: String) : Exception(message)
 
-/** Thrown when a source cannot be reached or does not answer with the document it should. */
+/**
+ * Thrown when a fetch from a source failed: the request could not be completed (connection
+ * error, timeout), the source answered with an error status, or its body was not the document
+ * it should be. The cause is attached when there is one.
+ */
 open class SourceFetchException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /** Thrown when a source answers HTTP 429; the caller is expected to back off before the next request. */
@@ -42,9 +46,11 @@ interface ScheduleSource {
      * Fetches the schedules the source currently publishes, one version per published date;
      * a date the source has not published yet is absent from the result.
      *
-     * @throws SourceFetchException when the source cannot be reached or answers with something
-     * other than its document, [SourceRateLimitedException] when it asks the caller to slow down.
-     * @throws ScheduleParseException when a published document is not understood.
+     * @throws SourceFetchException when the fetch itself failed, so the source's data is unknown;
+     * [SourceRateLimitedException] when the source asks the caller to slow down.
+     * @throws ScheduleParseException when the fetch succeeded but a published document is not in
+     * the format the parser knows, meaning the source changed its format. It is not a
+     * [SourceFetchException]; callers report it separately from fetch failures.
      */
     suspend fun fetchCurrent(): List<ScheduleVersion>
 }
