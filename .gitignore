@@ -1,2 +1,9 @@
 .superpowers/
 .playwright-mcp/
+build/
+.gradle/
+.idea/
+local.properties
+*.p12
+fcm-service-account*.json
+google-services.json
