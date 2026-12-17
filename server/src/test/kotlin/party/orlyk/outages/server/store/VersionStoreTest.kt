@@ -94,17 +94,29 @@ class VersionStoreTest {
     }
 
     @Test
-    fun samePublishedAtWithOtherContentIsKeptButNeverLatest() = withStore { store ->
+    fun laterArrivalWinsPublishedAtTie() = withStore { store ->
         val first = version(at(16, 18))
         val sameMinuteCorrection = version(at(16, 18), evening)
         store.record(first, fetchedAt)
 
         assertEquals(
-            RecordResult.Inserted(previousLatest = first, isNewLatest = false),
+            RecordResult.Inserted(previousLatest = first, isNewLatest = true),
             store.record(sameMinuteCorrection, fetchedAt),
         )
-        assertEquals(first, store.latest("loe", today))
-        assertEquals(listOf(first), store.currentDays("loe", today))
+        assertEquals(sameMinuteCorrection, store.latest("loe", today))
+        assertEquals(listOf(sameMinuteCorrection), store.currentDays("loe", today))
+    }
+
+    @Test
+    fun versionReturningAfterTieCorrectionIsUnchanged() = withStore { store ->
+        val first = version(at(16, 18))
+        val sameMinuteCorrection = version(at(16, 18), evening)
+        store.record(first, fetchedAt)
+        store.record(sameMinuteCorrection, fetchedAt)
+
+        assertEquals(RecordResult.Unchanged, store.record(first, fetchedAt))
+        assertEquals(sameMinuteCorrection, store.latest("loe", today))
+        assertEquals(listOf(sameMinuteCorrection), store.currentDays("loe", today))
     }
 
     @Test

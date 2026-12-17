@@ -33,7 +33,7 @@ sealed interface RecordResult {
  * SQLite database file that is created on first use.
  *
  * The latest version of a (source, date) is the one with the greatest `publishedAt`; among versions with
- * the same `publishedAt` the one stored first. All methods are safe to call from several threads.
+ * the same `publishedAt` the one stored last. All methods are safe to call from several threads.
  */
 class VersionStore(dbPath: String) : AutoCloseable {
     private val connection: Connection = DriverManager.getConnection("jdbc:sqlite:$dbPath").also { connection ->
@@ -72,8 +72,10 @@ class VersionStore(dbPath: String) : AutoCloseable {
      *
      * Returns [RecordResult.Unchanged], storing nothing, when the latest version for the same source and date has
      * the same content (regardless of `publishedAt`), or when a row with the same source, date, `publishedAt`
-     * and content exists. Otherwise inserts the version and returns [RecordResult.Inserted]; a version published
-     * earlier than the latest one, or at the same time, is kept in the history without becoming the latest.
+     * and content exists. Otherwise inserts the version and returns [RecordResult.Inserted]. A version published
+     * earlier than the latest one is kept in the history without becoming the latest. One published at the same
+     * time as the latest does become the latest, because the source can correct a schedule without changing
+     * its publication time.
      */
     @Synchronized
     fun record(version: ScheduleVersion, fetchedAt: Instant): RecordResult {
@@ -100,7 +102,7 @@ class VersionStore(dbPath: String) : AutoCloseable {
 
         return RecordResult.Inserted(
             previousLatest = previousLatest,
-            isNewLatest = previousLatest == null || version.publishedAt > previousLatest.publishedAt,
+            isNewLatest = previousLatest == null || version.publishedAt >= previousLatest.publishedAt,
         )
     }
 
@@ -111,7 +113,7 @@ class VersionStore(dbPath: String) : AutoCloseable {
             """
             SELECT source, date, published_at, groups_json FROM versions
             WHERE source = ? AND date = ?
-            ORDER BY published_at DESC, id ASC
+            ORDER BY published_at DESC, id DESC
             LIMIT 1
             """,
         ).use { statement ->
@@ -127,7 +129,7 @@ class VersionStore(dbPath: String) : AutoCloseable {
             """
             SELECT source, date, published_at, groups_json FROM (
                 SELECT source, date, published_at, groups_json,
-                    ROW_NUMBER() OVER (PARTITION BY date ORDER BY published_at DESC, id ASC) AS row_num
+                    ROW_NUMBER() OVER (PARTITION BY date ORDER BY published_at DESC, id DESC) AS row_num
                 FROM versions
                 WHERE source = ? AND date >= ?
             )
