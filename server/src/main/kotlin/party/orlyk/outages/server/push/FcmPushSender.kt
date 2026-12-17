@@ -24,11 +24,13 @@ import kotlin.time.Duration.Companion.seconds
  * Android priority, authorised by [tokens].
  *
  * HTTP 429, 5xx and failures to reach FCM at all are retried after 60 s and then after 120 s, so a
- * push is attempted at most three times; any other non-2xx answer is final. An HTTP 401 means the
- * access token was refused: the cached token is dropped and the push is retried at once with a new
- * one, a single time per push, outside that three-attempt schedule. Every failure, including one to
- * obtain the access token, is logged and swallowed, so [send] returns normally in all cases except
- * coroutine cancellation.
+ * push is attempted at most three times; any other non-2xx answer is final. Obtaining the access token
+ * is part of an attempt: when the token endpoint cannot be reached, answers 429 or 5xx, or answers with
+ * something that is not a token, the attempt fails and is retried on the same schedule, while any other
+ * non-2xx answer from the token endpoint is final. An HTTP 401 from FCM means the access token was
+ * refused: the cached token is dropped and the push is retried at once with a new one, a single time per
+ * push, outside that three-attempt schedule. Every failure is logged and swallowed, so [send] returns
+ * normally in all cases except coroutine cancellation.
  */
 class FcmPushSender(
     private val http: HttpClient,
@@ -61,8 +63,8 @@ class FcmPushSender(
         var attempt = 1
         var tokenRefreshed = false
         while (true) {
-            val token = tokens.token()
-            val response = postOrNull(token, body)
+            val token = tokenOrNull()
+            val response = token?.let { postOrNull(it, body) }
             if (response != null) {
                 val status = response.status
                 if (status.isSuccess()) {
@@ -80,7 +82,12 @@ class FcmPushSender(
                     return
                 }
             }
-            val failure = response?.let { "HTTP ${it.status.value}" } ?: "no answer"
+            val failure =
+                when {
+                    token == null -> "no access token"
+                    response == null -> "no answer"
+                    else -> "HTTP ${response.status.value}"
+                }
             if (attempt == MAX_ATTEMPTS) {
                 log.error("Giving up on the push to topic {} after {} attempts, last failure: {}", topic, attempt, failure)
                 return
@@ -91,6 +98,25 @@ class FcmPushSender(
             attempt++
         }
     }
+
+    /**
+     * Returns an access token, or null, after logging, when obtaining one failed in a way worth retrying.
+     *
+     * @throws TokenEndpointException when the token endpoint answered with a status other than 429 or 5xx.
+     */
+    private suspend fun tokenOrNull(): String? =
+        try {
+            tokens.token()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: TokenEndpointException) {
+            if (!e.status.isRetryable()) throw e
+            log.warn("Request for an FCM access token failed: {}", e.message)
+            null
+        } catch (e: Exception) {
+            log.warn("Request for an FCM access token failed", e)
+            null
+        }
 
     /** Posts [body] with [token], or returns null, after logging, when the request itself fails. */
     private suspend fun postOrNull(

@@ -61,7 +61,9 @@ class FcmPushSenderTest {
     private val firstFcmCall = CompletableDeferred<Unit>()
     private val fcmStatuses = ArrayDeque<HttpStatusCode>()
     private var transportErrors = 0
-    private var tokenStatus = HttpStatusCode.OK
+    private val tokenStatuses = ArrayDeque<HttpStatusCode>()
+    private var tokenTransportErrors = 0
+    private val tokenRequestTimes = mutableListOf<Long>()
     private var tokenRequests = 0
 
     private fun TestScope.sender(): FcmPushSender {
@@ -79,14 +81,22 @@ class FcmPushSenderTest {
                                 throw IOException("connection reset")
                             }
                             respond("{}", fcmStatuses.removeFirstOrNull() ?: HttpStatusCode.OK, jsonHeaders)
-                        } else if (tokenStatus == HttpStatusCode.OK) {
-                            respond(
-                                """{"access_token":"t${++tokenRequests}","expires_in":3600,"token_type":"Bearer"}""",
-                                tokenStatus,
-                                jsonHeaders,
-                            )
                         } else {
-                            respond("""{"error":"server_error"}""", tokenStatus, jsonHeaders)
+                            tokenRequestTimes += testScheduler.currentTime
+                            if (tokenTransportErrors > 0) {
+                                tokenTransportErrors--
+                                throw IOException("connection reset")
+                            }
+                            val status = tokenStatuses.removeFirstOrNull() ?: HttpStatusCode.OK
+                            if (status == HttpStatusCode.OK) {
+                                respond(
+                                    """{"access_token":"t${++tokenRequests}","expires_in":3600,"token_type":"Bearer"}""",
+                                    status,
+                                    jsonHeaders,
+                                )
+                            } else {
+                                respond("""{"error":"server_error"}""", status, jsonHeaders)
+                            }
                         }
                     }
                 },
@@ -212,13 +222,58 @@ class FcmPushSenderTest {
         }
 
     @Test
-    fun tokenFailureIsSwallowedWithoutCallingFcm() =
+    fun retriesTokenEndpointErrorOnTheSameSchedule() =
         runTest {
-            tokenStatus = HttpStatusCode.InternalServerError
+            tokenStatuses += HttpStatusCode.ServiceUnavailable
 
             sender().send(topic, payload)
 
+            assertEquals(listOf(0L, 60_000L), tokenRequestTimes)
+            assertEquals(listOf(60_000L), fcmCalls.map { it.atMillis })
+        }
+
+    @Test
+    fun retriesTokenEndpointTransportError() =
+        runTest {
+            tokenTransportErrors = 1
+
+            sender().send(topic, payload)
+
+            assertEquals(listOf(0L, 60_000L), tokenRequestTimes)
+            assertEquals(listOf(60_000L), fcmCalls.map { it.atMillis })
+        }
+
+    @Test
+    fun givesUpAfterThreeTokenFailuresWithoutCallingFcm() =
+        runTest {
+            repeat(3) { tokenStatuses += HttpStatusCode.InternalServerError }
+
+            sender().send(topic, payload)
+
+            assertEquals(listOf(0L, 60_000L, 180_000L), tokenRequestTimes)
             assertTrue(fcmCalls.isEmpty())
+        }
+
+    @Test
+    fun tokenRefusalIsFinal() =
+        runTest {
+            tokenStatuses += HttpStatusCode.BadRequest
+
+            sender().send(topic, payload)
+
+            assertEquals(listOf(0L), tokenRequestTimes)
+            assertTrue(fcmCalls.isEmpty())
+        }
+
+    @Test
+    fun tokenAndFcmFailuresShareTheThreeAttempts() =
+        runTest {
+            tokenStatuses += HttpStatusCode.ServiceUnavailable
+            repeat(2) { fcmStatuses += HttpStatusCode.ServiceUnavailable }
+
+            sender().send(topic, payload)
+
+            assertEquals(listOf(60_000L, 180_000L), fcmCalls.map { it.atMillis })
         }
 
     @Test

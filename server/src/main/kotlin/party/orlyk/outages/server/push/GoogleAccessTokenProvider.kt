@@ -3,6 +3,7 @@ package party.orlyk.outages.server.push
 import io.ktor.client.HttpClient
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.isSuccess
 import io.ktor.http.parameters
 import kotlinx.coroutines.sync.Mutex
@@ -22,6 +23,12 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+
+/** Thrown when Google's token endpoint answers with the non-2xx [status]. */
+class TokenEndpointException(
+    val status: HttpStatusCode,
+    message: String,
+) : IOException(message)
 
 /**
  * Obtains OAuth access tokens for [account] with the Firebase Cloud Messaging scope, using the
@@ -58,8 +65,10 @@ class GoogleAccessTokenProvider(
      * Returns a valid access token, requesting a new one when none is cached or the cached one is
      * within five minutes of expiry.
      *
-     * @throws IOException if the token endpoint answers with a non-2xx status, or with a body that is not
-     * a token response. The message of the second kind never quotes the body, which holds the token.
+     * @throws TokenEndpointException if the token endpoint answers with a non-2xx status.
+     * @throws IOException if the token endpoint answers with a body that is not a token response; the message
+     * never quotes the body, which holds the token. A failure to reach the endpoint propagates as the HTTP
+     * client reports it.
      */
     suspend fun token(): String =
         mutex.withLock {
@@ -84,7 +93,10 @@ class GoogleAccessTokenProvider(
             )
         val body = response.bodyAsText()
         if (!response.status.isSuccess()) {
-            throw IOException("Google token endpoint answered HTTP ${response.status.value}: ${body.take(MAX_ERROR_BODY)}")
+            throw TokenEndpointException(
+                response.status,
+                "Google token endpoint answered HTTP ${response.status.value}: ${body.take(MAX_ERROR_BODY)}",
+            )
         }
         val token =
             try {
