@@ -57,8 +57,9 @@ class Poller(
 
     /**
      * Stores every version of [archive] when the store holds nothing for this source yet, without
-     * pushing: the history is old news. Returns the number of versions stored, 0 when the store was
-     * not empty and the archive was not fetched.
+     * pushing: the archive is history, and having it stored keeps the first polls of a fresh database
+     * from announcing it as newly published. Returns the number of versions stored, 0 when the store
+     * was not empty and the archive was not fetched.
      *
      * @throws SourceFetchException if the archive could not be fetched.
      */
@@ -101,18 +102,17 @@ class Poller(
      * Pushes [version], which just became the latest for its date after [previous], to the devices of
      * the groups it concerns, one group after another in group order:
      * - a date before today gets no push, because a schedule for a past day is of no use to a device;
-     * - the first version of a later date is a TOMORROW_PUBLISHED push for every group;
-     * - the first version of today gets no push;
+     * - the first version of today or a later date is a PUBLISHED push for every group, because no device
+     *   has seen a schedule for that date yet;
      * - otherwise each group whose ranges differ from [previous] gets a SCHEDULE_CHANGED push.
+     *
+     * A server started on an empty database does not announce the schedules LOE published before it
+     * started: [backfillIfEmpty] stores them first, so the polls that follow find them already stored.
      */
     private suspend fun pushChanges(previous: ScheduleVersion?, version: ScheduleVersion) {
-        val today = Kyiv.today(clock)
-        if (version.date < today) return
-        // Today's schedule seen for the first time was already announced as tomorrow's, or predates this
-        // server's database; either way a device has nothing new to learn.
-        if (previous == null && version.date == today) return
+        if (version.date < Kyiv.today(clock)) return
 
-        val type = if (previous == null) PushType.TOMORROW_PUBLISHED else PushType.SCHEDULE_CHANGED
+        val type = if (previous == null) PushType.PUBLISHED else PushType.SCHEDULE_CHANGED
         for (change in diff(previous, version)) {
             val payload = PushPayload(
                 type = type,

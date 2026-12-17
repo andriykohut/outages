@@ -5,8 +5,12 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.Serializable
 import party.orlyk.outages.core.model.TimeRange
 
-/** Why a push was sent. */
-enum class PushType { SCHEDULE_CHANGED, TOMORROW_PUBLISHED }
+/**
+ * Why a push was sent: [SCHEDULE_CHANGED] when the ranges of a date changed after an earlier
+ * publication, [PUBLISHED] when the schedule of a date, today or later, was seen for the first time.
+ * The app words a [PUBLISHED] push from [PushPayload.date], as today's or as tomorrow's schedule.
+ */
+enum class PushType { SCHEDULE_CHANGED, PUBLISHED }
 
 /**
  * The content of one push notification for [group] of [sourceId] on [date]: its new [ranges] and,

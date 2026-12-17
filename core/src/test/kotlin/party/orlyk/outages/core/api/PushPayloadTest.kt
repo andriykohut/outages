@@ -34,7 +34,7 @@ class PushPayloadTest {
 
     @Test
     fun payloadWithoutPreviousRoundTrips() {
-        val original = payload(previous = null).copy(type = PushType.TOMORROW_PUBLISHED)
+        val original = payload(previous = null).copy(type = PushType.PUBLISHED)
 
         assertEquals(original, PushPayload.fromData(original.toData()))
     }
