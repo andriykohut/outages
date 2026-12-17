@@ -40,13 +40,14 @@ class PushPayloadTest {
     }
 
     @Test
-    fun sixRangesStayUnderFcmDataLimit() {
-        val six = (0 until 6).map { TimeRange(it * 240, it * 240 + 120) }
+    fun worstCaseStaysWithinFcmTopicDataLimit() {
+        // The most a day can hold at LOE's 30-minute granularity: 30-minute outages separated by 30-minute gaps.
+        val worstCase = (0 until 24).map { TimeRange(it * 60, it * 60 + 30) }
 
-        val data = payload(ranges = six, previous = six).toData()
+        val data = payload(ranges = worstCase, previous = worstCase).toData()
 
         val bytes = data.entries.sumOf { it.key.toByteArray().size + it.value.toByteArray().size }
-        assertTrue(bytes < 4096, "payload was $bytes bytes")
+        assertTrue(bytes <= 2048, "payload was $bytes bytes")
     }
 
     @Test

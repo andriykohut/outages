@@ -13,8 +13,8 @@ enum class PushType { SCHEDULE_CHANGED, TOMORROW_PUBLISHED }
  * when the group had an earlier schedule for [date], the [previous] ones. [publishedAt] is the
  * source's publication time in Europe/Kyiv wall-clock time.
  *
- * It travels as an FCM data message, whose payload is capped at 4096 bytes; [toData] puts the whole
- * object into a single "payload" entry.
+ * It travels as an FCM data message to a topic, where FCM caps the data (keys and values, in UTF-8)
+ * at 2048 bytes; [toData] puts the whole object into a single "payload" entry.
  */
 @Serializable
 data class PushPayload(
