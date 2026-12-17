@@ -1,0 +1,958 @@
+<h2>Решта екранів</h2>
+<p class="subtitle">Every screen not yet drawn, in direction A «Вимикач» with the A2 scale. Approve or comment by section number in the terminal.</p>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@300..700&display=swap">
+
+<style>
+/*
+ * Direction A «Вимикач» with the A2 «Шкала» day bar, in its light and dark themes.
+ * Theme tokens are set on .vs-a (light) and .vs-a.vs-dark; every component reads tokens only,
+ * so one rule serves both themes. Outage capsules take --s and --e in minutes from midnight,
+ * and a needle takes --now in the same unit.
+ */
+.vs-root{font-family:'Geologica',system-ui,sans-serif;font-size:14px;line-height:1.35}
+.vs-toc{list-style:none;columns:2 280px;column-gap:40px;max-width:720px;margin-bottom:40px;font-size:14.5px}
+.vs-toc li{break-inside:avoid;padding:4px 0}
+.vs-toc a{display:flex;gap:10px;color:var(--text-primary);text-decoration:none}
+.vs-toc a:hover span{text-decoration:underline}
+.vs-toc b{flex:none;width:22px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right;opacity:.7}
+.vs-sec{margin-bottom:64px;scroll-margin-top:16px}
+.vs-sec-h{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.vs-sec-h h3{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
+.vs-num{flex:none;min-width:34px;height:34px;padding:0 8px;border-radius:11px;display:grid;place-items:center;background:var(--text-primary);color:var(--bg-primary);font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.vs-stages{display:flex;flex-wrap:wrap;align-items:flex-start;gap:20px}
+.vs-stage{padding:14px 28px 30px;border-radius:30px}
+.vs-cap{margin:0 4px 14px;font-size:12.5px;font-weight:500;color:var(--ink2)}
+.vs-idea{max-width:760px;margin-top:18px;font-size:15px;line-height:1.5;color:var(--text-primary)}
+.vs-idea-en{max-width:760px;margin-top:6px;font-size:13.5px;line-height:1.5;color:var(--text-primary);opacity:.72}
+
+.vs-a{--bg:#E4E8EF;--hi:#FFFFFF;--lo:#B3BDCC;--ink:#1B2430;--ink2:#465160;--lamp:#F6B436;--needle:#C2620A;
+  --bezel:#DBE0E8;--edge:rgba(27,36,48,.07);--groove:#C6CEDA;--groove-lip:rgba(255,255,255,.85);
+  --hair:#9DA8B8;--hair-lip:#FFFFFF;--tick:#7B8697;
+  --cap:linear-gradient(180deg,#263040,#394456);
+  --cap-rim:inset 0 2px 3px rgba(0,0,0,.55),0 1px 0 #fff,0 -1px 0 rgba(133,146,167,.6);
+  --key:linear-gradient(180deg,#2D3848,#1B2430);--key-ink:#F2F5F9;
+  --wall:radial-gradient(120% 60% at 10% 0%,#F4EADF 0,rgba(244,234,223,0) 62%),radial-gradient(110% 55% at 100% 38%,#C7D7EA 0,rgba(199,215,234,0) 66%),linear-gradient(180deg,#DFE5EC,#B5C2D4);
+  --wall-ink:#1B2430;--dock:rgba(255,255,255,.34);--dock-i:rgba(255,255,255,.62);
+  --wg-rim:inset 0 1px 0 rgba(255,255,255,.9),0 0 0 1px rgba(27,36,48,.05),0 8px 20px rgba(27,45,75,.2);
+  --note:#F6F8FB;--note-sh:0 2px 8px rgba(27,45,75,.14);--note-on:#CBD2DC;--note-off:#263040;
+  --kb:#D2D8E1;--kb-key:#F6F8FA;--kb-fn:#BAC2CE;
+  --raise-l:7px 7px 16px var(--lo),-7px -7px 16px var(--hi);
+  --raise-m:5px 5px 11px var(--lo),-5px -5px 11px var(--hi);
+  --raise-s:3px 3px 7px var(--lo),-3px -3px 7px var(--hi);
+  --press-m:inset 4px 4px 9px var(--lo),inset -4px -4px 9px var(--hi);
+  --press-s:inset 2px 2px 4px var(--lo),inset -2px -2px 4px var(--hi);
+  background:var(--bg);color:var(--ink);font-family:'Geologica',system-ui,sans-serif}
+/*
+ * Graphite. A well cannot be 3:1 darker than a dark surface, so the outage capsule is a black
+ * well inside a light rim (4.2:1 on the surface): dark still means "no power" in both themes.
+ */
+.vs-a.vs-dark{--bg:#262A31;--hi:#353A45;--lo:#131519;--ink:#E9EDF3;--ink2:#A7B0BE;
+  --bezel:#1B1E23;--edge:rgba(255,255,255,.06);--groove:#16181D;--groove-lip:rgba(255,255,255,.07);
+  --hair:#0E1014;--hair-lip:#474D5A;--tick:#7E8898;
+  --cap:linear-gradient(180deg,#030405,#0C0F13);
+  --cap-rim:inset 0 2px 3px #000,0 0 0 1px #828C9B;
+  --key:linear-gradient(180deg,#F4F6F9,#D7DCE5);--key-ink:#1B2430;
+  --wall:radial-gradient(120% 60% at 10% 0%,#2B3552 0,rgba(43,53,82,0) 62%),radial-gradient(110% 55% at 100% 38%,#3B2B2D 0,rgba(59,43,45,0) 66%),linear-gradient(180deg,#151925,#06080C);
+  --wall-ink:#F2F5F9;--dock:rgba(255,255,255,.08);--dock-i:rgba(255,255,255,.16);
+  --wg-rim:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(255,255,255,.07),0 8px 20px rgba(0,0,0,.5);
+  --note:#2A2E36;--note-sh:0 2px 8px rgba(0,0,0,.4);--note-on:#7A8494;--note-off:#0A0C10;
+  --kb:#1A1D22;--kb-key:#343943;--kb-fn:#262A31}
+
+.vs-i{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.vs-bolt{flex:none;fill:currentColor}
+.vs-chev{flex:none;width:8px;height:14px;color:var(--ink2)}
+.vs-grow{flex:1}
+
+.vs-phone{width:360px;height:780px;padding:6px;border-radius:46px;background:var(--bezel);box-shadow:12px 12px 26px var(--lo),-12px -12px 26px var(--hi)}
+.vs-screen{position:relative;height:100%;border-radius:40px;overflow:hidden;display:flex;flex-direction:column;padding:0 14px 8px;background:var(--bg);box-shadow:inset 0 0 0 1px var(--edge)}
+.vs-sbar{flex:none;height:36px;padding:8px 10px 0;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.vs-sbar svg{height:11px;fill:currentColor}
+.vs-gest{flex:none;width:108px;height:4px;border-radius:2px;margin:auto auto 0;background:currentColor;opacity:.45}
+.vs-row{display:flex;align-items:center;gap:8px}
+
+/* A2 «Шкала»: the bare surface means power; outages are recessed capsules centred on an engraved hairline, with a tick per hour underneath. */
+.vs-bar{position:relative;height:24px;background:linear-gradient(var(--hair),var(--hair)) 0 5px/100% 1px no-repeat,linear-gradient(var(--hair-lip),var(--hair-lip)) 0 6px/100% 1px no-repeat}
+/* The tick layers are 1px wider than the bar so the 24:00 tick lands inside them and every tick sits on a whole pixel. */
+.vs-bar::before,.vs-bar::after{content:'';position:absolute;left:0;right:-1px;top:16px}
+.vs-bar::before{height:4px;background:linear-gradient(90deg,var(--tick) 0 1px,transparent 1px) 0 0/calc((100% - 1px) / 24) 100% repeat-x}
+.vs-bar::after{height:8px;background:linear-gradient(90deg,var(--ink) 0 1px,transparent 1px) 0 0/calc((100% - 1px) / 4) 100% repeat-x}
+.vs-off{position:absolute;top:0;left:calc(var(--s) / 1440 * 100%);width:calc((var(--e) - var(--s)) / 1440 * 100%);height:12px;border-radius:6px;background:var(--cap);box-shadow:var(--cap-rim)}
+/* The surface-coloured halo keeps the needle readable where it crosses a capsule or a tick. */
+.vs-now{position:absolute;z-index:2;left:calc(var(--now) / 1440 * 100%);top:-7px;bottom:0;width:2px;margin-left:-1px;border-radius:1px;background:var(--needle);box-shadow:0 0 0 1px var(--bg)}
+.vs-now span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:4px;white-space:nowrap;line-height:1;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.vs-ticks{position:relative;height:15px;font-size:11px;font-variant-numeric:tabular-nums;color:var(--ink2)}
+.vs-ticks span{position:absolute;top:4px;left:calc(var(--h) / 24 * 100%);transform:translateX(-50%);line-height:1}
+.vs-ticks span:first-child{transform:none}
+.vs-ticks span:last-child{transform:translateX(-100%)}
+/* The scale at two-thirds height, for rows that compare several days or groups. */
+.vs-slim{height:17px;background-position:0 3px,0 4px}
+.vs-slim::before,.vs-slim::after{top:11px}
+.vs-slim::before{height:3px}
+.vs-slim::after{height:6px}
+.vs-slim .vs-off{height:8px;border-radius:4px}
+.vs-slim .vs-now{top:-4px}
+
+/* The main screen keeps the metrics of direction A in visual-style.html; its literal colours are theme tokens here. */
+.vs-head{padding:8px 6px 0}
+.vs-date{font-size:25px;font-weight:600;letter-spacing:-.015em;line-height:1.15}
+.vs-src{margin-top:5px;font-size:11.5px;line-height:1.4;color:var(--ink2)}
+.vs-place{margin-top:16px;padding:16px;border-radius:28px;box-shadow:var(--raise-l)}
+.vs-pname{font-size:15px;font-weight:600}
+.vs-group{padding:3px 10px;border-radius:99px;font-size:11.5px;color:var(--ink2);box-shadow:var(--press-s)}
+.vs-pilot{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 2px 2px 5px var(--lo),inset -2px -2px 5px var(--hi)}
+.vs-pilot::after{content:'';width:12px;height:12px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFE9A6,var(--lamp) 60%,#DE9210);box-shadow:0 0 9px rgba(246,170,40,.85)}
+.vs-state{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:34px;font-weight:600;letter-spacing:-.02em;line-height:1.1}
+.vs-until{margin-top:4px;font-size:15px;font-weight:500;font-variant-numeric:tabular-nums}
+.vs-until span{font-weight:400;color:var(--ink2)}
+.vs-main .vs-day{margin-top:34px}
+.vs-second .vs-day{margin-top:18px}
+.vs-outs{margin-top:12px;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
+.vs-outs span{display:block;margin-bottom:1px;font-size:11.5px;font-weight:400;color:var(--ink2)}
+.vs-chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.vs-chips>span{padding:6px 12px;border-radius:99px;font-size:12px;font-weight:500;font-variant-numeric:tabular-nums;box-shadow:var(--raise-s)}
+.vs-chips i{font-style:normal;font-weight:400;color:var(--ink2)}
+.vs-label+.vs-chips{margin-top:0;padding:0 4px}
+.vs-mini{margin-left:auto;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+.vs-second .vs-outs{margin-top:8px;font-size:13px}
+.vs-why{display:flex;align-items:center;gap:12px;margin-top:16px;padding:13px 16px;border-radius:22px;box-shadow:var(--press-m)}
+.vs-why>div{flex:1}
+.vs-why>.vs-i{flex:none;width:18px;height:18px;color:var(--ink2)}
+.vs-why-t{font-size:14.5px;font-weight:600}
+.vs-why-d{margin-top:2px;font-size:12.5px;color:var(--ink2);text-wrap:balance}
+.vs-tomorrow{padding:14px 6px 0;font-size:12.5px;color:var(--ink2)}
+.vs-tomorrow b{margin-right:8px;font-weight:600;color:var(--ink)}
+
+.vs-abar{flex:none;display:flex;align-items:center;gap:12px;height:56px;padding:6px 2px 0}
+.vs-ik{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;box-shadow:var(--raise-s)}
+.vs-ik svg{width:18px;height:18px}
+.vs-atitle{font-size:20px;font-weight:600;letter-spacing:-.01em}
+.vs-step,.vs-right,.vs-pillbtn{margin-left:auto}
+.vs-step{padding-right:6px;font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.vs-pillbtn{padding:9px 18px;border-radius:99px;font-size:14px;font-weight:600;box-shadow:var(--raise-s)}
+.vs-h{padding:10px 6px 0;font-size:23px;font-weight:600;letter-spacing:-.015em;line-height:1.2}
+.vs-h-s{padding-top:18px;font-size:18px;line-height:1.3;text-wrap:balance}
+.vs-sub{padding:5px 6px 0;font-size:12.5px;line-height:1.45;color:var(--ink2)}
+.vs-label{margin:20px 0 8px;padding:0 6px;font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--ink2)}
+.vs-link{display:inline-flex;align-items:center;gap:3px;font-size:12.5px;font-weight:500;color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+.vs-link svg{width:13px;height:13px}
+.vs-btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 16px;border-radius:17px;font-size:14px;font-weight:600;box-shadow:var(--raise-m)}
+.vs-btn svg{flex:none;width:17px;height:17px}
+/* The one primary action on a screen is a key of the opposite tone: graphite on porcelain, porcelain on graphite. */
+.vs-btn-main{flex:none;min-height:54px;margin:0 2px 14px;border-radius:20px;background:var(--key);color:var(--key-ink);font-size:16px;box-shadow:6px 6px 14px var(--lo),-6px -6px 14px var(--hi),inset 0 1px 0 rgba(255,255,255,.16)}
+.vs-card{margin-top:16px;padding:4px 16px;border-radius:24px;box-shadow:var(--raise-l)}
+.vs-label+.vs-card{margin-top:12px}
+.vs-line{display:flex;align-items:center;gap:12px;min-height:58px;padding:10px 0}
+.vs-line+.vs-line{box-shadow:inset 0 1px 0 var(--groove),inset 0 2px 0 var(--groove-lip)}
+.vs-line>div:first-child{flex:1;min-width:0}
+.vs-line small{display:block;font-size:11.5px;color:var(--ink2)}
+.vs-line-v{margin-top:1px;font-size:15px;font-weight:500}
+.vs-line-t{font-size:14.5px;font-weight:500;line-height:1.3}
+.vs-line-d{margin-top:2px;font-size:12px;line-height:1.4;color:var(--ink2)}
+/*
+ * The switch reads without colour: the thumb's side, plus an I mark on the vacated side when on
+ * and an O mark when off. The lamp in the thumb only reinforces it.
+ */
+.vs-sw{position:relative;flex:none;width:56px;height:30px;border-radius:15px;box-shadow:inset 2px 2px 5px var(--lo),inset -2px -2px 5px var(--hi)}
+.vs-sw i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:var(--bg);box-shadow:3px 3px 6px var(--lo),-2px -2px 4px var(--hi)}
+.vs-sw::after{content:'';position:absolute;top:10px;right:10px;width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink2)}
+.vs-sw-on i{left:29px}
+.vs-sw-on i::after{content:'';position:absolute;inset:8px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFE9A6,var(--lamp) 60%,#DE9210);box-shadow:0 0 6px rgba(246,170,40,.85)}
+.vs-sw-on::after{top:9px;right:auto;left:14px;width:2px;height:12px;border-radius:1px;background:var(--ink);box-shadow:none}
+.vs-stepper{display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+.vs-stepper .vs-ik{width:34px;height:34px}
+.vs-stepper .vs-ik svg{width:15px;height:15px}
+.vs-stepper b{min-width:54px;font-size:15px;font-weight:600;text-align:center}
+.vs-tabs{display:flex;margin-top:10px;padding:4px;border-radius:99px;box-shadow:var(--press-s)}
+.vs-tabs span{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:5px;height:34px;padding:0 10px;border-radius:99px;font-size:13.5px;color:var(--ink2)}
+.vs-tabs .vs-sel{font-weight:600;color:var(--ink);box-shadow:var(--raise-s)}
+.vs-tabs svg{width:14px;height:14px;stroke-width:2.2}
+.vs-fields{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.vs-field{position:relative;padding:8px 44px 9px 16px;border-radius:18px;box-shadow:var(--press-m)}
+.vs-field small{display:block;font-size:11.5px;color:var(--ink2)}
+.vs-field>div{font-size:16px;font-weight:500;line-height:1.3}
+.vs-field>svg{position:absolute;right:14px;top:50%;width:18px;height:18px;margin-top:-9px;color:var(--ink2)}
+.vs-quiet{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 10px 14px;font-size:13.5px;font-weight:500;color:var(--ink2)}
+.vs-quiet svg{width:17px;height:17px}
+.vs-foot{padding:0 6px 14px;font-size:12px;line-height:1.5;text-align:center;color:var(--ink2)}
+.vs-legend{display:flex;align-items:center;gap:10px;margin:22px 4px 0;font-size:12.5px;color:var(--ink2)}
+.vs-legend span+.vs-sw{margin-left:14px}
+
+/* The first-run socket is the inset counterpart of a place card: same radius, pressed in, holding an empty scale. */
+.vs-ghost{padding:14px 16px;border-radius:28px;box-shadow:var(--press-m)}
+.vs-ghost-t{font-size:12px;font-weight:600;color:var(--ink2)}
+.vs-ghost .vs-day{margin-top:26px}
+.vs-ghost-d{margin-top:10px;font-size:12.5px;color:var(--ink2)}
+.vs-center{padding-top:30px;text-align:center}
+.vs-lead{margin:10px 8px 0;font-size:14px;line-height:1.5;text-align:center;color:var(--ink2);text-wrap:pretty}
+.vs-cta{margin:24px 24px 0}
+
+.vs-opt{display:flex;align-items:center;gap:12px;margin-top:16px;padding:14px 18px 14px 16px;border-radius:24px;box-shadow:var(--raise-l)}
+.vs-opt>div{flex:1}
+.vs-opt-t{font-size:16px;font-weight:600}
+.vs-opt-d{margin-top:2px;font-size:12.5px;color:var(--ink2)}
+/* Unsupported regions carry no relief, so nothing about them looks pressable except the link. */
+.vs-regions{flex:1;min-height:0;overflow:hidden;margin-top:8px;padding:0 6px;-webkit-mask-image:linear-gradient(#000 calc(100% - 64px),transparent);mask-image:linear-gradient(#000 calc(100% - 64px),transparent)}
+.vs-region{display:flex;align-items:center;justify-content:space-between;height:38px;font-size:14.5px;color:var(--ink2);box-shadow:inset 0 -1px 0 var(--groove)}
+.vs-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:18px;padding:0 2px}
+.vs-keys span{position:relative;height:58px;border-radius:19px;display:grid;place-items:center;font-size:19px;font-weight:500;font-variant-numeric:tabular-nums;box-shadow:var(--raise-m)}
+/* A chosen option is pressed in, set bold and ticked; the lamp is kept for "power on" and "switched on". */
+.vs-keys .vs-pressed{font-weight:700;box-shadow:inset 5px 5px 10px var(--lo),inset -5px -5px 10px var(--hi)}
+.vs-keys svg{position:absolute;top:7px;right:8px;width:13px;height:13px;stroke-width:2.6}
+.vs-preview{margin-top:22px;padding:0 6px}
+.vs-preview-t{font-size:13px;font-weight:600}
+.vs-preview .vs-day{margin-top:16px}
+.vs-preview .vs-outs{margin-top:8px;font-size:13.5px}
+
+.vs-focus{box-shadow:var(--press-m),0 0 0 1.5px var(--ink)}
+.vs-focus>svg{color:var(--ink)}
+.vs-wait{box-shadow:var(--press-s)}
+.vs-wait>div{font-weight:400;color:var(--ink2)}
+.vs-caret{display:inline-block;width:1.5px;height:19px;margin-left:1px;vertical-align:-3px;background:var(--ink)}
+.vs-suggest{margin:-2px 6px 0;padding:0 14px;border-radius:16px;box-shadow:var(--raise-m)}
+.vs-sg{display:flex;align-items:center;justify-content:space-between;height:46px;font-size:15.5px}
+.vs-sg b{font-weight:700}
+.vs-sg small{font-size:12px;color:var(--ink2)}
+/* The keyboard belongs to Android, so it is drawn flat and in the system face. */
+.vs-kb{flex:none;margin:auto -14px -8px;padding:8px 4px;background:var(--kb);font-family:system-ui,Roboto,sans-serif}
+.vs-kb-r{display:flex;justify-content:center;gap:5px;margin-bottom:8px}
+.vs-kb-r span{flex:0 0 23.5px;height:40px;border-radius:6px;display:grid;place-items:center;background:var(--kb-key);font-size:17px}
+.vs-kb-r .vs-kb-w{flex-basis:38px;background:var(--kb-fn);font-size:14px}
+.vs-kb-r .vs-kb-sp{flex:1;font-size:12px;color:var(--ink2)}
+.vs-kb .vs-gest{margin:4px auto 0}
+.vs-addr{display:flex;align-items:center;gap:12px;margin-top:10px;padding:9px 16px 10px;border-radius:18px;box-shadow:var(--press-m)}
+.vs-addr>div{flex:1}
+.vs-addr small{display:block;font-size:11.5px;color:var(--ink2)}
+.vs-addr>div>div{font-size:15px;font-weight:500}
+.vs-pick{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 14px 11px 16px;border-radius:22px;box-shadow:var(--raise-m)}
+.vs-pick.vs-pressed{box-shadow:var(--press-m)}
+.vs-pick-k{flex:none;width:42px;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.vs-pick-b{flex:1;min-width:0}
+.vs-pick-o{margin-top:3px;font-size:12.5px;font-variant-numeric:tabular-nums}
+.vs-radio{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 2px 2px 5px var(--lo),inset -2px -2px 5px var(--hi)}
+.vs-radio svg{width:14px;height:14px;stroke-width:2.8}
+
+.vs-hero .vs-state{margin-top:0}
+/* A place screen scrolled past its hero card: the content is clipped under the app bar, which gains a groove. */
+.vs-scrolled{flex:1;min-height:0;margin:6px -14px 0;padding:0 14px;overflow:hidden;box-shadow:inset 0 1px 0 var(--groove),inset 0 2px 0 var(--groove-lip)}
+.vs-whyc{margin-top:16px;padding:14px 16px 16px;border-radius:24px;box-shadow:var(--press-m)}
+.vs-whyc-t{font-size:15px;font-weight:600}
+.vs-whyc-d{margin-top:4px;font-size:12.5px;line-height:1.45;color:var(--ink2)}
+.vs-calm{display:flex;gap:9px;margin-top:10px;font-size:15.5px;font-weight:500;line-height:1.3}
+.vs-calm svg{flex:none;width:19px;height:19px;margin-top:1px;stroke-width:2.2}
+.vs-calm+.vs-whyc-d{margin-top:8px}
+.vs-acts{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.vs-acts .vs-btn{gap:7px;padding:0 10px;font-size:13.5px}
+.vs-acts svg{width:16px;height:16px}
+.vs-rec{padding:13px 0 12px}
+.vs-rec+.vs-rec{box-shadow:inset 0 1px 0 var(--groove),inset 0 2px 0 var(--groove-lip)}
+/* Record kind is carried by badge tone, glyph and words together: a raised light badge with a clock for scheduled, a filled badge with a warning sign for emergency. */
+.vs-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 11px 4px 8px;border-radius:99px;font-size:12px;font-weight:600;box-shadow:var(--raise-s)}
+.vs-badge svg{width:15px;height:15px}
+.vs-alarm{background:var(--key);color:var(--key-ink);box-shadow:none}
+.vs-rec-why{margin-top:9px;font-size:13px;color:var(--ink2)}
+.vs-rec-big{font-size:21px;font-weight:600;letter-spacing:-.01em;line-height:1.25;font-variant-numeric:tabular-nums}
+.vs-rec-meta{margin-top:1px;font-size:12.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.vs-rec-addr{margin-top:6px;font-size:12.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.vs-rec-addr b{font-weight:600;color:var(--ink)}
+.vs-note{margin-top:0}
+.vs-rowlink{margin-top:14px}
+
+.vs-latest{padding:0 16px}
+.vs-vers{padding:0 16px}
+.vs-ver{display:grid;grid-template-columns:52px 1fr;column-gap:12px;padding:14px 0}
+.vs-vers .vs-ver+.vs-ver{box-shadow:inset 0 1px 0 var(--groove),inset 0 2px 0 var(--groove-lip)}
+.vs-ver-t{font-size:14.5px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums}
+.vs-ver-t small{display:block;font-size:11px;font-weight:400;color:var(--ink2)}
+.vs-ver-c{font-size:15px;font-weight:600;line-height:1.4;font-variant-numeric:tabular-nums}
+.vs-old{font-weight:400;color:var(--ink2)}
+.vs-same{font-size:13.5px;font-weight:400;color:var(--ink2)}
+.vs-diff{display:grid;grid-template-columns:34px 1fr;align-items:start;row-gap:5px;margin-top:10px;font-size:11px;line-height:9px;color:var(--ink2)}
+.vs-big{display:flex;align-items:center;gap:12px;margin-top:18px;padding:0 6px}
+.vs-big b{font-size:34px;font-weight:600;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.vs-big span{font-size:12.5px;line-height:1.35;color:var(--ink2)}
+.vs-stats{padding:0 6px}
+.vs-stat{display:grid;grid-template-columns:118px 1fr 58px;align-items:center;column-gap:10px;height:25px;font-size:12.5px;font-variant-numeric:tabular-nums}
+.vs-stat>span:first-child{color:var(--ink2)}
+.vs-stat>.vs-today{font-weight:600;color:var(--ink)}
+.vs-stat>span:last-child{font-weight:500;text-align:right}
+/* A stats bar is an outage capsule laid on the same engraved hairline; its length is --v out of the block's --max. */
+.vs-hbar{position:relative;height:10px;background:linear-gradient(var(--hair),var(--hair)) 0 4px/100% 1px no-repeat,linear-gradient(var(--hair-lip),var(--hair-lip)) 0 5px/100% 1px no-repeat}
+.vs-hbar i{position:absolute;left:0;top:0;width:calc(var(--v) / var(--max) * 100%);height:10px;border-radius:5px;background:var(--cap);box-shadow:var(--cap-rim)}
+.vs-stats+.vs-label{margin-top:16px}
+
+.vs-line-s{min-height:50px}
+.vs-times{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink2)}
+.vs-time{padding:5px 12px;border-radius:12px;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);box-shadow:var(--press-s)}
+.vs-facts{list-style:none;padding:0 6px}
+.vs-facts li{display:flex;align-items:center;gap:8px;padding:3px 0;font-size:13.5px}
+.vs-facts svg{flex:none;width:16px;height:16px;stroke-width:2.2}
+.vs-about-l{display:flex;align-items:center;justify-content:space-between;padding:8px 6px 0;font-size:12.5px;color:var(--ink2)}
+
+/* Widgets sit on wallpaper, so the surface is opaque and its edge is a faint rim and a soft drop shadow, not a paired extrusion. */
+.vs-screen.vs-wall{background:var(--wall);color:var(--wall-ink)}
+.vs-wg{background:var(--bg);color:var(--ink);border-radius:26px;box-shadow:var(--wg-rim)}
+.vs-wg-row{display:flex;gap:16px;margin-top:12px}
+.vs-wg-s{flex:1;height:68px;padding:12px 16px 0;border-radius:24px}
+.vs-wg-n{font-size:12px;font-weight:500;color:var(--ink2)}
+.vs-wg-b{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:19px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.vs-wg-b svg{height:16px}
+.vs-wg-m,.vs-wg-l{display:flex;flex-direction:column;margin-top:16px;padding:14px 20px 10px}
+.vs-wg-m{height:156px}
+.vs-wg-l{padding-bottom:14px}
+.vs-wrow{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600}
+.vs-wbig{display:flex;align-items:center;gap:8px;font-size:30px;font-weight:600;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.vs-wbig svg{height:24px}
+.vs-wg-m .vs-day{margin-top:auto}
+.vs-wg-h{display:flex;align-items:baseline;justify-content:space-between;margin-top:14px;font-size:12px}
+.vs-wg-h b{font-weight:600}
+.vs-wg-h span{color:var(--ink2);font-variant-numeric:tabular-nums}
+.vs-wg-h+.vs-day{margin-top:13px}
+.vs-wg-none{margin-top:8px;padding:9px 12px;border-radius:12px;font-size:12.5px;color:var(--ink2);box-shadow:var(--press-s)}
+.vs-apps,.vs-dock{display:flex;justify-content:space-between;margin:0 4px 14px;padding:10px 16px;border-radius:34px}
+.vs-dock{background:var(--dock)}
+.vs-apps i,.vs-dock i{width:48px;height:48px;border-radius:50%;background:var(--dock-i)}
+
+/* Android draws notifications itself, so they use the system face and flat segments with no relief. */
+.vs-lock{font-family:system-ui,Roboto,sans-serif}
+.vs-ldate{margin-top:28px;padding:0 10px;font-size:15px;font-weight:500}
+.vs-lclock{padding:0 8px;font-size:78px;font-weight:300;letter-spacing:-.03em;line-height:1.05;font-variant-numeric:tabular-nums}
+.vs-lock .vs-notif{margin:20px -4px 0}
+.vs-llock{align-self:center;width:42px;height:42px;margin-bottom:14px;border-radius:50%;display:grid;place-items:center;background:var(--dock)}
+.vs-llock svg{width:19px;height:19px}
+.vs-notif{display:flex;gap:12px;padding:14px 16px 16px;border-radius:26px;background:var(--note);color:var(--ink);font-family:system-ui,Roboto,sans-serif;box-shadow:var(--note-sh)}
+.vs-notif+.vs-notif{margin-top:8px}
+.vs-nicon{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--lamp);color:#1B2430}
+.vs-nicon svg{height:18px}
+.vs-nbody{flex:1;min-width:0}
+.vs-nhead{display:flex;align-items:baseline;gap:8px}
+.vs-ntitle{flex:1;font-size:15px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums}
+.vs-ntime{font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.vs-ntext{margin-top:1px;font-size:13px;line-height:1.45;color:var(--ink2);font-variant-numeric:tabular-nums}
+.vs-ntext b{font-weight:600;color:var(--ink)}
+.vs-nbar{position:relative;height:6px;margin-top:12px}
+.vs-nseg{position:absolute;top:0;bottom:0;left:calc(var(--s) / 1440 * 100%);width:calc((var(--e) - var(--s)) / 1440 * 100%)}
+.vs-nseg::after{content:'';position:absolute;inset:0 1px;border-radius:3px;background:var(--note-on)}
+.vs-noff::after{background:var(--note-off)}
+.vs-nnow{position:absolute;left:calc(var(--now) / 1440 * 100%);top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:1.5px;background:var(--needle);box-shadow:0 0 0 1.5px var(--note)}
+.vs-notes{width:416px;max-width:100%}
+.vs-notes>.vs-cap{padding-top:14px;color:var(--text-primary);opacity:.72}
+.vs-a.vs-shade{padding:16px;border-radius:30px;background:var(--wall)}
+.vs-shade+.vs-shade{margin-top:20px}
+</style>
+
+<div class="vs-root" lang="uk">
+
+<ol class="vs-toc">
+  <li><a href="#vs-s1"><b>1</b><span>Головний екран у темній темі</span></a></li>
+  <li><a href="#vs-s2"><b>2</b><span>Перший запуск</span></a></li>
+  <li><a href="#vs-s3"><b>3</b><span>Вибір області та групи</span></a></li>
+  <li><a href="#vs-s4"><b>4</b><span>Редагування місця</span></a></li>
+  <li><a href="#vs-s5"><b>5</b><span>Пошук за адресою</span></a></li>
+  <li><a href="#vs-s6"><b>6</b><span>«Чому немає світла?»</span></a></li>
+  <li><a href="#vs-s7"><b>7</b><span>Історія та статистика</span></a></li>
+  <li><a href="#vs-s8"><b>8</b><span>Налаштування</span></a></li>
+  <li><a href="#vs-s9"><b>9</b><span>Віджети</span></a></li>
+  <li><a href="#vs-s10"><b>10</b><span>Відлік на екрані блокування та сповіщення</span></a></li>
+</ol>
+
+<section class="vs-sec" id="vs-s1">
+<div class="vs-sec-h"><span class="vs-num">1</span><h3>Головний екран у темній темі</h3></div>
+<div class="vs-stages">
+<div class="vs-stage vs-a vs-dark">
+<div class="vs-cap">Темна тема</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-head">
+  <div class="vs-date">Середа, 16 грудня</div>
+  <div class="vs-src">Львівобленерго · оновлено&nbsp;3&nbsp;хв&nbsp;тому · 2&nbsp;оновлення&nbsp;сьогодні</div>
+</div>
+<div class="vs-place vs-main">
+  <div class="vs-row"><span class="vs-pname">Дім</span><span class="vs-group">група 3.1</span></div>
+  <div class="vs-state"><i class="vs-pilot"></i>Світло є</div>
+  <div class="vs-until">до 16:30 <span>(ще 2 год 25 хв)</span></div>
+  <div class="vs-day"><div class="vs-bar" role="img" aria-label="Дім, 16 грудня: без світла 06:00–09:30 і 16:30–20:00. Зараз 14:05, світло є."><i class="vs-off" style="--s:360;--e:570"></i><i class="vs-off" style="--s:990;--e:1200"></i><b class="vs-now" style="--now:845"><span>14:05</span></b></div><div class="vs-ticks" aria-hidden="true"><span style="--h:0">0</span><span style="--h:6">6</span><span style="--h:12">12</span><span style="--h:18">18</span><span style="--h:24">24</span></div></div>
+  <div class="vs-outs"><span>Сьогодні без світла</span>06:00–09:30, 16:30–20:00</div>
+  <div class="vs-chips"><span>ГПВ 3.1</span><span>ГАВ 10</span><span>АЧР 7</span></div>
+</div>
+<div class="vs-place vs-second">
+  <div class="vs-row"><span class="vs-pname">Робота</span><span class="vs-group">група 2.1</span><span class="vs-mini">Світло є до 18:30</span></div>
+  <div class="vs-day"><div class="vs-bar" role="img" aria-label="Робота, 16 грудня: без світла 09:30–12:30 і 18:30–20:30. Зараз 14:05, світло є."><i class="vs-off" style="--s:570;--e:750"></i><i class="vs-off" style="--s:1110;--e:1230"></i><b class="vs-now" style="--now:845"></b></div><div class="vs-ticks" aria-hidden="true"><span style="--h:0">0</span><span style="--h:6">6</span><span style="--h:12">12</span><span style="--h:18">18</span><span style="--h:24">24</span></div></div>
+  <div class="vs-outs">09:30–12:30, 18:30–20:30</div>
+</div>
+<div class="vs-why">
+  <div>
+    <div class="vs-why-t">Чому немає світла?</div>
+    <div class="vs-why-d">На вул. Стрийській зараз відключень немає</div>
+  </div>
+  <svg class="vs-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+<div class="vs-tomorrow"><b>Завтра</b>Графік на завтра ще не опубліковано</div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+<div class="vs-stage vs-a">
+<div class="vs-cap">Світла тема, вже затверджена</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-head">
+  <div class="vs-date">Середа, 16 грудня</div>
+  <div class="vs-src">Львівобленерго · оновлено&nbsp;3&nbsp;хв&nbsp;тому · 2&nbsp;оновлення&nbsp;сьогодні</div>
+</div>
+<div class="vs-place vs-main">
+  <div class="vs-row"><span class="vs-pname">Дім</span><span class="vs-group">група 3.1</span></div>
+  <div class="vs-state"><i class="vs-pilot"></i>Світло є</div>
+  <div class="vs-until">до 16:30 <span>(ще 2 год 25 хв)</span></div>
+  <div class="vs-day"><div class="vs-bar" role="img" aria-label="Дім, 16 грудня: без світла 06:00–09:30 і 16:30–20:00. Зараз 14:05, світло є."><i class="vs-off" style="--s:360;--e:570"></i><i class="vs-off" style="--s:990;--e:1200"></i><b class="vs-now" style="--now:845"><span>14:05</span></b></div><div class="vs-ticks" aria-hidden="true"><span style="--h:0">0</span><span style="--h:6">6</span><span style="--h:12">12</span><span style="--h:18">18</span><span style="--h:24">24</span></div></div>
+  <div class="vs-outs"><span>Сьогодні без світла</span>06:00–09:30, 16:30–20:00</div>
+  <div class="vs-chips"><span>ГПВ 3.1</span><span>ГАВ 10</span><span>АЧР 7</span></div>
+</div>
+<div class="vs-place vs-second">
+  <div class="vs-row"><span class="vs-pname">Робота</span><span class="vs-group">група 2.1</span><span class="vs-mini">Світло є до 18:30</span></div>
+  <div class="vs-day"><div class="vs-bar" role="img" aria-label="Робота, 16 грудня: без світла 09:30–12:30 і 18:30–20:30. Зараз 14:05, світло є."><i class="vs-off" style="--s:570;--e:750"></i><i class="vs-off" style="--s:1110;--e:1230"></i><b class="vs-now" style="--now:845"></b></div><div class="vs-ticks" aria-hidden="true"><span style="--h:0">0</span><span style="--h:6">6</span><span style="--h:12">12</span><span style="--h:18">18</span><span style="--h:24">24</span></div></div>
+  <div class="vs-outs">09:30–12:30, 18:30–20:30</div>
+</div>
+<div class="vs-why">
+  <div>
+    <div class="vs-why-t">Чому немає світла?</div>
+    <div class="vs-why-d">На вул. Стрийській зараз відключень немає</div>
+  </div>
+  <svg class="vs-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+<div class="vs-tomorrow"><b>Завтра</b>Графік на завтра ще не опубліковано</div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+</div>
+<p class="vs-idea">Ті самі картки, шкала й стрілка на графітовій поверхні. Відключення лишаються найтемнішим на екрані: чорні заглибини зі світлим кантом, тож їх видно й на темному.</p>
+<p class="vs-idea-en" lang="en">The approved layout on graphite, with the same scale and needle. Outages stay the darkest thing on screen: black wells with a lit rim, so dark still means no power.</p>
+</section>
+<section class="vs-sec" id="vs-s2">
+<div class="vs-sec-h"><span class="vs-num">2</span><h3>Перший запуск</h3></div>
+<div class="vs-stages">
+<div class="vs-stage vs-a">
+<div class="vs-cap">Місць ще немає</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-head">
+  <div class="vs-date">Середа, 16 грудня</div>
+</div>
+<div class="vs-grow"></div>
+<div class="vs-ghost">
+  <div class="vs-ghost-t">Сьогодні</div>
+  <div class="vs-day"><div class="vs-bar" aria-hidden="true"><b class="vs-now" style="--now:845"><span>14:05</span></b></div><div class="vs-ticks" aria-hidden="true"><span style="--h:0">0</span><span style="--h:6">6</span><span style="--h:12">12</span><span style="--h:18">18</span><span style="--h:24">24</span></div></div>
+  <div class="vs-ghost-d">Тут з’явиться ваш графік</div>
+</div>
+<div class="vs-h vs-center">Додайте перше місце</div>
+<p class="vs-lead">Оберіть область і свою групу — і графік відключень завжди буде перед очима.<br>Не знаєте групи? Знайдемо за адресою.</p>
+<div class="vs-btn vs-btn-main vs-cta"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Додати місце</div>
+<div class="vs-grow"></div>
+<p class="vs-foot">Без реєстрації, реклами й стеження.<br>Дані лише з офіційних джерел.</p>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+</div>
+<p class="vs-idea">Поки місць немає, екран спокійно запрошує додати перше, а порожня шкала показує, що тут з’явиться. Кнопка веде до вибору області (екран 3).</p>
+<p class="vs-idea-en" lang="en">With no places yet, a calm invitation to add the first one, with an empty scale showing what will appear. The button leads to the region picker (screen 3).</p>
+</section>
+<section class="vs-sec" id="vs-s3">
+<div class="vs-sec-h"><span class="vs-num">3</span><h3>Вибір області та групи</h3></div>
+<div class="vs-stages">
+<div class="vs-stage vs-a">
+<div class="vs-cap">Крок 1: область</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-abar"><span class="vs-ik"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><span class="vs-atitle">Нове місце</span><span class="vs-step">Крок 1 з 2</span></div>
+<div class="vs-h">Оберіть область</div>
+<div class="vs-opt">
+  <div>
+    <div class="vs-opt-t">Львівська область</div>
+    <div class="vs-opt-d">Львівобленерго</div>
+  </div>
+  <svg class="vs-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+<div class="vs-label">Ще не підтримується</div>
+<div class="vs-sub">«Попросити» відкриє запит на GitHub: створіть новий або підтримайте наявний.</div>
+<div class="vs-regions">
+  <div class="vs-region"><span>Вінницька область</span><span class="vs-link">Попросити<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span></div>
+  <div class="vs-region"><span>Волинська область</span><span class="vs-link">Попросити<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span></div>
+  <div class="vs-region"><span>Дніпропетровська область</span><span class="vs-link">Попросити<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span></div>
+  <div class="vs-region"><span>Донецька область</span><span class="vs-link">Попросити<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span></div>
+  <div class="vs-region"><span>Житомирська область</span><span class="vs-link">Попросити<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span></div>
+  <div class="vs-region"><span>Закарпатська область</span><span class="vs-link">Попросити<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span></div>
+  <div class="vs-region"><span>Запорізька область</span><span class="vs-link">Попросити<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span></div>
+  <div class="vs-region"><span>Івано-Франківська область</span><span class="vs-link">Попросити<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span></div>
+  <div class="vs-region"><span>Київ</span><span class="vs-link">Попросити<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span></div>
+  <div class="vs-region"><span>Київська область</span><span class="vs-link">Попросити<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span></div>
+  <div class="vs-region"><span>Кіровоградська область</span><span class="vs-link">Попросити<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span></div>
+  <div class="vs-region"><span>Миколаївська область</span><span class="vs-link">Попросити<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span></div>
+</div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+<div class="vs-stage vs-a">
+<div class="vs-cap">Крок 2: група</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-abar"><span class="vs-ik"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><span class="vs-atitle">Нове місце</span><span class="vs-step">Крок 2 з 2</span></div>
+<div class="vs-h">Оберіть групу</div>
+<div class="vs-sub">Львівська область · Львівобленерго</div>
+<div class="vs-keys"><span>1.1</span><span>1.2</span><span>2.1</span><span>2.2</span><span class="vs-pressed" role="img" aria-label="3.1, обрано">3.1<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span>3.2</span><span>4.1</span><span>4.2</span><span>5.1</span><span>5.2</span><span>6.1</span><span>6.2</span></div>
+<div class="vs-preview">
+  <div class="vs-preview-t">Група 3.1 сьогодні</div>
+  <div class="vs-day"><div class="vs-bar" role="img" aria-label="Група 3.1, 16 грудня: без світла 06:00–09:30 і 16:30–20:00."><i class="vs-off" style="--s:360;--e:570"></i><i class="vs-off" style="--s:990;--e:1200"></i><b class="vs-now" style="--now:845"></b></div><div class="vs-ticks" aria-hidden="true"><span style="--h:0">0</span><span style="--h:6">6</span><span style="--h:12">12</span><span style="--h:18">18</span><span style="--h:24">24</span></div></div>
+  <div class="vs-outs"><span>Без світла</span>06:00–09:30, 16:30–20:00</div>
+</div>
+<div class="vs-why">
+  <div>
+    <div class="vs-why-t">Не знаю свою групу</div>
+    <div class="vs-why-d">Знайти за адресою</div>
+  </div>
+  <svg class="vs-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+<div class="vs-grow"></div>
+<div class="vs-btn vs-btn-main">Далі</div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+</div>
+<p class="vs-idea">Крок 1: Львівську область можна обрати, решта стоять нижче без рельєфу, з посиланням «Попросити» на GitHub. Крок 2: дванадцять клавіш, обрана втиснута й позначена, а під ними — її графік на сьогодні.</p>
+<p class="vs-idea-en" lang="en">Step 1: Lviv region is a raised key; unsupported regions sit flat below it, each with a “Попросити” link to a GitHub issue. Step 2: twelve keys, the chosen one pressed in and ticked, with that group’s schedule for today underneath.</p>
+</section>
+<section class="vs-sec" id="vs-s4">
+<div class="vs-sec-h"><span class="vs-num">4</span><h3>Редагування місця</h3></div>
+<div class="vs-stages">
+<div class="vs-stage vs-a">
+<div class="vs-cap">Місце «Дім»</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-abar"><span class="vs-ik"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><span class="vs-atitle">Місце</span><span class="vs-pillbtn">Готово</span></div>
+<div class="vs-fields">
+  <div class="vs-field"><small>Назва</small><div>Дім</div></div>
+</div>
+<div class="vs-card">
+  <div class="vs-line"><div><small>Група</small><div class="vs-line-v">3.1 · Львівобленерго</div></div><svg class="vs-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <div class="vs-line"><div><small>Адреса · необов’язково</small><div class="vs-line-v">Львів, вул. Стрийська, 146</div></div><svg class="vs-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+</div>
+<div class="vs-sub">З адресою працюють картка «Чому немає світла?» і номери черг.</div>
+<div class="vs-label">Сповіщення для цього місця</div>
+<div class="vs-card">
+  <div class="vs-line"><div><div class="vs-line-t">Сповіщати про зміни графіка</div><div class="vs-line-d">Лише коли змінюється ваш час</div></div><span class="vs-sw vs-sw-on" role="img" aria-label="увімкнено"><i></i></span></div>
+  <div class="vs-line"><div><div class="vs-line-t">Відлік на екрані блокування</div><div class="vs-line-d">За годину до відключення й поки воно триває</div></div><span class="vs-sw vs-sw-on" role="img" aria-label="увімкнено"><i></i></span></div>
+  <div class="vs-line"><div><div class="vs-line-t">Попереджати за</div><div class="vs-line-d">до відключення</div></div>
+    <div class="vs-stepper"><span class="vs-ik" role="img" aria-label="менше"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></span><b>30 хв</b><span class="vs-ik" role="img" aria-label="більше"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></div></div>
+</div>
+<div class="vs-grow"></div>
+<div class="vs-quiet"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 10.5v5M13.5 10.5v5"/></svg>Видалити місце</div>
+<div class="vs-gest"></div>
+</div></div>
+<div class="vs-legend"><span class="vs-sw vs-sw-on" role="img" aria-label="увімкнено"><i></i></span><span>увімкнено</span><span class="vs-sw" role="img" aria-label="вимкнено"><i></i></span><span>вимкнено</span></div></div>
+</div>
+<p class="vs-idea">Назва, група, необов’язкова адреса та сповіщення саме для цього місця. Перемикач показує стан положенням і позначками I/O, а не лише лампочкою.</p>
+<p class="vs-idea-en" lang="en">Name, group, optional address and this place’s own alerts, with a quiet delete at the bottom. The switch shows its state by thumb position and I/O marks, not by the lamp alone.</p>
+</section>
+<section class="vs-sec" id="vs-s5">
+<div class="vs-sec-h"><span class="vs-num">5</span><h3>Пошук за адресою</h3></div>
+<div class="vs-stages">
+<div class="vs-stage vs-a">
+<div class="vs-cap">Вулиця: підказки під час набору</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-abar"><span class="vs-ik"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><span class="vs-atitle">Пошук за адресою</span></div>
+<div class="vs-sub">Шукаємо в базі адрес Львівобленерго</div>
+<div class="vs-fields">
+  <div class="vs-field"><small>Громада</small><div>Львівська</div><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+  <div class="vs-field"><small>Населений пункт</small><div>Львів</div><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+  <div class="vs-field vs-focus"><small>Вулиця</small><div>Стрий<i class="vs-caret"></i></div><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></div>
+  <div class="vs-suggest">
+    <div class="vs-sg"><span><b>Стрий</b>ська</span><small>вулиця</small></div>
+  </div>
+  <div class="vs-field vs-wait"><small>Будинок</small><div>Спершу оберіть вулицю</div></div>
+</div>
+<div class="vs-kb" aria-hidden="true"><div class="vs-kb-r"><span>й</span><span>ц</span><span>у</span><span>к</span><span>е</span><span>н</span><span>г</span><span>ш</span><span>щ</span><span>з</span><span>х</span><span>ї</span></div><div class="vs-kb-r"><span>ф</span><span>і</span><span>в</span><span>а</span><span>п</span><span>р</span><span>о</span><span>л</span><span>д</span><span>ж</span><span>є</span></div><div class="vs-kb-r"><span class="vs-kb-w">⇧</span><span>я</span><span>ч</span><span>с</span><span>м</span><span>и</span><span>т</span><span>ь</span><span>б</span><span>ю</span><span class="vs-kb-w">⌫</span></div><div class="vs-kb-r"><span class="vs-kb-w">?123</span><span>,</span><span class="vs-kb-sp">Українська</span><span>.</span><span class="vs-kb-w">↵</span></div><div class="vs-gest"></div></div>
+</div></div>
+</div>
+<div class="vs-stage vs-a">
+<div class="vs-cap">Будинок 146: дві групи</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-abar"><span class="vs-ik"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><span class="vs-atitle">Пошук за адресою</span></div>
+<div class="vs-addr">
+  <div><small>Адреса</small><div>Львів, вул. Стрийська, 146</div></div>
+  <span class="vs-link">Змінити</span>
+</div>
+<div class="vs-h vs-h-s">У цьому будинку дві групи: 3.1 і 2.1 — оберіть свою</div>
+<div class="vs-sub">Порівняйте з тим, коли сьогодні зникало світло.</div>
+<div class="vs-pick vs-pressed" role="img" aria-label="Група 3.1, обрано: без світла 06:00–09:30, 16:30–20:00">
+  <div class="vs-pick-k">3.1</div>
+  <div class="vs-pick-b"><div class="vs-bar vs-slim" aria-hidden="true"><i class="vs-off" style="--s:360;--e:570"></i><i class="vs-off" style="--s:990;--e:1200"></i><b class="vs-now" style="--now:845"></b></div><div class="vs-pick-o">06:00–09:30, 16:30–20:00</div></div>
+  <i class="vs-radio"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>
+</div>
+<div class="vs-pick" role="img" aria-label="Група 2.1, не обрано: без світла 09:30–12:30, 18:30–20:30">
+  <div class="vs-pick-k">2.1</div>
+  <div class="vs-pick-b"><div class="vs-bar vs-slim" aria-hidden="true"><i class="vs-off" style="--s:570;--e:750"></i><i class="vs-off" style="--s:1110;--e:1230"></i><b class="vs-now" style="--now:845"></b></div><div class="vs-pick-o">09:30–12:30, 18:30–20:30</div></div>
+  <i class="vs-radio"></i>
+</div>
+<div class="vs-label">Черги за цією адресою</div>
+<div class="vs-chips"><span><i>ГПВ</i> 3.1</span><span><i>ГАВ</i> 10</span><span><i>АЧР</i> 7 (48,5 Гц)</span><span><i>ГВСП</i> не входить</span><span><i>СГАВ</i> 1</span></div>
+<div class="vs-grow"></div>
+<div class="vs-btn vs-btn-main">Обрати групу 3.1</div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+</div>
+<p class="vs-idea">Чотири кроки з підказками: громада, населений пункт, вулиця, будинок. Якщо в будинку кілька груп, біля кожної видно її сьогоднішній графік, щоб легше впізнати свою; нижче — всі черги за адресою.</p>
+<p class="vs-idea-en" lang="en">Four autocomplete steps: hromada, settlement, street, building. When a building has several groups, each shows today’s schedule so you can recognise yours, with all queue numbers for the address below.</p>
+</section>
+<section class="vs-sec" id="vs-s6">
+<div class="vs-sec-h"><span class="vs-num">6</span><h3>«Чому немає світла?»</h3></div>
+<div class="vs-stages">
+<div class="vs-stage vs-a">
+<div class="vs-cap">Відключень немає, 14:05</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-abar"><span class="vs-ik"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><span class="vs-atitle">Дім</span><span class="vs-group">група 3.1</span><span class="vs-ik vs-right" role="img" aria-label="Редагувати"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 013 3L8 18.5 4 20zM13.5 7l3 3"/></svg></span></div>
+<div class="vs-place vs-main vs-hero">
+  <div class="vs-state"><i class="vs-pilot"></i>Світло є</div>
+  <div class="vs-until">до 16:30 <span>(ще 2 год 25 хв)</span></div>
+  <div class="vs-day"><div class="vs-bar" role="img" aria-label="Дім, 16 грудня: без світла 06:00–09:30 і 16:30–20:00. Зараз 14:05, світло є."><i class="vs-off" style="--s:360;--e:570"></i><i class="vs-off" style="--s:990;--e:1200"></i><b class="vs-now" style="--now:845"><span>14:05</span></b></div><div class="vs-ticks" aria-hidden="true"><span style="--h:0">0</span><span style="--h:6">6</span><span style="--h:12">12</span><span style="--h:18">18</span><span style="--h:24">24</span></div></div>
+  <div class="vs-outs"><span>Сьогодні без світла</span>06:00–09:30, 16:30–20:00</div>
+  <div class="vs-chips"><span><i>ГПВ</i> 3.1</span><span><i>ГАВ</i> 10</span><span><i>АЧР</i> 7 (48,5 Гц)</span><span><i>ГВСП</i> не входить</span><span><i>СГАВ</i> 1</span></div>
+</div>
+<div class="vs-tomorrow"><b>Завтра</b>Графік на завтра ще не опубліковано</div>
+<div class="vs-whyc">
+  <div class="vs-whyc-t">Чому немає світла?</div>
+  <div class="vs-calm"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>На вул. Стрийській зараз відключень немає</span></div>
+  <div class="vs-whyc-d">Світла немає, хоча мало б бути? Повідомте про це Львівобленерго.</div>
+  <div class="vs-acts">
+    <div class="vs-btn"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4h3l1.5 4-2 1.5a11 11 0 005.5 5.5l1.5-2 4 1.5v3a2 2 0 01-2 2A15.5 15.5 0 014.5 6a2 2 0 012-2z"/></svg>Зателефонувати</div>
+    <div class="vs-btn"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg>Повідомити про відсутність світла</div>
+  </div>
+</div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+<div class="vs-stage vs-a">
+<div class="vs-cap">Є відключення: планове й аварійне, 11:20</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>11:20</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-abar"><span class="vs-ik"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><span class="vs-atitle">Дім</span><span class="vs-group">група 3.1</span><span class="vs-ik vs-right" role="img" aria-label="Редагувати"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L15.5 5a2.1 2.1 0 013 3L8 18.5 4 20zM13.5 7l3 3"/></svg></span></div>
+<div class="vs-scrolled">
+<div class="vs-whyc">
+  <div class="vs-whyc-t">Чому немає світла?</div>
+  <div class="vs-whyc-d">Львівобленерго показує відключення за вашою адресою</div>
+  <div class="vs-rec">
+    <span class="vs-badge"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>За графіком</span>
+    <div class="vs-rec-why">Застосування ГПВ</div>
+    <div class="vs-rec-big">Відновлення о 12:30</div>
+    <div class="vs-rec-meta">з 09:31 · триває 1 год 49 хв</div>
+    <div class="vs-rec-addr">Стрийська, <b>146</b>, 29, 33, 35, 45</div>
+  </div>
+  <div class="vs-rec">
+    <span class="vs-badge vs-alarm"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5l8.5 14.5h-17zM12 10v4.5M12 17.1v.2"/></svg>Аварійне відключення</span>
+    <div class="vs-rec-why">Вирівнювання опори</div>
+    <div class="vs-rec-big">Відновлення о 14:30</div>
+    <div class="vs-rec-meta">з 10:52 · триває 28 хв</div>
+    <div class="vs-rec-addr">Стрийська, 144, <b>146</b>, 148</div>
+  </div>
+  <div class="vs-whyc-d vs-note">Час відновлення плановий, його вказує Львівобленерго.</div>
+  <div class="vs-acts">
+    <div class="vs-btn"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4h3l1.5 4-2 1.5a11 11 0 005.5 5.5l1.5-2 4 1.5v3a2 2 0 01-2 2A15.5 15.5 0 014.5 6a2 2 0 012-2z"/></svg>Зателефонувати</div>
+    <div class="vs-btn"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg>Повідомити про відсутність світла</div>
+  </div>
+</div>
+<div class="vs-why vs-rowlink"><div><div class="vs-why-t">Історія та статистика</div><div class="vs-why-d">2 оновлення сьогодні</div></div><svg class="vs-chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+</div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+</div>
+<p class="vs-idea">Картка на екрані місця: коли відключень немає, вона так і каже, а коли Львівобленерго їх показує — називає причину, час відновлення й будинки. Аварійне позначено темною плашкою зі знаком оклику, планове — світлою з годинником.</p>
+<p class="vs-idea-en" lang="en">A card on the place screen: it says so when nothing is listed, and shows the reason, planned restore time and buildings when LOE lists an outage. Emergency records carry a dark badge with a warning sign, scheduled ones a light badge with a clock.</p>
+</section>
+<section class="vs-sec" id="vs-s7">
+<div class="vs-sec-h"><span class="vs-num">7</span><h3>Історія та статистика</h3></div>
+<div class="vs-stages">
+<div class="vs-stage vs-a">
+<div class="vs-cap">Зміни графіка, 14:23</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:23</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-abar"><span class="vs-ik"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><span class="vs-atitle">Історія</span><span class="vs-group">Дім · 3.1</span></div>
+<div class="vs-tabs"><span class="vs-sel"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Зміни графіка</span><span>Статистика</span></div>
+<div class="vs-h vs-h-s">Сьогодні, 16 грудня</div>
+<div class="vs-sub">3 оновлення сьогодні, останнє о 14:20</div>
+<div class="vs-card vs-latest">
+  <div class="vs-ver">
+    <div class="vs-ver-t">14:20<small>останнє</small></div>
+    <div>
+      <div class="vs-ver-c"><span class="vs-old">16:30–20:00</span> → 17:00–20:30</div>
+      <div class="vs-diff" aria-hidden="true">
+      <span>було</span><div class="vs-bar vs-slim" aria-hidden="true"><i class="vs-off" style="--s:360;--e:570"></i><i class="vs-off" style="--s:990;--e:1200"></i></div>
+      <span>стало</span><div class="vs-bar vs-slim" aria-hidden="true"><i class="vs-off" style="--s:360;--e:570"></i><i class="vs-off" style="--s:1020;--e:1230"></i></div>
+    </div>
+    </div>
+  </div>
+</div>
+<div class="vs-vers">
+  <div class="vs-ver">
+    <div class="vs-ver-t">11:02</div>
+    <div><div class="vs-ver-c vs-same">Для групи 3.1 без змін</div></div>
+  </div>
+  <div class="vs-ver">
+    <div class="vs-ver-t">05:40</div>
+    <div>
+      <div class="vs-ver-c">Додано 16:30–20:00</div>
+      <div class="vs-diff" aria-hidden="true">
+      <span>було</span><div class="vs-bar vs-slim" aria-hidden="true"><i class="vs-off" style="--s:360;--e:570"></i></div>
+      <span>стало</span><div class="vs-bar vs-slim" aria-hidden="true"><i class="vs-off" style="--s:360;--e:570"></i><i class="vs-off" style="--s:990;--e:1200"></i></div>
+    </div>
+    </div>
+  </div>
+  <div class="vs-ver">
+    <div class="vs-ver-t">21:32<small>учора</small></div>
+    <div><div class="vs-ver-c vs-same">Перший графік на 16 грудня:<br>без світла 06:00–09:30</div></div>
+  </div>
+</div>
+<div class="vs-grow"></div>
+<p class="vs-foot">Тут усі версії графіка від Львівобленерго.<br>Сповіщаємо, лише коли змінюється ваш час.</p>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+<div class="vs-stage vs-a">
+<div class="vs-cap">Статистика</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:23</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-abar"><span class="vs-ik"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><span class="vs-atitle">Історія</span><span class="vs-group">Дім · 3.1</span></div>
+<div class="vs-tabs"><span>Зміни графіка</span><span class="vs-sel"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Статистика</span></div>
+<div class="vs-big"><b>18,5 год</b><span>без світла<br>за останні 7 днів</span></div>
+<div class="vs-label">По днях</div>
+<div class="vs-stats" role="img" aria-label="Години без світла по днях: 10.12 — 3, 11.12 — 0, 12.12 — 0, 13.12 — 0, 14.12 — 7, 15.12 — 1,5, 16.12 — 7.">
+  <div class="vs-stat"><span>чт, 10.12</span><div class="vs-hbar"><i style="--v:3;--max:7"></i></div><span>3 год</span></div>
+  <div class="vs-stat"><span>пт, 11.12</span><div class="vs-hbar"></div><span>0 год</span></div>
+  <div class="vs-stat"><span>сб, 12.12</span><div class="vs-hbar"></div><span>0 год</span></div>
+  <div class="vs-stat"><span>нд, 13.12</span><div class="vs-hbar"></div><span>0 год</span></div>
+  <div class="vs-stat"><span>пн, 14.12</span><div class="vs-hbar"><i style="--v:7;--max:7"></i></div><span>7 год</span></div>
+  <div class="vs-stat"><span>вт, 15.12</span><div class="vs-hbar"><i style="--v:1.5;--max:7"></i></div><span>1,5 год</span></div>
+  <div class="vs-stat"><span class="vs-today">сьогодні</span><div class="vs-hbar"><i style="--v:7;--max:7"></i></div><span>7 год</span></div>
+</div>
+<div class="vs-label">По тижнях</div>
+<div class="vs-stats" role="img" aria-label="Години без світла по тижнях: 19–25 листопада — 9,5; 26 листопада – 2 грудня — 15; 3–9 грудня — 11; 10–16 грудня — 18,5.">
+  <div class="vs-stat"><span>19–25 лист.</span><div class="vs-hbar"><i style="--v:9.5;--max:18.5"></i></div><span>9,5 год</span></div>
+  <div class="vs-stat"><span>26 лист.–2 груд.</span><div class="vs-hbar"><i style="--v:15;--max:18.5"></i></div><span>15 год</span></div>
+  <div class="vs-stat"><span>3–9 груд.</span><div class="vs-hbar"><i style="--v:11;--max:18.5"></i></div><span>11 год</span></div>
+  <div class="vs-stat"><span>10–16 груд.</span><div class="vs-hbar"><i style="--v:18.5;--max:18.5"></i></div><span>18,5 год</span></div>
+</div>
+<div class="vs-label">По місяцях</div>
+<div class="vs-stats" role="img" aria-label="Години без світла по місяцях: листопад — 20,5; грудень до 16-го — 33,5.">
+  <div class="vs-stat"><span>листопад</span><div class="vs-hbar"><i style="--v:20.5;--max:33.5"></i></div><span>20,5 год</span></div>
+  <div class="vs-stat"><span>грудень (до 16-го)</span><div class="vs-hbar"><i style="--v:33.5;--max:33.5"></i></div><span>33,5 год</span></div>
+</div>
+<div class="vs-grow"></div>
+<p class="vs-foot">За архівом Львівобленерго для групи 3.1.<br>Сьогодні — за чинним графіком.</p>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+</div>
+<p class="vs-idea">Зміни за сьогодні: кожне оновлення з тим, що саме зсунулося, і парою шкал «було / стало» (екран показано о 14:23, одразу після оновлення о 14:20). Статистика — лише горизонтальні смуги: години без світла по днях, тижнях і місяцях.</p>
+<p class="vs-idea-en" lang="en">Today’s versions, each with what moved and a before/after pair of scales (shown at 14:23, just after the 14:20 update). Stats are horizontal bars only: hours without power per day, week and month.</p>
+</section>
+<section class="vs-sec" id="vs-s8">
+<div class="vs-sec-h"><span class="vs-num">8</span><h3>Налаштування</h3></div>
+<div class="vs-stages">
+<div class="vs-stage vs-a">
+<div class="vs-cap">Світла тема</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-abar"><span class="vs-ik"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><span class="vs-atitle">Налаштування</span></div>
+<div class="vs-card">
+  <div class="vs-line"><div><div class="vs-line-t">Тихі години</div><div class="vs-line-d">У цей час сповіщення приходять беззвучно</div></div><span class="vs-sw vs-sw-on" role="img" aria-label="увімкнено"><i></i></span></div>
+  <div class="vs-line vs-line-s"><div class="vs-times">з <span class="vs-time">23:00</span> до <span class="vs-time">07:00</span></div></div>
+</div>
+<div class="vs-card">
+  <div class="vs-line"><div><div class="vs-line-t">Ранкове зведення о 07:00</div><div class="vs-line-d">Одне сповіщення з відключеннями на сьогодні для всіх місць</div></div><span class="vs-sw vs-sw-on" role="img" aria-label="увімкнено"><i></i></span></div>
+</div>
+<div class="vs-label">Тема</div>
+<div class="vs-tabs"><span class="vs-sel"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Як у системі</span><span>Світла</span><span>Темна</span></div>
+<div class="vs-sub">Світла й темна перемикаються разом із системою. Кольорів шпалер застосунок не переймає.</div>
+<div class="vs-why vs-rowlink"><div><div class="vs-why-t">Категорії сповіщень</div><div class="vs-why-d">Звук і вигляд кожного типу — в Android</div></div><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></div>
+<div class="vs-label">Про застосунок</div>
+<ul class="vs-facts">
+  <li><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Лише офіційні джерела</li>
+  <li><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Відкритий код, ліцензія GPL-3.0</li>
+  <li><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Без реклами, стеження й реєстрації</li>
+</ul>
+<div class="vs-about-l"><span class="vs-link">Код на GitHub<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span><span>Версія 0.1.0</span></div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+<div class="vs-stage vs-a vs-dark">
+<div class="vs-cap">Темна тема</div>
+<div class="vs-phone"><div class="vs-screen">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-abar"><span class="vs-ik"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span><span class="vs-atitle">Налаштування</span></div>
+<div class="vs-card">
+  <div class="vs-line"><div><div class="vs-line-t">Тихі години</div><div class="vs-line-d">У цей час сповіщення приходять беззвучно</div></div><span class="vs-sw vs-sw-on" role="img" aria-label="увімкнено"><i></i></span></div>
+  <div class="vs-line vs-line-s"><div class="vs-times">з <span class="vs-time">23:00</span> до <span class="vs-time">07:00</span></div></div>
+</div>
+<div class="vs-card">
+  <div class="vs-line"><div><div class="vs-line-t">Ранкове зведення о 07:00</div><div class="vs-line-d">Одне сповіщення з відключеннями на сьогодні для всіх місць</div></div><span class="vs-sw vs-sw-on" role="img" aria-label="увімкнено"><i></i></span></div>
+</div>
+<div class="vs-label">Тема</div>
+<div class="vs-tabs"><span class="vs-sel"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Як у системі</span><span>Світла</span><span>Темна</span></div>
+<div class="vs-sub">Світла й темна перемикаються разом із системою. Кольорів шпалер застосунок не переймає.</div>
+<div class="vs-why vs-rowlink"><div><div class="vs-why-t">Категорії сповіщень</div><div class="vs-why-d">Звук і вигляд кожного типу — в Android</div></div><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></div>
+<div class="vs-label">Про застосунок</div>
+<ul class="vs-facts">
+  <li><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Лише офіційні джерела</li>
+  <li><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Відкритий код, ліцензія GPL-3.0</li>
+  <li><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Без реклами, стеження й реєстрації</li>
+</ul>
+<div class="vs-about-l"><span class="vs-link">Код на GitHub<svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16l8-8M9.5 8H16v6.5"/></svg></span><span>Версія 0.1.0</span></div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+</div>
+<p class="vs-idea">Тихі години, ранкове зведення, тема й коротко про застосунок. Той самий екран у двох темах показує, як перемикачі й клавіші виглядають на графіті.</p>
+<p class="vs-idea-en" lang="en">Quiet hours, morning summary, theme and a short “about”. The same screen in both themes shows how switches and keys look on graphite.</p>
+</section>
+<section class="vs-sec" id="vs-s9">
+<div class="vs-sec-h"><span class="vs-num">9</span><h3>Віджети</h3></div>
+<div class="vs-stages">
+<div class="vs-stage vs-a">
+<div class="vs-cap">Світла тема, світлі шпалери</div>
+<div class="vs-phone"><div class="vs-screen vs-wall">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-wg-row">
+  <div class="vs-wg vs-wg-s"><div class="vs-wg-n">Дім · 3.1</div><div class="vs-wg-b"><svg class="vs-bolt" viewBox="0 0 14 20" role="img" aria-label="⚡"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg>до 16:30</div></div>
+  <div class="vs-wg vs-wg-s"><div class="vs-wg-n">Робота · 2.1</div><div class="vs-wg-b"><svg class="vs-bolt" viewBox="0 0 14 20" role="img" aria-label="⚡"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg>до 18:30</div></div>
+</div>
+<div class="vs-wg vs-wg-m">
+  <div class="vs-wrow"><span>Дім · 3.1</span><i class="vs-pilot"></i></div>
+  <div class="vs-wbig"><svg class="vs-bolt" viewBox="0 0 14 20" role="img" aria-label="⚡"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg>до 16:30</div>
+  <div class="vs-day"><div class="vs-bar" role="img" aria-label="Дім: без світла 06:00–09:30 і 16:30–20:00. Зараз 14:05."><i class="vs-off" style="--s:360;--e:570"></i><i class="vs-off" style="--s:990;--e:1200"></i><b class="vs-now" style="--now:845"></b></div><div class="vs-ticks" aria-hidden="true"><span style="--h:0">0</span><span style="--h:6">6</span><span style="--h:12">12</span><span style="--h:18">18</span><span style="--h:24">24</span></div></div>
+</div>
+<div class="vs-wg vs-wg-l">
+  <div class="vs-wrow"><span>Дім · 3.1</span><i class="vs-pilot"></i></div>
+  <div class="vs-wbig"><svg class="vs-bolt" viewBox="0 0 14 20" role="img" aria-label="⚡"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg>до 16:30</div>
+        <div class="vs-wg-h"><b>Сьогодні</b><span>06:00–09:30, 16:30–20:00</span></div>
+      <div class="vs-day"><div class="vs-bar" role="img" aria-label="Сьогодні: без світла 06:00–09:30 і 16:30–20:00. Зараз 14:05."><i class="vs-off" style="--s:360;--e:570"></i><i class="vs-off" style="--s:990;--e:1200"></i><b class="vs-now" style="--now:845"></b></div><div class="vs-ticks" aria-hidden="true"><span style="--h:0">0</span><span style="--h:6">6</span><span style="--h:12">12</span><span style="--h:18">18</span><span style="--h:24">24</span></div></div>
+      <div class="vs-wg-h"><b>Завтра</b></div>
+      <div class="vs-wg-none">Графік на завтра ще не опубліковано</div>
+</div>
+<div class="vs-grow"></div>
+<div class="vs-apps" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="vs-dock" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+<div class="vs-stage vs-a vs-dark">
+<div class="vs-cap">Темна тема, темні шпалери</div>
+<div class="vs-phone"><div class="vs-screen vs-wall">
+<div class="vs-sbar"><span>14:05</span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-wg-row">
+  <div class="vs-wg vs-wg-s"><div class="vs-wg-n">Дім · 3.1</div><div class="vs-wg-b"><svg class="vs-bolt" viewBox="0 0 14 20" role="img" aria-label="⚡"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg>до 16:30</div></div>
+  <div class="vs-wg vs-wg-s"><div class="vs-wg-n">Робота · 2.1</div><div class="vs-wg-b"><svg class="vs-bolt" viewBox="0 0 14 20" role="img" aria-label="⚡"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg>до 18:30</div></div>
+</div>
+<div class="vs-wg vs-wg-m">
+  <div class="vs-wrow"><span>Дім · 3.1</span><i class="vs-pilot"></i></div>
+  <div class="vs-wbig"><svg class="vs-bolt" viewBox="0 0 14 20" role="img" aria-label="⚡"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg>до 16:30</div>
+  <div class="vs-day"><div class="vs-bar" role="img" aria-label="Дім: без світла 06:00–09:30 і 16:30–20:00. Зараз 14:05."><i class="vs-off" style="--s:360;--e:570"></i><i class="vs-off" style="--s:990;--e:1200"></i><b class="vs-now" style="--now:845"></b></div><div class="vs-ticks" aria-hidden="true"><span style="--h:0">0</span><span style="--h:6">6</span><span style="--h:12">12</span><span style="--h:18">18</span><span style="--h:24">24</span></div></div>
+</div>
+<div class="vs-wg vs-wg-l">
+  <div class="vs-wrow"><span>Дім · 3.1</span><i class="vs-pilot"></i></div>
+  <div class="vs-wbig"><svg class="vs-bolt" viewBox="0 0 14 20" role="img" aria-label="⚡"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg>до 16:30</div>
+        <div class="vs-wg-h"><b>Сьогодні</b><span>06:00–09:30, 16:30–20:00</span></div>
+      <div class="vs-day"><div class="vs-bar" role="img" aria-label="Сьогодні: без світла 06:00–09:30 і 16:30–20:00. Зараз 14:05."><i class="vs-off" style="--s:360;--e:570"></i><i class="vs-off" style="--s:990;--e:1200"></i><b class="vs-now" style="--now:845"></b></div><div class="vs-ticks" aria-hidden="true"><span style="--h:0">0</span><span style="--h:6">6</span><span style="--h:12">12</span><span style="--h:18">18</span><span style="--h:24">24</span></div></div>
+      <div class="vs-wg-h"><b>Завтра</b><span>03:30–07:00, 14:00–17:30</span></div>
+      <div class="vs-day"><div class="vs-bar" role="img" aria-label="Завтра: без світла 03:30–07:00 і 14:00–17:30."><i class="vs-off" style="--s:210;--e:420"></i><i class="vs-off" style="--s:840;--e:1050"></i></div><div class="vs-ticks" aria-hidden="true"><span style="--h:0">0</span><span style="--h:6">6</span><span style="--h:12">12</span><span style="--h:18">18</span><span style="--h:24">24</span></div></div>
+</div>
+<div class="vs-grow"></div>
+<div class="vs-apps" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="vs-dock" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+</div>
+<p class="vs-idea">Малий (2×1, лише текст), середній (4×2, шкала на сьогодні) і великий (4×3, ще й завтра) на шпалерах свого ж тону, де край тримати найважче. Ліворуч завтрашній графік ще не опубліковано, праворуч він уже є.</p>
+<p class="vs-idea-en" lang="en">Small (2×1, text only), medium (4×2, today’s scale) and large (4×3, adds tomorrow), each on same-tone wallpaper, where the edge is hardest to hold. Left: tomorrow not yet published; right: tomorrow’s bar.</p>
+</section>
+<section class="vs-sec" id="vs-s10">
+<div class="vs-sec-h"><span class="vs-num">10</span><h3>Відлік на екрані блокування та сповіщення</h3></div>
+<div class="vs-stages">
+<div class="vs-stage vs-a">
+<div class="vs-cap">До відключення, 14:05</div>
+<div class="vs-phone"><div class="vs-screen vs-wall vs-lock">
+<div class="vs-sbar"><span></span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-ldate">ср, 16 грудня</div>
+<div class="vs-lclock">14:05</div>
+<div class="vs-notif">
+  <div class="vs-nicon"><svg class="vs-bolt" viewBox="0 0 14 20" aria-hidden="true"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg></div>
+  <div class="vs-nbody">
+    <div class="vs-nhead"><div class="vs-ntitle">Світло вимкнуть через 2:25</div></div>
+    <div class="vs-ntext">Дім · 3.1 · з 16:30 до 20:00</div>
+    <div class="vs-nbar" role="img" aria-label="Доба: без світла 06:00–09:30 і 16:30–20:00. Зараз 14:05."><i class="vs-nseg" style="--s:0;--e:360"></i><i class="vs-nseg vs-noff" style="--s:360;--e:570"></i><i class="vs-nseg" style="--s:570;--e:990"></i><i class="vs-nseg vs-noff" style="--s:990;--e:1200"></i><i class="vs-nseg" style="--s:1200;--e:1440"></i><b class="vs-nnow" style="--now:845"></b></div>
+  </div>
+</div>
+<div class="vs-grow"></div>
+<div class="vs-llock" aria-hidden="true"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 016 0v3"/></svg></div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+<div class="vs-stage vs-a vs-dark">
+<div class="vs-cap">Під час відключення, 18:20</div>
+<div class="vs-phone"><div class="vs-screen vs-wall vs-lock">
+<div class="vs-sbar"><span></span><svg viewBox="0 0 46 12" aria-hidden="true"><rect x="0" y="8" width="2.6" height="4" rx=".6"/><rect x="4.2" y="5.4" width="2.6" height="6.6" rx=".6"/><rect x="8.4" y="2.8" width="2.6" height="9.2" rx=".6"/><rect x="12.6" y="0" width="2.6" height="12" rx=".6"/><rect x="23.6" y="1" width="19" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="25.8" y="3.2" width="11" height="5.6" rx="1.2"/><rect x="43.8" y="4" width="1.8" height="4" rx=".9"/></svg></div>
+<div class="vs-ldate">ср, 16 грудня</div>
+<div class="vs-lclock">18:20</div>
+<div class="vs-notif">
+  <div class="vs-nicon"><svg class="vs-bolt" viewBox="0 0 14 20" aria-hidden="true"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg></div>
+  <div class="vs-nbody">
+    <div class="vs-nhead"><div class="vs-ntitle">Світло повернеться о 20:00</div></div>
+    <div class="vs-ntext">Дім · 3.1 · ще 1:40</div>
+    <div class="vs-nbar" role="img" aria-label="Доба: без світла 06:00–09:30 і 16:30–20:00. Зараз 18:20, світла немає."><i class="vs-nseg" style="--s:0;--e:360"></i><i class="vs-nseg vs-noff" style="--s:360;--e:570"></i><i class="vs-nseg" style="--s:570;--e:990"></i><i class="vs-nseg vs-noff" style="--s:990;--e:1200"></i><i class="vs-nseg" style="--s:1200;--e:1440"></i><b class="vs-nnow" style="--now:1100"></b></div>
+  </div>
+</div>
+<div class="vs-grow"></div>
+<div class="vs-llock" aria-hidden="true"><svg class="vs-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 016 0v3"/></svg></div>
+<div class="vs-gest"></div>
+</div></div>
+</div>
+<div class="vs-notes">
+<div class="vs-cap">Звичайні сповіщення: зміна графіка й ранкове зведення</div>
+<div class="vs-a vs-shade"><div class="vs-notif">
+  <div class="vs-nicon"><svg class="vs-bolt" viewBox="0 0 14 20" aria-hidden="true"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg></div>
+  <div class="vs-nbody">
+    <div class="vs-nhead"><div class="vs-ntitle">Дім · 3.1: графік змінився</div><span class="vs-ntime">14:20</span></div>
+    <div class="vs-ntext">16:30–20:00 → <b>17:00–20:30</b></div>
+  </div>
+</div>
+<div class="vs-notif">
+  <div class="vs-nicon"><svg class="vs-bolt" viewBox="0 0 14 20" aria-hidden="true"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg></div>
+  <div class="vs-nbody">
+    <div class="vs-nhead"><div class="vs-ntitle">Сьогодні без світла</div><span class="vs-ntime">07:00</span></div>
+    <div class="vs-ntext">Дім · 3.1 — 06:00–09:30, 16:30–20:00<br>Робота · 2.1 — 09:30–12:30, 18:30–20:30</div>
+  </div>
+</div></div>
+<div class="vs-a vs-dark vs-shade"><div class="vs-notif">
+  <div class="vs-nicon"><svg class="vs-bolt" viewBox="0 0 14 20" aria-hidden="true"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg></div>
+  <div class="vs-nbody">
+    <div class="vs-nhead"><div class="vs-ntitle">Дім · 3.1: графік змінився</div><span class="vs-ntime">14:20</span></div>
+    <div class="vs-ntext">16:30–20:00 → <b>17:00–20:30</b></div>
+  </div>
+</div>
+<div class="vs-notif">
+  <div class="vs-nicon"><svg class="vs-bolt" viewBox="0 0 14 20" aria-hidden="true"><path d="M8.5 0 0 11.5h5L3.5 20 14 7.5H8.2z"/></svg></div>
+  <div class="vs-nbody">
+    <div class="vs-nhead"><div class="vs-ntitle">Сьогодні без світла</div><span class="vs-ntime">07:00</span></div>
+    <div class="vs-ntext">Дім · 3.1 — 06:00–09:30, 16:30–20:00<br>Робота · 2.1 — 09:30–12:30, 18:30–20:30</div>
+  </div>
+</div></div>
+</div>
+</div>
+<p class="vs-idea">Відлік малює сам Android, тому шкала тут пласка: рівні сегменти без рельєфу, темні — без світла, стрілка та сама. Зміна графіка й ранкове зведення — звичайні сповіщення.</p>
+<p class="vs-idea-en" lang="en">Android draws the countdown, so the scale is flat here: plain segments with no relief, dark ones for outages, and the same needle. The change alert and the morning summary are ordinary notifications.</p>
+</section>
+
+</div>
