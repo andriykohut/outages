@@ -8,3 +8,4 @@ local.properties
 fcm-service-account*.json
 google-services.json
 .kotlin/
+docs/superpowers/
