@@ -21,8 +21,10 @@ java {
 dependencies {
     api(libs.kotlinx.serialization.json)
     api(libs.kotlinx.datetime)
+    api(libs.ktor.client.core)
 
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.ktor.client.mock)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)

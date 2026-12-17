@@ -1,5 +1,8 @@
 package party.orlyk.outages.core.source
 
+import kotlinx.serialization.Serializable
+import party.orlyk.outages.core.model.ScheduleVersion
+
 /**
  * Thrown when a source document is not fully understood by its parser.
  *
@@ -7,3 +10,55 @@ package party.orlyk.outages.core.source
  * from the format it knows instead of guessing; the message names the offending line.
  */
 class ScheduleParseException(message: String) : Exception(message)
+
+/** Thrown when a source cannot be reached or does not answer with the document it should. */
+open class SourceFetchException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** Thrown when a source answers HTTP 429; the caller is expected to back off before the next request. */
+class SourceRateLimitedException(message: String) : SourceFetchException(message)
+
+/** What a [ScheduleSource] offers beyond its current schedule. */
+enum class Capability { SCHEDULE, ADDRESS_LOOKUP, LIVE_OUTAGES, ARCHIVE }
+
+/**
+ * Describes one outage-schedule source: [id] is the stable identifier used in storage and push
+ * topics, [name] and [region] are display strings, and [groups] lists the group ids its
+ * schedules use, such as "3.1".
+ */
+@Serializable
+data class SourceInfo(
+    val id: String,
+    val name: String,
+    val region: String,
+    val groups: List<String>,
+    val capabilities: Set<Capability>,
+)
+
+/** A region's schedule publisher. */
+interface ScheduleSource {
+    val info: SourceInfo
+
+    /**
+     * Fetches the schedules the source currently publishes, one version per published date;
+     * a date the source has not published yet is absent from the result.
+     *
+     * @throws SourceFetchException when the source cannot be reached or answers with something
+     * other than its document, [SourceRateLimitedException] when it asks the caller to slow down.
+     * @throws ScheduleParseException when a published document is not understood.
+     */
+    suspend fun fetchCurrent(): List<ScheduleVersion>
+}
+
+/** A source that can also list the schedules it published earlier. */
+interface ArchiveSource {
+    /**
+     * Fetches every archived schedule version; documents that cannot be parsed are counted in
+     * [ArchiveResult.unparseable] instead of failing the call.
+     *
+     * @throws SourceFetchException as for [ScheduleSource.fetchCurrent].
+     */
+    suspend fun fetchArchive(): ArchiveResult
+}
+
+/** The archived [versions] a source could parse and the number of archived documents it could not. */
+data class ArchiveResult(val versions: List<ScheduleVersion>, val unparseable: Int)
