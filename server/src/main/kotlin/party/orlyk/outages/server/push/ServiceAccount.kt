@@ -25,8 +25,18 @@ data class ServiceAccount(
          * Reads the key file at [path], ignoring the fields this class does not model.
          *
          * @throws java.io.IOException if the file cannot be read.
-         * @throws IllegalArgumentException if it is not JSON or lacks one of the four fields.
+         * @throws IllegalArgumentException if it is not JSON or lacks one of the four fields. Its message
+         * names only [path] and it has no cause, because the serialization error quotes the part of the
+         * file around the fault, which can be the private key.
          */
-        fun load(path: String): ServiceAccount = ApiJson.json.decodeFromString(serializer(), File(path).readText())
+        fun load(path: String): ServiceAccount {
+            val text = File(path).readText()
+            try {
+                return ApiJson.json.decodeFromString(serializer(), text)
+            } catch (_: IllegalArgumentException) {
+                // SerializationException is an IllegalArgumentException.
+                throw IllegalArgumentException("$path is not a valid service-account key file")
+            }
+        }
     }
 }

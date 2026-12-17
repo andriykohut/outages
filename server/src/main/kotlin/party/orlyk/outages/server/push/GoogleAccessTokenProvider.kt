@@ -55,8 +55,8 @@ class GoogleAccessTokenProvider(
      * Returns a valid access token, requesting a new one when none is cached or the cached one is
      * within five minutes of expiry.
      *
-     * @throws IOException if the token endpoint answers with a non-2xx status.
-     * @throws kotlinx.serialization.SerializationException if its answer is not a token response.
+     * @throws IOException if the token endpoint answers with a non-2xx status, or with a body that is not
+     * a token response. The message of the second kind never quotes the body, which holds the token.
      */
     suspend fun token(): String = mutex.withLock {
         val current = cached
@@ -80,7 +80,12 @@ class GoogleAccessTokenProvider(
         if (!response.status.isSuccess()) {
             throw IOException("Google token endpoint answered HTTP ${response.status.value}: ${body.take(MAX_ERROR_BODY)}")
         }
-        val token = ApiJson.json.decodeFromString(TokenResponse.serializer(), body)
+        val token = try {
+            ApiJson.json.decodeFromString(TokenResponse.serializer(), body)
+        } catch (_: IllegalArgumentException) {
+            // SerializationException is an IllegalArgumentException; its message quotes the body, which holds the token.
+            throw IOException("Google token endpoint answered HTTP ${response.status.value} with a body that is not a token response")
+        }
         return CachedToken(token.accessToken, refreshAt = requestedAt + token.expiresInSeconds.seconds - REFRESH_MARGIN)
     }
 

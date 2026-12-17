@@ -15,10 +15,14 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.IOException
 import java.security.Signature
 import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -96,6 +100,28 @@ class GoogleAccessTokenProviderTest {
 
         assertEquals("t2", provider.token())
         assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun malformedTokenResponseErrorDoesNotQuoteTheToken() = runTest {
+        val malformed = GoogleAccessTokenProvider(
+            http = HttpClient(
+                MockEngine {
+                    respond(
+                        """{"access_token":"SECRET-TOKEN","expires_in":"soon"}""",
+                        HttpStatusCode.OK,
+                        headersOf(HttpHeaders.ContentType, "application/json"),
+                    )
+                },
+            ),
+            account = account,
+            clock = clock,
+        )
+
+        val failure = assertFailsWith<IOException> { malformed.token() }
+
+        assertFalse("SECRET-TOKEN" in failure.messageChain(), failure.messageChain())
+        assertNull(failure.cause)
     }
 
     @Test
