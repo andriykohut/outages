@@ -70,6 +70,17 @@ class PollLoopTest {
         return pollTimes
     }
 
+    /** Makes the archive answer successive fetches with [outcomes], then with an empty archive; returns the seconds at which each fetch happened. */
+    private fun TestScope.recordArchiveFetches(vararg outcomes: () -> ArchiveResult): List<Long> {
+        val remaining = ArrayDeque(outcomes.toList())
+        val fetchTimes = mutableListOf<Long>()
+        archive.respond = {
+            fetchTimes += testScheduler.currentTime / 1000
+            remaining.removeFirstOrNull()?.invoke() ?: ArchiveResult(emptyList(), 0)
+        }
+        return fetchTimes
+    }
+
     private suspend fun TestScope.runFor(duration: Duration) {
         advanceTimeBy(duration)
         runCurrent()
@@ -145,6 +156,44 @@ class PollLoopTest {
 
             assertEquals(listOf(0L, 600), archiveTimes)
             assertEquals(listOf(0L, 120, 240, 360, 480, 600, 720), pollTimes)
+        }
+
+    @Test
+    fun failedBackfillWaitsTheBackoffBeforeTheFirstPoll() =
+        runTest {
+            archive.respond = { throw SourceRateLimitedException("429") }
+            val pollTimes = scriptPolls()
+            backgroundScope.launch { loop().run() }
+
+            runFor(360.seconds)
+
+            assertEquals(listOf(240L, 360), pollTimes)
+        }
+
+    @Test
+    fun dueArchiveSyncWaitsForAPollThatDoesNotFail() =
+        runTest {
+            val archiveTimes = recordArchiveFetches()
+            val pollTimes = scriptPolls(success, success, success, success, success, fetchFailure)
+            backgroundScope.launch { loop(archiveInterval = 10.minutes).run() }
+
+            runFor(840.seconds)
+
+            assertEquals(listOf(0L, 120, 240, 360, 480, 600, 840), pollTimes)
+            assertEquals(listOf(0L, 840), archiveTimes)
+        }
+
+    @Test
+    fun failedArchiveSyncBacksOffBeforeTheNextPoll() =
+        runTest {
+            val archiveTimes = recordArchiveFetches({ ArchiveResult(emptyList(), 0) }, { throw SourceFetchException("archive down") })
+            val pollTimes = scriptPolls()
+            backgroundScope.launch { loop(archiveInterval = 10.minutes).run() }
+
+            runFor(960.seconds)
+
+            assertEquals(listOf(0L, 600), archiveTimes)
+            assertEquals(listOf(0L, 120, 240, 360, 480, 600, 840, 960), pollTimes)
         }
 
     @Test

@@ -21,8 +21,10 @@ import kotlin.time.Duration.Companion.seconds
  * Drives [poller] for the lifetime of the server: one poll every [pollInterval], an archive sync every
  * [archiveInterval], and a once-a-day prune of versions dated more than [RETENTION_DAYS] days before today.
  *
- * After each consecutive [SourceFetchException] (a rate-limited answer included) the wait before the
- * next poll doubles, up to 15 minutes, and returns to [pollInterval] after a successful poll.
+ * After each consecutive [SourceFetchException] (a rate-limited answer included), whether from a poll, the
+ * archive backfill or an archive sync, the wait before the next poll doubles, up to 15 minutes, and returns
+ * to [pollInterval] after a successful poll. An archive sync that falls due when a poll has just failed that
+ * way waits for the next poll that does not, so the source is never asked again right after a failed request.
  * A [ScheduleParseException] means the source changed its format, which waiting longer does not fix:
  * it is logged, the normal [pollInterval] applies and the backoff is neither raised nor reset.
  *
@@ -39,41 +41,53 @@ class PollLoop(
     private val log = LoggerFactory.getLogger(PollLoop::class.java)
 
     /**
-     * Backfills an empty store, then polls forever. The first poll follows the backfill at once; the
-     * archive sync and the prune run after a poll when they are due, a sync [archiveInterval] after the
-     * previous attempt and a prune on the first poll of each Kyiv day.
+     * Backfills an empty store, then polls forever. The first poll follows the backfill at once unless the
+     * backfill failed with a [SourceFetchException]; the archive sync and the prune run after a poll when
+     * they are due, a sync [archiveInterval] after the previous attempt and a prune on the first poll of each
+     * Kyiv day.
      */
     suspend fun run() {
+        var backoff = pollInterval
+
+        /** Doubles the backoff after [what] failed with [failure] and returns it as the wait before the next poll. */
+        fun backOff(
+            what: String,
+            failure: SourceFetchException,
+        ): Duration {
+            backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF)
+            log.warn("{} failed: {}; next poll in {}", what, failure.message, backoff)
+            return backoff
+        }
+
         attempt("Archive backfill") {
             val stored = poller.backfillIfEmpty(archive)
             if (stored > 0) log.info("Backfilled {} archived schedules", stored)
-        }
-        var backoff = pollInterval
+        }?.let { delay(backOff("Archive backfill", it)) }
         var lastArchiveSync = clock.now()
         var lastPruneDay: LocalDate? = null
         while (true) {
             var wait = pollInterval
+            var pollFetchFailed = false
             try {
                 poller.pollOnce()
                 backoff = pollInterval
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SourceFetchException) {
-                backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF)
-                wait = backoff
-                log.warn("Poll failed: {}; next poll in {}", e.message, wait)
+                wait = backOff("Poll", e)
+                pollFetchFailed = true
             } catch (e: ScheduleParseException) {
-                log.error("The source's schedule format is not understood", e)
+                log.warn("The source's schedule format is not understood: {}", e.message)
             } catch (e: Exception) {
                 log.error("Poll failed", e)
             }
 
-            if (clock.now() - lastArchiveSync >= archiveInterval) {
+            if (!pollFetchFailed && clock.now() - lastArchiveSync >= archiveInterval) {
                 lastArchiveSync = clock.now()
                 attempt("Archive sync") {
                     val stored = poller.syncArchive(archive)
                     if (stored > 0) log.info("Archive sync stored {} schedules", stored)
-                }
+                }?.let { wait = backOff("Archive sync", it) }
             }
 
             val today = Kyiv.today(clock)
@@ -89,18 +103,24 @@ class PollLoop(
         }
     }
 
-    /** Runs [block], logging instead of propagating any failure other than cancellation. */
+    /**
+     * Runs [block] and returns the [SourceFetchException] it failed with, or null. Any other failure except
+     * cancellation is logged and swallowed.
+     */
     private suspend fun attempt(
         what: String,
         block: suspend () -> Unit,
-    ) {
+    ): SourceFetchException? {
         try {
             block()
         } catch (e: CancellationException) {
             throw e
+        } catch (e: SourceFetchException) {
+            return e
         } catch (e: Exception) {
             log.error("{} failed", what, e)
         }
+        return null
     }
 
     private companion object {
