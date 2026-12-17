@@ -1,0 +1,18 @@
+package party.orlyk.outages.core.api
+
+import kotlinx.serialization.encodeToString
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Instant
+
+class ApiModelsTest {
+    @Test
+    fun instantsSerializeAsIsoStrings() {
+        val health = SourceHealth("loe", Instant.parse("2026-12-16T12:05:00Z"), null, null)
+
+        val json = ApiJson.json.encodeToString(health)
+
+        assertEquals("""{"id":"loe","lastSuccess":"2026-12-16T12:05:00Z","lastError":null,"lastErrorAt":null}""", json)
+        assertEquals(health, ApiJson.json.decodeFromString<SourceHealth>(json))
+    }
+}

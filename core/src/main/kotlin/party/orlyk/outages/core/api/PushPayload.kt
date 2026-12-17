@@ -1,0 +1,49 @@
+package party.orlyk.outages.core.api
+
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.serialization.Serializable
+import party.orlyk.outages.core.model.TimeRange
+
+/** Why a push was sent. */
+enum class PushType { SCHEDULE_CHANGED, TOMORROW_PUBLISHED }
+
+/**
+ * The content of one push notification for [group] of [sourceId] on [date]: its new [ranges] and,
+ * when the group had an earlier schedule for [date], the [previous] ones. [publishedAt] is the
+ * source's publication time in Europe/Kyiv wall-clock time.
+ *
+ * It travels as an FCM data message, whose payload is capped at 4096 bytes; [toData] puts the whole
+ * object into a single "payload" entry.
+ */
+@Serializable
+data class PushPayload(
+    val type: PushType,
+    val sourceId: String,
+    val group: String,
+    val date: LocalDate,
+    val publishedAt: LocalDateTime,
+    val ranges: List<TimeRange>,
+    val previous: List<TimeRange>?,
+) {
+    /** The FCM data map for this payload: the single key "payload" holding its JSON ([ApiJson]). */
+    fun toData(): Map<String, String> = mapOf(DATA_KEY to ApiJson.json.encodeToString(serializer(), this))
+
+    companion object {
+        private const val DATA_KEY = "payload"
+
+        /**
+         * Decodes the payload that [toData] produced.
+         *
+         * @throws IllegalArgumentException if [data] has no "payload" entry or its value is not a valid
+         * payload JSON (a `SerializationException`, which is an `IllegalArgumentException`).
+         */
+        fun fromData(data: Map<String, String>): PushPayload {
+            val json = requireNotNull(data[DATA_KEY]) { "Push data has no \"$DATA_KEY\" entry" }
+            return ApiJson.json.decodeFromString(serializer(), json)
+        }
+    }
+}
+
+/** The FCM topic that devices subscribe to for [group] of the source [sourceId], such as "loe-3.1". */
+fun topicFor(sourceId: String, group: String): String = "$sourceId-$group"
