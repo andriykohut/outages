@@ -40,6 +40,11 @@ class AppSetupTest {
                 assertSame(graph.httpClient, graph.httpClient)
             }
         }
+        // The main screen read the database; an open one makes Robolectric log when it is collected.
+        ApplicationProvider
+            .getApplicationContext<OutagesApp>()
+            .graph.database
+            .close()
     }
 
     @Test

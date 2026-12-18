@@ -1,0 +1,257 @@
+package party.orlyk.outages.ui.screens
+
+import android.Manifest
+import android.app.NotificationManager
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.work.impl.WorkManagerImpl
+import androidx.work.testing.WorkManagerTestInitHelper
+import dev.zacsweers.metro.createGraphFactory
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import party.orlyk.outages.MainActivity
+import party.orlyk.outages.OutagesApp
+import party.orlyk.outages.core.source.loe.LoeSource
+import party.orlyk.outages.data.groupSchedules
+import party.orlyk.outages.di.AppGraph
+import party.orlyk.outages.testing.HOME_TODAY
+import party.orlyk.outages.testing.MutableClock
+import party.orlyk.outages.testing.version
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.time.Instant
+
+/**
+ * The app as the user walks through it: the real activity, graph and database, at the mockups' 14:05 in Kyiv, on a
+ * screen tall enough to show each screen whole, because a key below the fold cannot be clicked.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = OutagesApp::class, qualifiers = "uk-w360dp-h780dp-xhdpi")
+class NavigationTest {
+    private val app = ApplicationProvider.getApplicationContext<OutagesApp>()
+
+    /**
+     * Runs before the activity starts. Background work would read the schedule from the network, so the work the
+     * application queued when it started is cancelled, and everything queued from here on goes to a WorkManager that
+     * runs nothing by itself. Every database is closed when its use ends: an open one makes Robolectric log when it
+     * is collected.
+     */
+    @get:Rule(order = 0)
+    val environment =
+        object : ExternalResource() {
+            override fun before() {
+                val startedByTheApplication = WorkManagerImpl.getInstance(app)
+                startedByTheApplication.cancelAllWork().result.get()
+                startedByTheApplication.closeDatabase()
+                WorkManagerTestInitHelper.initializeTestWorkManager(app)
+                app.graph = createGraphFactory<AppGraph.Factory>().create(app, MutableClock(Instant.parse("2026-12-16T12:05:00Z")))
+            }
+
+            override fun after() {
+                app.graph.database.close()
+                WorkManagerImpl.getInstance(app).closeDatabase()
+                WorkManagerImpl.setDelegate(null)
+            }
+        }
+
+    @get:Rule(order = 1)
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun addFirstPlaceFlow() {
+        addPlace(group = "3.1")
+
+        compose.onNode(hasText("Дім") and hasClickAction()).assertExists()
+    }
+
+    @Test
+    fun firstPlaceAsksForNotifications() {
+        addPlace(group = "3.1")
+
+        val request = shadowOf(compose.activity).lastRequestedPermission
+        assertContentEquals(arrayOf(Manifest.permission.POST_NOTIFICATIONS), request?.requestedPermissions)
+    }
+
+    @Test
+    fun anotherPlaceDoesNotAskForNotifications() {
+        addHome()
+
+        addPlace(group = "2.1")
+
+        assertNull(shadowOf(compose.activity).lastRequestedPermission)
+    }
+
+    @Test
+    fun tappingCardOpensPlace() {
+        addHome()
+
+        openHome()
+
+        compose.onNode(hasText("Дім") and isHeading()).assertExists()
+        compose.onNodeWithContentDescription("Редагувати").assertExists()
+    }
+
+    @Test
+    fun deepLinkOpensPlace() {
+        val id = addHome()
+        // The rule started the activity as the launcher does; a second one beside it would double every node.
+        compose.activityRule.scenario.close()
+
+        ActivityScenario.launch<MainActivity>(placeIntent(id)).use { scenario ->
+            waitFor("Редагувати", description = true)
+            compose.onNode(hasText("Дім") and isHeading()).assertExists()
+
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+
+            waitFor("Налаштування", description = true)
+            compose.onNodeWithContentDescription("Редагувати").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun newIntentOpensPlaceOverMain() {
+        val id = addHome()
+        click("Додати місце")
+        waitFor("Оберіть область")
+
+        compose.activityRule.scenario.onActivity {
+            InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, placeIntent(id))
+        }
+
+        waitFor("Редагувати", description = true)
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Налаштування", description = true)
+    }
+
+    @Test
+    fun editAndDelete() {
+        addHome()
+        openHome()
+        compose.onNodeWithContentDescription("Редагувати").performClick()
+
+        click("Видалити місце")
+        click("Видалити")
+
+        waitFor("Додайте перше місце")
+        compose.onAllNodesWithText("Дім").assertCountEquals(0)
+    }
+
+    @Test
+    fun switchesAreAccessible() {
+        addHome()
+        openHome()
+        compose.onNodeWithContentDescription("Редагувати").performClick()
+        waitFor("Сповіщати про зміни графіка")
+
+        // The row and its title are one switch: a separate switch at the end of a plain row would leave the title without a state.
+        val row = compose.onNodeWithText("Сповіщати про зміни графіка")
+        row.assert(isToggleable()).assertIsOn()
+
+        compose.onNodeWithText("Сповіщати про зміни графіка", useUnmergedTree = true).performClick()
+
+        row.assertIsOff()
+    }
+
+    @Test
+    fun settingsOpenAndroidsNotificationSettings() {
+        waitFor("Налаштування", description = true)
+        compose.onNodeWithContentDescription("Налаштування").performClick()
+        click("Категорії сповіщень")
+
+        val started = shadowOf(app).nextStartedActivity
+        assertEquals(Settings.ACTION_APP_NOTIFICATION_SETTINGS, started.action)
+        assertEquals(app.packageName, started.getStringExtra(Settings.EXTRA_APP_PACKAGE))
+
+        compose.onNodeWithContentDescription("Назад").performClick()
+
+        waitFor("Додайте перше місце")
+    }
+
+    @Test
+    fun settingsAskForNotificationsWhenTheyAreOff() {
+        shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        waitFor("Налаштування", description = true)
+        compose.onNodeWithContentDescription("Налаштування").performClick()
+
+        click("Сповіщення вимкнено")
+
+        val request = shadowOf(compose.activity).lastRequestedPermission
+        assertContentEquals(arrayOf(Manifest.permission.POST_NOTIFICATIONS), request?.requestedPermissions)
+    }
+
+    @Test
+    fun flowScreensWithoutADraftAreDropped() {
+        click("Додати місце")
+        waitFor("Оберіть область")
+
+        // What a new process finds: the saved back stack, and view models that start empty.
+        compose.activityRule.scenario.onActivity { it.viewModelStore.clear() }
+        compose.activityRule.scenario.recreate()
+
+        waitFor("Додайте перше місце")
+        compose.onAllNodesWithText("Оберіть область").assertCountEquals(0)
+    }
+
+    /** Walks the flow of a new place in [group] under the name the app proposes, and waits for the place's card. */
+    private fun addPlace(group: String) {
+        click("Додати місце")
+        click("Львівська область")
+        click(group)
+        click("Далі")
+        click("Готово")
+        waitFor("група $group")
+    }
+
+    /** Stores today's schedule of group 3.1 and the place «Дім» in it, and returns the place's id. */
+    private fun addHome(): Long =
+        runBlocking {
+            val today = version(LocalDate(2026, 12, 16), LocalDateTime(2026, 12, 15, 21, 32), "3.1" to HOME_TODAY)
+            app.graph.scheduleStore.apply(today.groupSchedules())
+            app.graph.placeRepository.add("Дім", LoeSource.INFO.id, "3.1", changeAlerts = true, headsUpMinutes = 30)
+        }
+
+    private fun openHome() {
+        waitFor("Дім")
+        compose.onNode(hasText("Дім") and hasClickAction()).performClick()
+        waitFor("Редагувати", description = true)
+    }
+
+    private fun placeIntent(id: Long) = Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_PLACE_ID, id)
+
+    private fun click(text: String) {
+        waitFor(text)
+        compose.onNodeWithText(text).performClick()
+    }
+
+    /** Waits for the one node with [text], or with that content description: the data behind a screen loads off the main thread. */
+    private fun waitFor(
+        text: String,
+        description: Boolean = false,
+    ) = compose.waitUntilExactlyOneExists(if (description) hasContentDescription(text) else hasText(text), timeoutMillis = 5_000)
+}

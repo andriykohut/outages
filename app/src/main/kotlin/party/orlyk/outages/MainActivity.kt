@@ -1,14 +1,34 @@
 package party.orlyk.outages
 
+import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.util.Consumer
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.rememberNavBackStack
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
+import kotlinx.coroutines.flow.map
+import party.orlyk.outages.data.ThemeMode
+import party.orlyk.outages.ui.nav.Key
+import party.orlyk.outages.ui.nav.OutagesNavDisplay
+import party.orlyk.outages.ui.theme.DarkColors
+import party.orlyk.outages.ui.theme.LightColors
+import party.orlyk.outages.ui.theme.OutagesTheme
 
+/**
+ * The app's one activity. An intent that carries [EXTRA_PLACE_ID], as a notification's does, opens that place's
+ * screen over the main screen: as the start of the back stack when it launches the activity, and in place of
+ * whatever is open when the activity is already running.
+ */
 class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
@@ -19,10 +39,47 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val graph = (applicationContext as OutagesApp).graph
+        val storedTheme = graph.settingsStore.settings.map { it.theme }
         setContent {
+            val backStack = rememberNavBackStack(*listOfNotNull(Key.Main, intent.placeId()?.let(Key::Place)).toTypedArray())
+            DisposableEffect(backStack) {
+                val listener =
+                    Consumer<Intent> { newIntent ->
+                        newIntent.placeId()?.let { id ->
+                            backStack.removeAll { it != Key.Main }
+                            backStack.add(Key.Place(id))
+                        }
+                    }
+                addOnNewIntentListener(listener)
+                onDispose { removeOnNewIntentListener(listener) }
+            }
+
+            // Nothing is drawn until the stored theme is read, so that the app does not start in the other one.
+            val theme = storedTheme.collectAsStateWithLifecycle(initialValue = null).value ?: return@setContent
+            val dark =
+                when (theme) {
+                    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                    ThemeMode.LIGHT -> false
+                    ThemeMode.DARK -> true
+                }
+            // The system bars' icons follow the app's theme, which the user may have set against the system's.
+            LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(LightColors.bg.toArgb(), DarkColors.bg.toArgb()) { dark },
+                )
+            }
             CompositionLocalProvider(LocalMetroViewModelFactory provides graph.viewModelFactory) {
-                BasicText(stringResource(R.string.app_name))
+                OutagesTheme(dark) { OutagesNavDisplay(backStack) }
             }
         }
     }
+
+    companion object {
+        /** The intent extra with the id, a `Long`, of the place to open. It is named as Android names intent extras. */
+        @Suppress("ktlint:standard:property-naming")
+        const val EXTRA_PLACE_ID = "placeId"
+    }
 }
+
+private fun Intent.placeId(): Long? = if (hasExtra(MainActivity.EXTRA_PLACE_ID)) getLongExtra(MainActivity.EXTRA_PLACE_ID, 0) else null

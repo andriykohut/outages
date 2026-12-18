@@ -82,6 +82,9 @@ interface AppGraph : ViewModelGraph {
 
     val workerFactory: WorkerFactory
 
+    /** The app keeps its database open for as long as it runs; a test closes the one its graph opened. */
+    val database: OutagesDatabase
+
     @Provides
     fun deviceZone(): DeviceZone = DeviceZone { TimeZone.currentSystemDefault() }
 

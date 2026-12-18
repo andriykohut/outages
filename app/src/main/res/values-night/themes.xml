@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DarkColors.bg: the window is the graphite surface from its first frame, before Compose draws. -->
+    <color name="surface">#262A31</color>
+
+    <style name="Theme.Outages" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/surface</item>
+    </style>
+</resources>
