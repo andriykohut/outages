@@ -1,0 +1,90 @@
+package party.orlyk.outages.text
+
+import android.content.Context
+import android.content.res.Resources
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.status.Outage
+import party.orlyk.outages.testing.HOME_TODAY
+import party.orlyk.outages.testing.HOME_TOMORROW
+import party.orlyk.outages.testing.WORK_TODAY
+import kotlin.test.assertEquals
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "uk")
+class NotificationTextTest {
+    private val res: Resources get() = ApplicationProvider.getApplicationContext<Context>().resources
+    private val label = "Дім · 3.1"
+    private val today = LocalDate(2026, 12, 16)
+
+    @Test
+    fun changeAlert() {
+        val new = listOf(TimeRange(360, 570), TimeRange(1020, 1230))
+
+        assertEquals(
+            NotificationText("Дім · 3.1: графік змінився", "16:30–20:00 → 17:00–20:30"),
+            res.changeNotification(label, HOME_TODAY, new),
+        )
+    }
+
+    @Test
+    fun publishedTomorrow() {
+        assertEquals(
+            NotificationText("Дім · 3.1: графік на завтра", "03:30–07:00, 14:00–17:30"),
+            res.publishedNotification(label, DayLabel.TOMORROW, HOME_TOMORROW),
+        )
+    }
+
+    @Test
+    fun publishedToday() {
+        assertEquals(
+            NotificationText("Дім · 3.1: графік на сьогодні", "06:00–09:30, 16:30–20:00"),
+            res.publishedNotification(label, DayLabel.TODAY, HOME_TODAY),
+        )
+    }
+
+    @Test
+    fun headsUp() {
+        val outage = Outage(LocalDateTime(2026, 12, 16, 16, 30), LocalDateTime(2026, 12, 16, 20, 0))
+
+        assertEquals(
+            NotificationText("Дім · 3.1: світло вимкнуть о 16:30", "Без світла з 16:30 до 20:00"),
+            res.headsUpNotification(label, outage, today),
+        )
+    }
+
+    @Test
+    fun headsUpPastMidnight() {
+        val outage = Outage(LocalDateTime(2026, 12, 16, 21, 30), LocalDateTime(2026, 12, 17, 2, 0))
+
+        assertEquals("Без світла з 21:30 до 02:00 завтра", res.headsUpNotification(label, outage, today).text)
+    }
+
+    @Test
+    fun summary() {
+        val entries =
+            listOf(
+                "Дім · 3.1" to HOME_TODAY,
+                "Робота · 2.1" to WORK_TODAY,
+                "Дача · 1.1" to emptyList(),
+                "Батьки · 4.2" to null,
+            )
+
+        assertEquals(
+            NotificationText(
+                "Сьогодні без світла",
+                "Дім · 3.1 — 06:00–09:30, 16:30–20:00\n" +
+                    "Робота · 2.1 — 09:30–12:30, 18:30–20:30\n" +
+                    "Дача · 1.1 — без відключень\n" +
+                    "Батьки · 4.2 — графік ще не отримано",
+            ),
+            res.summaryNotification(entries),
+        )
+    }
+}

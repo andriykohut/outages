@@ -9,4 +9,45 @@
     <string name="time_hour_down">Decrease hours</string>
     <string name="time_minute_up">Increase minutes</string>
     <string name="time_minute_down">Decrease minutes</string>
+
+    <string name="status_on">Power on</string>
+    <string name="status_off">No power</string>
+    <string name="status_unknown">Schedule unknown</string>
+    <string name="until_on">until %1$s</string>
+    <string name="until_off">back at %1$s</string>
+    <string name="time_tomorrow">%1$s tomorrow</string>
+    <string name="on_no_more">no more outages scheduled</string>
+    <string name="remaining_hm">(%1$d h %2$d min left)</string>
+    <string name="remaining_h">(%1$d h left)</string>
+    <string name="remaining_m">(%1$d min left)</string>
+    <string name="compact_on">Power on until %1$s</string>
+    <string name="compact_off">No power until %1$s</string>
+
+    <string name="no_outages">no outages</string>
+    <string name="day_today">Today</string>
+    <string name="day_tomorrow">Tomorrow</string>
+    <string name="bar_off">%1$s no power %2$s</string>
+    <string name="bar_span">from %1$s to %2$s</string>
+    <string name="bar_and">and</string>
+    <string name="bar_none">%1$s no outages</string>
+    <string name="today_unknown">Today\'s schedule not received yet</string>
+    <string name="tomorrow_unpublished">Tomorrow\'s schedule not published yet</string>
+
+    <string name="fresh_never">not updated yet</string>
+    <string name="fresh_now">updated just now</string>
+    <string name="fresh_min">updated %1$d min ago</string>
+    <string name="fresh_h">updated %1$d h ago</string>
+    <string name="fresh_date">updated %1$s at %2$s</string>
+    <string name="source_line">%1$s · %2$s</string>
+    <string name="place_label">%1$s · %2$s</string>
+    <string name="group_pill">group %1$s</string>
+
+    <string name="notif_change_title">%1$s: schedule changed</string>
+    <string name="notif_published_today_title">%1$s: today\'s schedule</string>
+    <string name="notif_published_tomorrow_title">%1$s: tomorrow\'s schedule</string>
+    <string name="notif_heads_up_title">%1$s: power off at %2$s</string>
+    <string name="notif_heads_up_text">No power from %1$s to %2$s</string>
+    <string name="notif_summary_title">Outages today</string>
+    <string name="notif_summary_line">%1$s — %2$s</string>
+    <string name="summary_unknown">schedule not received yet</string>
 </resources>

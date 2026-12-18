@@ -1,0 +1,95 @@
+package party.orlyk.outages.text
+
+import android.content.Context
+import android.content.res.Resources
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import party.orlyk.outages.status.PowerStatus
+import kotlin.test.assertEquals
+import kotlin.time.Instant
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "uk")
+class StatusTextTest {
+    private val res: Resources get() = ApplicationProvider.getApplicationContext<Context>().resources
+    private val at1405 = Instant.parse("2026-12-16T12:05:00Z")
+
+    @Test
+    fun onLines() {
+        val lines = res.statusLines(PowerStatus.On(LocalDateTime(2026, 12, 16, 16, 30)), at1405)
+
+        assertEquals(StatusLines("Світло є", "до 16:30", "(ще 2 год 25 хв)", "Світло є до 16:30"), lines)
+    }
+
+    @Test
+    fun offLines() {
+        val lines = res.statusLines(PowerStatus.Off(LocalDateTime(2026, 12, 16, 20, 0)), Instant.parse("2026-12-16T16:20:00Z"))
+
+        assertEquals(StatusLines("Світла немає", "повернеться о 20:00", "(ще 1 год 40 хв)", "Світла немає до 20:00"), lines)
+    }
+
+    @Test
+    fun tomorrowTime() {
+        val lines = res.statusLines(PowerStatus.On(LocalDateTime(2026, 12, 17, 3, 30)), Instant.parse("2026-12-16T20:00:00Z"))
+
+        assertEquals("до 03:30 завтра", lines.until)
+    }
+
+    @Test
+    fun midnightReadsTwentyFour() {
+        val lines = res.statusLines(PowerStatus.Off(LocalDateTime(2026, 12, 17, 0, 0)), Instant.parse("2026-12-16T21:00:00Z"))
+
+        assertEquals("повернеться о 24:00", lines.until)
+        assertEquals("(ще 1 год)", lines.remaining)
+    }
+
+    @Test
+    fun endOfTomorrowReadsTwentyFourTomorrow() {
+        val time = LocalDateTime(2026, 12, 18, 0, 0)
+
+        assertEquals("24:00 завтра", formatTime(time, LocalDate(2026, 12, 16), res))
+    }
+
+    @Test
+    fun noMoreOutages() {
+        val lines = res.statusLines(PowerStatus.On(until = null), at1405)
+
+        assertEquals(StatusLines("Світло є", "відключень за графіком більше немає", null, "Світло є"), lines)
+    }
+
+    @Test
+    fun unknownLines() {
+        val lines = res.statusLines(PowerStatus.Unknown, at1405)
+
+        assertEquals(StatusLines("Графік невідомий", null, null, "Графік невідомий"), lines)
+    }
+
+    @Test
+    fun remainingRoundsUp() {
+        val inMidMinute = res.statusLines(PowerStatus.On(LocalDateTime(2026, 12, 16, 16, 30)), Instant.parse("2026-12-16T12:05:30Z"))
+        val underOneHour = res.statusLines(PowerStatus.On(LocalDateTime(2026, 12, 16, 14, 30)), at1405)
+
+        assertEquals("(ще 2 год 25 хв)", inMidMinute.remaining)
+        assertEquals("(ще 25 хв)", underOneHour.remaining)
+    }
+
+    @Test
+    fun remainingAcrossDst() {
+        val lines = res.statusLines(PowerStatus.On(LocalDateTime(2027, 3, 28, 5, 0)), Instant.parse("2027-03-28T00:30:00Z"))
+
+        assertEquals("(ще 1 год 30 хв)", lines.remaining)
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun onLinesEnglish() {
+        val lines = res.statusLines(PowerStatus.On(LocalDateTime(2026, 12, 16, 16, 30)), at1405)
+
+        assertEquals(StatusLines("Power on", "until 16:30", "(2 h 25 min left)", "Power on until 16:30"), lines)
+    }
+}

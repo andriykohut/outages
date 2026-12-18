@@ -9,4 +9,45 @@
     <string name="time_hour_down">Зменшити години</string>
     <string name="time_minute_up">Збільшити хвилини</string>
     <string name="time_minute_down">Зменшити хвилини</string>
+
+    <string name="status_on">Світло є</string>
+    <string name="status_off">Світла немає</string>
+    <string name="status_unknown">Графік невідомий</string>
+    <string name="until_on">до %1$s</string>
+    <string name="until_off">повернеться о %1$s</string>
+    <string name="time_tomorrow">%1$s завтра</string>
+    <string name="on_no_more">відключень за графіком більше немає</string>
+    <string name="remaining_hm">(ще %1$d год %2$d хв)</string>
+    <string name="remaining_h">(ще %1$d год)</string>
+    <string name="remaining_m">(ще %1$d хв)</string>
+    <string name="compact_on">Світло є до %1$s</string>
+    <string name="compact_off">Світла немає до %1$s</string>
+
+    <string name="no_outages">без відключень</string>
+    <string name="day_today">Сьогодні</string>
+    <string name="day_tomorrow">Завтра</string>
+    <string name="bar_off">%1$s без світла %2$s</string>
+    <string name="bar_span">з %1$s до %2$s</string>
+    <string name="bar_and">і</string>
+    <string name="bar_none">%1$s без відключень</string>
+    <string name="today_unknown">Графік на сьогодні ще не отримано</string>
+    <string name="tomorrow_unpublished">Графік на завтра ще не опубліковано</string>
+
+    <string name="fresh_never">ще не оновлено</string>
+    <string name="fresh_now">оновлено щойно</string>
+    <string name="fresh_min">оновлено %1$d хв тому</string>
+    <string name="fresh_h">оновлено %1$d год тому</string>
+    <string name="fresh_date">оновлено %1$s о %2$s</string>
+    <string name="source_line">%1$s · %2$s</string>
+    <string name="place_label">%1$s · %2$s</string>
+    <string name="group_pill">група %1$s</string>
+
+    <string name="notif_change_title">%1$s: графік змінився</string>
+    <string name="notif_published_today_title">%1$s: графік на сьогодні</string>
+    <string name="notif_published_tomorrow_title">%1$s: графік на завтра</string>
+    <string name="notif_heads_up_title">%1$s: світло вимкнуть о %2$s</string>
+    <string name="notif_heads_up_text">Без світла з %1$s до %2$s</string>
+    <string name="notif_summary_title">Сьогодні без світла</string>
+    <string name="notif_summary_line">%1$s — %2$s</string>
+    <string name="summary_unknown">графік ще не отримано</string>
 </resources>
