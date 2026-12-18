@@ -1,0 +1,146 @@
+package party.orlyk.outages.ui.components
+
+import android.content.Context
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.datetime.LocalTime
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import party.orlyk.outages.R
+import party.orlyk.outages.ui.theme.OutagesIcons
+import party.orlyk.outages.ui.theme.OutagesTheme
+import kotlin.test.assertEquals
+
+@RunWith(RobolectricTestRunner::class)
+class DayBarTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun switchExposesToggleState() {
+        var changedTo: Boolean? = null
+        compose.setContent {
+            OutagesTheme { ToggleSwitch(checked = true, onCheckedChange = { changedTo = it }) }
+        }
+
+        compose.onNode(isToggleable()).assertIsOn().performClick()
+
+        assertEquals(false, changedTo)
+    }
+
+    @Test
+    fun selectedGroupKeyIsSelected() {
+        compose.setContent {
+            OutagesTheme { GroupKey("3.1", selected = true, onClick = {}) }
+        }
+
+        compose.onNodeWithText("3.1").assertIsSelected()
+    }
+
+    @Test
+    fun timePickerWrapsAndStepsMinutesByFive() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var confirmed: LocalTime? = null
+        compose.setContent {
+            OutagesTheme { TimePickerDialog(LocalTime(23, 58), "Quiet hours start", onConfirm = { confirmed = it }, onDismiss = {}) }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.time_minute_up)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.time_minute_up)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.time_hour_up)).performClick()
+        compose.onNodeWithText(context.getString(R.string.dialog_done)).performClick()
+
+        assertEquals(LocalTime(0, 5), confirmed)
+    }
+
+    @Test
+    fun timePickerStepsDownToTheFiveBelow() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var confirmed: LocalTime? = null
+        compose.setContent {
+            OutagesTheme { TimePickerDialog(LocalTime(0, 3), "Quiet hours start", onConfirm = { confirmed = it }, onDismiss = {}) }
+        }
+
+        compose.onNodeWithContentDescription(context.getString(R.string.time_minute_down)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.time_minute_down)).performClick()
+        compose.onNodeWithContentDescription(context.getString(R.string.time_hour_down)).performClick()
+        compose.onNodeWithText(context.getString(R.string.dialog_done)).performClick()
+
+        assertEquals(LocalTime(23, 55), confirmed)
+    }
+
+    @Test
+    fun insetFieldReportsWhatIsTyped() {
+        val reported = mutableListOf<String>()
+        compose.setContent {
+            OutagesTheme { InsetField("Name", "Home", onValueChange = { reported += it }) }
+        }
+
+        compose.onNode(hasSetTextAction()).performTextReplacement("Work")
+
+        compose.runOnIdle { assertEquals(listOf("Work"), reported) }
+    }
+
+    @Test
+    fun insetFieldTakesAValueSetFromOutside() {
+        var value by mutableStateOf("Home")
+        compose.setContent {
+            OutagesTheme { InsetField("Name", value, onValueChange = {}) }
+        }
+
+        value = "Work"
+
+        compose.onNode(hasSetTextAction()).assertTextContains("Work")
+    }
+
+    @Test
+    fun appBarSendsWhatFollowsASpacerToTheFarEnd() {
+        compose.setContent {
+            OutagesTheme {
+                AppBar("Home", onBack = {}, Modifier.width(300.dp)) {
+                    Spacer(Modifier.weight(1f))
+                    RoundIconButton(OutagesIcons.Edit, "Edit", onClick = {})
+                }
+            }
+        }
+
+        compose.onNodeWithContentDescription("Edit").assertLeftPositionInRootIsEqualTo(258.dp)
+    }
+
+    @Test
+    fun appBarCutsALongTitleBeforeItsTrailingKeys() {
+        compose.setContent {
+            OutagesTheme {
+                AppBar("A place whose name is far too long for the bar", onBack = {}, Modifier.width(300.dp)) {
+                    GroupPill("3.1")
+                    Spacer(Modifier.weight(1f))
+                    RoundIconButton(OutagesIcons.Edit, "Edit", onClick = {})
+                }
+            }
+        }
+
+        compose.onNodeWithContentDescription("Edit").assertWidthIsEqualTo(40.dp).assertLeftPositionInRootIsEqualTo(258.dp)
+        compose.onNodeWithText("3.1").assertIsDisplayed()
+    }
+}

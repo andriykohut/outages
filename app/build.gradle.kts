@@ -61,6 +61,8 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            // Robolectric's native graphics write HWUI frame logs straight to stderr; this filter silences the native log.
+            all { it.environment("ANDROID_LOG_TAGS", "*:s") }
         }
     }
 }

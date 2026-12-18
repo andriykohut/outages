@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Outages (dev)</string>
+
+    <string name="back">Назад</string>
+    <string name="dialog_done">Готово</string>
+    <string name="dialog_cancel">Скасувати</string>
+    <string name="time_hour_up">Збільшити години</string>
+    <string name="time_hour_down">Зменшити години</string>
+    <string name="time_minute_up">Збільшити хвилини</string>
+    <string name="time_minute_down">Зменшити хвилини</string>
 </resources>
