@@ -19,7 +19,7 @@ data class Config(
          * - `FCM_SERVICE_ACCOUNT` (`/run/secrets/fcm-service-account.json`), the Firebase key file;
          * - `POLL_INTERVAL_SECONDS` (120), the time between polls of LOE, at least 60 so that no
          *   configuration polls LOE more than once a minute;
-         * - `USER_AGENT` (`outages-server/0.1`), sent with every request to LOE.
+         * - `USER_AGENT` (`outages-server/0.1 (+https://github.com/andriykohut/outages)`), sent with every request to LOE.
          *
          * @throws IllegalArgumentException if `PORT` is not a whole number from 1 to 65535 or
          * `POLL_INTERVAL_SECONDS` is not a whole number of at least 60. The message names the variable.
@@ -45,7 +45,7 @@ data class Config(
                 dbPath = text("DB_PATH", "/data/outages.db"),
                 fcmServiceAccountPath = text("FCM_SERVICE_ACCOUNT", "/run/secrets/fcm-service-account.json"),
                 pollInterval = number("POLL_INTERVAL_SECONDS", 120, 60..Int.MAX_VALUE).seconds,
-                userAgent = text("USER_AGENT", "outages-server/0.1"),
+                userAgent = text("USER_AGENT", "outages-server/0.1 (+https://github.com/andriykohut/outages)"),
             )
         }
     }

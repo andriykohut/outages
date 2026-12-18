@@ -16,7 +16,7 @@ class ConfigTest {
                 dbPath = "/data/outages.db",
                 fcmServiceAccountPath = "/run/secrets/fcm-service-account.json",
                 pollInterval = 120.seconds,
-                userAgent = "outages-server/0.1",
+                userAgent = "outages-server/0.1 (+https://github.com/andriykohut/outages)",
             ),
             config,
         )

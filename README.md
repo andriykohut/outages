@@ -53,7 +53,7 @@ The server reads these environment variables; an unset or blank variable takes i
 | `DB_PATH` | `/data/outages.db` | SQLite database file, created on first start. |
 | `FCM_SERVICE_ACCOUNT` | `/run/secrets/fcm-service-account.json` | Firebase service-account key. Without a file at this path, pushes are only logged; a file that is not a usable key stops the server at startup. |
 | `POLL_INTERVAL_SECONDS` | `120` | Time between polls of LOE, at least 60. |
-| `USER_AGENT` | `outages-server/0.1` | Sent with every request to LOE. |
+| `USER_AGENT` | `outages-server/0.1 (+https://github.com/andriykohut/outages)` | Sent with every request to LOE. |
 
 The HTTP API:
 
