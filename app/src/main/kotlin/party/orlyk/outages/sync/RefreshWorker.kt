@@ -18,6 +18,8 @@ import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.di.WorkerInstanceFactory
 import party.orlyk.outages.di.WorkerKey
@@ -35,7 +37,8 @@ class RefreshWorker(
     private val dispatcher: ChangeDispatcher,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        dispatcher.dispatch(sync.refresh().changes)
+        // Changes are committed before they are dispatched, and a re-apply reports nothing, so a stop in between would lose them.
+        withContext(NonCancellable) { dispatcher.dispatch(sync.refresh().changes) }
         return Result.success()
     }
 

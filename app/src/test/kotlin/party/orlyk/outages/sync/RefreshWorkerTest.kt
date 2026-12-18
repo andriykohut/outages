@@ -17,6 +17,9 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -26,6 +29,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.CurrentResult
+import party.orlyk.outages.core.source.ScheduleSource
+import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.data.ChangeListener
@@ -42,6 +48,7 @@ import party.orlyk.outages.testing.scheduleBody
 import party.orlyk.outages.testing.version
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -74,6 +81,21 @@ class RefreshWorkerTest {
         return WorkManager.getInstance(context)
     }
 
+    private fun refreshWorker(
+        sync: SyncEngine,
+        dispatcher: ChangeDispatcher,
+    ): RefreshWorker =
+        TestListenableWorkerBuilder<RefreshWorker>(context)
+            .setWorkerFactory(
+                object : WorkerFactory() {
+                    override fun createWorker(
+                        appContext: Context,
+                        workerClassName: String,
+                        workerParameters: WorkerParameters,
+                    ): ListenableWorker = RefreshWorker(appContext, workerParameters, sync, dispatcher)
+                },
+            ).build()
+
     @Test
     fun dispatchesChangesAndSucceeds() =
         runTest {
@@ -92,21 +114,60 @@ class RefreshWorkerTest {
                 SyncEngine(ServerApi(http, "https://server.test", "outages-android/test"), FallbackReaders { null }, store, places, clock)
             val received = mutableListOf<List<AppliedChange>>()
             val dispatcher = ChangeDispatcher(setOf(ChangeListener { received += it }))
-            val worker =
-                TestListenableWorkerBuilder<RefreshWorker>(context)
-                    .setWorkerFactory(
-                        object : WorkerFactory() {
-                            override fun createWorker(
-                                appContext: Context,
-                                workerClassName: String,
-                                workerParameters: WorkerParameters,
-                            ): ListenableWorker = RefreshWorker(appContext, workerParameters, sync, dispatcher)
-                        },
-                    ).build()
+            val worker = refreshWorker(sync, dispatcher)
 
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
+            val change = AppliedChange.Changed(GroupSchedule("loe", "3.1", today, republishedAt, moved), old = HOME_TODAY)
+            assertEquals(listOf<List<AppliedChange>>(listOf(change)), received)
+        }
+
+    @Test
+    fun stoppedWorkerStillDispatchesTheChangesItStored() =
+        runTest {
+            val store = ScheduleStore(db, clock)
+            val places = PlaceRepository(db, clock)
+            db.placeDao().insert(place(1, "Дім", "3.1"))
+            store.apply(version(today, LocalDateTime(2026, 12, 15, 21, 32), "3.1" to HOME_TODAY).groupSchedules())
+            // The server's answer is stale and the server was last fresh 20 minutes ago, so the worker goes on to read LOE.
+            store.updateSync("loe") { it.copy(serverFreshAt = now - 20.minutes) }
+            val moved = listOf(TimeRange(360, 570), TimeRange(1020, 1230))
+            val republishedAt = LocalDateTime(2026, 12, 16, 14, 20)
+            val body = scheduleBody(now - 2.hours, version(today, republishedAt, "3.1" to moved))
+            val http =
+                HttpClient(
+                    MockEngine { respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) },
+                )
+            val loeEntered = CompletableDeferred<Unit>()
+            val loeRelease = CompletableDeferred<Unit>()
+            val loe =
+                object : ScheduleSource {
+                    override val info = LoeSource.INFO
+
+                    override suspend fun fetchCurrent(): CurrentResult {
+                        loeEntered.complete(Unit)
+                        loeRelease.await()
+                        return CurrentResult(emptyList(), emptyList())
+                    }
+                }
+            val sync =
+                SyncEngine(
+                    ServerApi(http, "https://server.test", "outages-android/test"),
+                    FallbackReaders { loe },
+                    store,
+                    places,
+                    clock,
+                )
+            val received = mutableListOf<List<AppliedChange>>()
+            val worker = refreshWorker(sync, ChangeDispatcher(setOf(ChangeListener { received += it })))
+
+            val running = launch(Dispatchers.Default) { worker.doWork() }
+            loeEntered.await()
+            running.cancel()
+            loeRelease.complete(Unit)
+            running.join()
+
             val change = AppliedChange.Changed(GroupSchedule("loe", "3.1", today, republishedAt, moved), old = HOME_TODAY)
             assertEquals(listOf<List<AppliedChange>>(listOf(change)), received)
         }
