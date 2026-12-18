@@ -42,6 +42,8 @@ import party.orlyk.outages.data.db.SourceSyncDao
 import party.orlyk.outages.sync.FallbackReaders
 import party.orlyk.outages.sync.PushAvailability
 import party.orlyk.outages.sync.RefreshScheduler
+import party.orlyk.outages.ui.state.AndroidSystemPermissions
+import party.orlyk.outages.ui.state.SystemPermissions
 import kotlin.reflect.KClass
 import kotlin.time.Clock
 
@@ -120,6 +122,9 @@ interface AppGraph : ViewModelGraph {
 
     @Provides
     fun fallbackReaders(loe: LoeSource): FallbackReaders = FallbackReaders { sourceId -> loe.takeIf { sourceId == LoeSource.INFO.id } }
+
+    @Provides
+    fun systemPermissions(application: Application): SystemPermissions = AndroidSystemPermissions(application)
 
     @Provides
     fun pushAvailability(application: Application): PushAvailability = PushAvailability { FirebaseApp.getApps(application).isNotEmpty() }

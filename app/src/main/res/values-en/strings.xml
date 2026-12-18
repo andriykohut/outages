@@ -53,4 +53,11 @@
     <string name="notif_summary_title">Outages today</string>
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">schedule not received yet</string>
+
+    <string name="default_place_first">Home</string>
+    <string name="default_place_n">Place %1$d</string>
+    <string name="minutes_short">%1$d min</string>
+    <string name="summary_title">Morning summary at %1$s</string>
+    <string name="region_line">%1$s · %2$s</string>
+    <string name="group_line">%1$s · %2$s</string>
 </resources>

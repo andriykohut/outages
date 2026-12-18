@@ -1,6 +1,8 @@
 package party.orlyk.outages.di
 
 import android.app.Application
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.TestListenableWorkerBuilder
 import dev.zacsweers.metro.createGraphFactory
@@ -11,6 +13,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import party.orlyk.outages.sync.RefreshWorker
 import party.orlyk.outages.testing.MutableClock
+import party.orlyk.outages.ui.state.MainViewModel
+import party.orlyk.outages.ui.state.PlaceFlowViewModel
+import party.orlyk.outages.ui.state.SettingsViewModel
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
@@ -50,6 +55,15 @@ class AppGraphTest {
         runTest {
             graph.changeDispatcher.dispatch()
         }
+
+    @Test
+    fun viewModelFactoryBuildsTheScreenViewModels() {
+        val provider = ViewModelProvider(ViewModelStore(), graph.viewModelFactory)
+
+        assertIs<MainViewModel>(provider[MainViewModel::class.java])
+        assertIs<PlaceFlowViewModel>(provider[PlaceFlowViewModel::class.java])
+        assertIs<SettingsViewModel>(provider[SettingsViewModel::class.java])
+    }
 
     @Test
     fun workerFactoryBuildsRefreshWorker() {

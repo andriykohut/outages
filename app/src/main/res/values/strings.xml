@@ -53,4 +53,11 @@
     <string name="notif_summary_title">Сьогодні без світла</string>
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">графік ще не отримано</string>
+
+    <string name="default_place_first">Дім</string>
+    <string name="default_place_n">Місце %1$d</string>
+    <string name="minutes_short">%1$d хв</string>
+    <string name="summary_title">Ранкове зведення о %1$s</string>
+    <string name="region_line">%1$s · %2$s</string>
+    <string name="group_line">%1$s · %2$s</string>
 </resources>

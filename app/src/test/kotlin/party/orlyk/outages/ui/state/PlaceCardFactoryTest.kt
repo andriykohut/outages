@@ -1,0 +1,85 @@
+package party.orlyk.outages.ui.state
+
+import android.app.Application
+import android.content.res.Resources
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.datetime.LocalDateTime
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import party.orlyk.outages.data.PlaceDays
+import party.orlyk.outages.data.db.SourceSync
+import party.orlyk.outages.status.PowerStatus
+import party.orlyk.outages.testing.HOME_TODAY
+import party.orlyk.outages.testing.place
+import party.orlyk.outages.text.DayLabel
+import party.orlyk.outages.text.StatusLines
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "uk")
+class PlaceCardFactoryTest {
+    private val res: Resources get() = ApplicationProvider.getApplicationContext<Application>().resources
+    private val factory get() = PlaceCardFactory(res)
+    private val now = Instant.parse("2026-12-16T12:05:00Z")
+    private val home = place(1, "Дім", "3.1")
+
+    @Test
+    fun mockupCard() {
+        val sync = SourceSync("loe", checkedAt = now - 3.minutes)
+
+        val card = factory.card(PlaceDays(home, HOME_TODAY, null), sync, now)
+
+        assertEquals(1, card.placeId)
+        assertEquals("Дім", card.name)
+        assertEquals("3.1", card.group)
+        assertEquals("Львівобленерго · оновлено 3 хв тому", card.sourceLine)
+        assertEquals(PowerStatus.On(LocalDateTime(2026, 12, 16, 16, 30)), card.status)
+        assertEquals(StatusLines("Світло є", "до 16:30", "(ще 2 год 25 хв)", "Світло є до 16:30"), card.lines)
+        assertEquals(HOME_TODAY, card.today.ranges)
+        assertEquals("06:00–09:30, 16:30–20:00", card.today.text)
+        assertEquals("Сьогодні без світла з 06:00 до 09:30 і з 16:30 до 20:00", card.today.description)
+        assertEquals(845, card.today.nowMinute)
+        assertEquals("14:05", card.today.nowLabel)
+        assertNull(card.tomorrow.ranges)
+        assertEquals("Графік на завтра ще не опубліковано", card.tomorrow.text)
+        assertEquals("Графік на завтра ще не опубліковано", card.tomorrow.description)
+        assertNull(card.tomorrow.nowMinute)
+        assertNull(card.tomorrow.nowLabel)
+    }
+
+    @Test
+    fun unknownTodayIsNotAnEmptyBar() {
+        val card = factory.card(PlaceDays(home, null, null), sync = null, now = now)
+
+        assertNull(card.today.ranges)
+        assertEquals("Графік на сьогодні ще не отримано", card.today.text)
+        assertEquals("Графік на сьогодні ще не отримано", card.today.description)
+        assertEquals(PowerStatus.Unknown, card.status)
+        assertEquals("Графік невідомий", card.lines.headline)
+        assertEquals("Львівобленерго · ще не оновлено", card.sourceLine)
+    }
+
+    @Test
+    fun publishedEmptyDay() {
+        val card = factory.card(PlaceDays(home, emptyList(), null), sync = null, now = now)
+
+        assertEquals(emptyList(), card.today.ranges)
+        assertEquals("без відключень", card.today.text)
+        assertEquals("Сьогодні без відключень", card.today.description)
+    }
+
+    @Test
+    fun dayViewOfTomorrowHasNoNowMarker() {
+        val view = factory.dayView(DayLabel.TOMORROW, HOME_TODAY, now)
+
+        assertEquals(HOME_TODAY, view.ranges)
+        assertEquals("Завтра без світла з 06:00 до 09:30 і з 16:30 до 20:00", view.description)
+        assertNull(view.nowMinute)
+        assertNull(view.nowLabel)
+    }
+}
