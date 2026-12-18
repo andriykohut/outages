@@ -1,0 +1,34 @@
+package party.orlyk.outages.ui.theme
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+
+private val LocalColors = staticCompositionLocalOf { LightColors }
+
+/**
+ * Provides direction A's tokens to [content]: porcelain, or graphite when [dark]. The palette is
+ * fixed and never follows the wallpaper, because the paired shadows only work on their own surface.
+ */
+@Composable
+fun OutagesTheme(
+    dark: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalColors provides if (dark) DarkColors else LightColors, content = content)
+}
+
+/** The tokens of the enclosing [OutagesTheme]; outside one, the light theme's. */
+object OutagesTheme {
+    val colors: OutagesColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalColors.current
+
+    val type: OutagesType
+        @Composable
+        @ReadOnlyComposable
+        get() = Type
+}

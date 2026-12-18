@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- The 14 × 20 bolt of the mockups at 2.2×, centred inside the 66 dp safe zone. -->
+    <group
+        android:scaleX="2.2"
+        android:scaleY="2.2"
+        android:translateX="38.6"
+        android:translateY="32">
+        <path
+            android:fillColor="#1B2430"
+            android:pathData="M8.5,0 0,11.5h5L3.5,20 14,7.5H8.2z" />
+    </group>
+</vector>
