@@ -54,7 +54,7 @@ fun AppBar(
                 content = trailing,
             )
         },
-        modifier = modifier.fillMaxWidth().padding(start = 2.dp, top = 6.dp, end = 2.dp).height(56.dp),
+        modifier = modifier.fillMaxWidth().height(56.dp).padding(start = 2.dp, top = 6.dp, end = 2.dp),
     ) { measurables, constraints ->
         val gap = AppBarGap.roundToPx()
         val loose = constraints.copy(minWidth = 0, minHeight = 0)

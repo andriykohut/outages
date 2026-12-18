@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -85,6 +86,8 @@ private class RowTops : Arrangement.Vertical {
  * A row of a [LineCard]: [title] with an optional [description] under it, and an optional
  * control or glyph in [trailing]. With [label] the row shows a named value instead: the small
  * [label] above and [title] as the value. With [onClick] the whole row is one button.
+ * Without it, a row with [trailing] is one node to a screen reader: a [ToggleSwitch] there is
+ * read with the row's text and toggled from the row, while buttons there stay nodes of their own.
  */
 @Composable
 fun Line(
@@ -96,14 +99,14 @@ fun Line(
 ) {
     val colors = OutagesTheme.colors
     val type = OutagesTheme.type
-    val press =
-        if (onClick != null) {
-            Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
-        } else {
-            Modifier
+    val oneNode =
+        when {
+            onClick != null -> Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+            trailing != null -> Modifier.semantics(mergeDescendants = true) {}
+            else -> Modifier
         }
     Row(
-        press.padding(vertical = 10.dp).heightIn(min = 58.dp),
+        oneNode.heightIn(min = 58.dp).padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

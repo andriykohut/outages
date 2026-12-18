@@ -3,6 +3,7 @@ package party.orlyk.outages.ui.components
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -10,8 +11,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,14 +24,17 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -96,7 +104,11 @@ class DayBarTest {
             OutagesTheme { ToggleSwitch(checked = true, onCheckedChange = { changedTo = it }) }
         }
 
-        compose.onNode(isToggleable()).assertIsOn().performClick()
+        compose
+            .onNode(isToggleable())
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assertIsOn()
+            .performClick()
 
         assertEquals(false, changedTo)
     }
@@ -230,5 +242,49 @@ class DayBarTest {
 
         val lastTab = compose.onNodeWithText("Something else").getUnclippedBoundsInRoot()
         assertTrue(lastTab.right <= 196.dp, "the last tab ends at ${lastTab.right}, outside the 4 dp rim of a 200 dp track")
+    }
+
+    @Test
+    fun lineIsAtLeast58DpTallWithItsPaddingInside() {
+        compose.setContent {
+            OutagesTheme {
+                Column {
+                    Column(Modifier.testTag("short")) { Line("Group") }
+                    Column(Modifier.testTag("tall")) { Line("Group", trailing = { Spacer(Modifier.size(60.dp)) }) }
+                }
+            }
+        }
+
+        compose.onNodeWithTag("short").assertHeightIsEqualTo(58.dp)
+        compose.onNodeWithTag("tall").assertHeightIsEqualTo(80.dp)
+    }
+
+    @Test
+    fun appBarIs56DpTallWithItsTopPaddingInside() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        compose.setContent {
+            OutagesTheme { AppBar("Home", onBack = {}, Modifier.testTag("bar")) }
+        }
+
+        compose.onNodeWithTag("bar").assertHeightIsEqualTo(56.dp)
+        compose.onNodeWithContentDescription(context.getString(R.string.back)).assertTopPositionInRootIsEqualTo(11.dp)
+    }
+
+    @Test
+    fun lineWithASwitchIsOneNodeNamedByItsTitle() {
+        var changedTo: Boolean? = null
+        compose.setContent {
+            OutagesTheme {
+                Line("Notify about changes", trailing = { ToggleSwitch(checked = true, onCheckedChange = { changedTo = it }) })
+            }
+        }
+
+        compose
+            .onNode(isToggleable())
+            .assertTextContains("Notify about changes")
+            .assertIsOn()
+            .performSemanticsAction(SemanticsActions.OnClick)
+
+        assertEquals(false, changedTo)
     }
 }
