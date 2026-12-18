@@ -125,6 +125,9 @@ class ComponentScreenshotTest {
     fun pillButton() = shoot("pillButton") { PillButton("Готово", onClick = {}) }
 
     @Test
+    fun pillButton_disabled() = shoot("pillButton_disabled") { PillButton("Готово", onClick = {}, enabled = false) }
+
+    @Test
     fun roundIconButton() =
         shoot("roundIconButton") {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {

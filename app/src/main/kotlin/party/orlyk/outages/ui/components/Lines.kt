@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -162,13 +163,18 @@ private fun LineRow(
     }
 }
 
-/** A row set into the surface that opens another screen: [title], an optional [description] and a chevron. */
+/**
+ * A row set into the surface that opens another screen: [title], an optional [description] and a chevron. A row that
+ * is [external] leaves the app, such as for a screen of Android's settings, and shows an arrow that points out
+ * instead of the chevron.
+ */
 @Composable
 fun InsetRow(
     title: String,
     description: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    external: Boolean = false,
 ) {
     val colors = OutagesTheme.colors
     val type = OutagesTheme.type
@@ -186,6 +192,6 @@ fun InsetRow(
                 BasicText(description, Modifier.padding(top = 2.dp), style = type.caption.copy(fontSize = 12.5.sp), color = { colors.ink2 })
             }
         }
-        Glyph(OutagesIcons.Chevron, colors.ink2)
+        if (external) Glyph(OutagesIcons.External, colors.ink2, Modifier.size(18.dp)) else Glyph(OutagesIcons.Chevron, colors.ink2)
     }
 }

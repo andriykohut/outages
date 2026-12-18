@@ -103,6 +103,19 @@ class MainViewModelTest {
         }
 
     @Test
+    fun nowIsKyivTimeEvenWithoutPlaces() =
+        runTest {
+            val viewModel = viewModel(clockAt("2026-12-16T12:05:00Z"))
+            assertEquals(845 to "14:05", viewModel.state.value.let { it.nowMinute to it.nowLabel })
+            backgroundScope.launch { viewModel.state.collect {} }
+
+            advanceTimeBy(60.seconds)
+            runCurrent()
+
+            assertEquals(846 to "14:06", viewModel.state.value.let { it.nowMinute to it.nowLabel })
+        }
+
+    @Test
     fun cardIsNullOnlyForAMissingPlace() =
         runTest {
             val viewModel = viewModel(clockAt("2026-12-16T12:05:00Z"))

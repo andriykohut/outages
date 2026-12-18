@@ -116,23 +116,31 @@ fun KeyButton(
     )
 }
 
-/** A compact action for an app bar, such as «Готово». */
+/**
+ * A compact action for an app bar, such as «Готово». When not [enabled] it loses its relief, so that nothing about
+ * it looks pressable, and does not respond.
+ */
 @Composable
 fun PillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val colors = OutagesTheme.colors
     val interactions = remember { MutableInteractionSource() }
     val held by interactions.collectIsPressedAsState()
     Box(
         modifier
-            .relief(if (held) Relief.PressedS else Relief.RaisedS, CircleShape)
-            .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+            .then(if (enabled) Modifier.relief(if (held) Relief.PressedS else Relief.RaisedS, CircleShape) else Modifier)
+            .clickable(interactions, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 9.dp),
     ) {
-        BasicText(text, style = OutagesTheme.type.body.copy(fontWeight = FontWeight.SemiBold), color = { colors.ink })
+        BasicText(
+            text,
+            style = OutagesTheme.type.body.copy(fontWeight = FontWeight.SemiBold),
+            color = { if (enabled) colors.ink else colors.ink2 },
+        )
     }
 }
 

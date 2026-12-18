@@ -14,24 +14,28 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import party.orlyk.outages.data.PlaceDays
+import kotlinx.datetime.toLocalDateTime
+import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
-import party.orlyk.outages.data.db.SourceSync
 import party.orlyk.outages.text.dateHeader
+import party.orlyk.outages.text.formatTime
 import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
  * What the main screen shows: the Kyiv date as [dateHeader], one [sourceLines] entry for each source the places use,
  * and a card per place. [loaded] is false until the saved places have been read, so that a screen does not mistake
- * the wait for having no places.
+ * the wait for having no places. [nowMinute] (minutes after midnight, Kyiv) and [nowLabel] (such as "14:05") are the
+ * present, for a day bar that has no place to take it from.
  */
 data class MainUiState(
     val dateHeader: String,
     val sourceLines: List<String>,
     val places: List<PlaceCard>,
     val loaded: Boolean,
+    val nowMinute: Int,
+    val nowLabel: String,
 )
 
 /**
@@ -55,12 +59,9 @@ class MainViewModel(
      */
     val state: StateFlow<MainUiState> =
         combine(minuteTicksWithDay(clock, places::observePlaceDays), store.observeSync()) { (now, days), syncs ->
-            uiState(now, days, syncs)
-        }.stateIn(
-            viewModelScope,
-            WhileScreenVisible,
-            MainUiState(resources.dateHeader(clock.now().kyivDate()), sourceLines = emptyList(), places = emptyList(), loaded = false),
-        )
+            val syncBySource = syncs.associateBy { it.sourceId }
+            uiState(now, days.map { cards.card(it, syncBySource[it.place.sourceId], now) }, loaded = true)
+        }.stateIn(viewModelScope, WhileScreenVisible, uiState(clock.now(), places = emptyList(), loaded = false))
 
     /** The card of place [placeId]; null once the places are loaded and there is none with that id, such as after a delete. */
     fun card(placeId: Long): Flow<PlaceCard?> =
@@ -71,16 +72,17 @@ class MainViewModel(
 
     private fun uiState(
         now: Instant,
-        days: List<PlaceDays>,
-        syncs: List<SourceSync>,
+        places: List<PlaceCard>,
+        loaded: Boolean,
     ): MainUiState {
-        val syncBySource = syncs.associateBy { it.sourceId }
-        val placeCards = days.map { cards.card(it, syncBySource[it.place.sourceId], now) }
+        val wallClock = now.toLocalDateTime(Kyiv.zone)
         return MainUiState(
-            dateHeader = resources.dateHeader(now.kyivDate()),
-            sourceLines = placeCards.map { it.sourceLine }.distinct(),
-            places = placeCards,
-            loaded = true,
+            dateHeader = resources.dateHeader(wallClock.date),
+            sourceLines = places.map { it.sourceLine }.distinct(),
+            places = places,
+            loaded = loaded,
+            nowMinute = wallClock.hour * 60 + wallClock.minute,
+            nowLabel = formatTime(wallClock, wallClock.date, resources),
         )
     }
 }
