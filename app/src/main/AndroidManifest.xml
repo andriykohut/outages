@@ -22,6 +22,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Firebase Messaging binds to this service to deliver the pushes of the topics that TopicSync subscribes to. -->
+        <service
+            android:name=".push.OutagesMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- WorkManager starts on demand through OutagesApp, with the worker factory of the object graph. -->
         <provider
             android:name="androidx.startup.InitializationProvider"

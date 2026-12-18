@@ -39,6 +39,8 @@ import party.orlyk.outages.data.db.GroupDayDao
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.db.PlaceDao
 import party.orlyk.outages.data.db.SourceSyncDao
+import party.orlyk.outages.push.PushHandler
+import party.orlyk.outages.push.TopicSync
 import party.orlyk.outages.sync.FallbackReaders
 import party.orlyk.outages.sync.PushAvailability
 import party.orlyk.outages.sync.RefreshScheduler
@@ -79,6 +81,10 @@ interface AppGraph : ViewModelGraph {
     val changeDispatcher: ChangeDispatcher
 
     val refreshScheduler: RefreshScheduler
+
+    val pushHandler: PushHandler
+
+    val topicSync: TopicSync
 
     val workerFactory: WorkerFactory
 

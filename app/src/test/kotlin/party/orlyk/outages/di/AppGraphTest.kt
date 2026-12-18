@@ -18,6 +18,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.GroupSchedule
+import party.orlyk.outages.push.TopicSyncListener
+import party.orlyk.outages.push.TopicSyncWorker
 import party.orlyk.outages.sync.RefreshWorker
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MutableClock
@@ -27,6 +29,7 @@ import party.orlyk.outages.ui.state.SettingsViewModel
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
@@ -91,5 +94,18 @@ class AppGraphTest {
         val worker = TestListenableWorkerBuilder<RefreshWorker>(application).setWorkerFactory(graph.workerFactory).build()
 
         assertIs<RefreshWorker>(worker)
+    }
+
+    @Test
+    fun workerFactoryBuildsTopicSyncWorker() {
+        val worker = TestListenableWorkerBuilder<TopicSyncWorker>(application).setWorkerFactory(graph.workerFactory).build()
+
+        assertIs<TopicSyncWorker>(worker)
+    }
+
+    @Test
+    fun topicSyncIsASingletonAndListensForChanges() {
+        assertSame(graph.topicSync, graph.topicSync)
+        assertTrue(graph.changeListeners.any { it is TopicSyncListener })
     }
 }

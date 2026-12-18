@@ -2,6 +2,7 @@ package party.orlyk.outages.sync
 
 import android.app.Application
 import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
@@ -25,7 +26,9 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import party.orlyk.outages.core.model.TimeRange
@@ -40,6 +43,8 @@ import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.groupSchedules
+import party.orlyk.outages.push.TopicSync
+import party.orlyk.outages.testing.FakeTopicSubscriber
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.MutableClock
 import party.orlyk.outages.testing.inMemoryDatabase
@@ -54,6 +59,9 @@ import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
 class RefreshWorkerTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val now = Instant.parse("2026-12-16T12:05:00Z")
     private val clock = MutableClock(now)
@@ -81,9 +89,22 @@ class RefreshWorkerTest {
         return WorkManager.getInstance(context)
     }
 
+    private fun topicSync(
+        places: PlaceRepository,
+        subscriber: FakeTopicSubscriber = FakeTopicSubscriber(),
+        pushEnabled: Boolean = false,
+    ) = TopicSync(
+        places,
+        PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("push.preferences_pb") }),
+        lazyOf(subscriber),
+        PushAvailability { pushEnabled },
+        clock,
+    )
+
     private fun refreshWorker(
         sync: SyncEngine,
         dispatcher: ChangeDispatcher,
+        topicSync: TopicSync,
     ): RefreshWorker =
         TestListenableWorkerBuilder<RefreshWorker>(context)
             .setWorkerFactory(
@@ -92,7 +113,7 @@ class RefreshWorkerTest {
                         appContext: Context,
                         workerClassName: String,
                         workerParameters: WorkerParameters,
-                    ): ListenableWorker = RefreshWorker(appContext, workerParameters, sync, dispatcher)
+                    ): ListenableWorker = RefreshWorker(appContext, workerParameters, sync, dispatcher, topicSync)
                 },
             ).build()
 
@@ -114,11 +135,66 @@ class RefreshWorkerTest {
                 SyncEngine(ServerApi(http, "https://server.test", "outages-android/test"), FallbackReaders { null }, store, places, clock)
             val received = mutableListOf<List<AppliedChange>>()
             val dispatcher = ChangeDispatcher(setOf(ChangeListener { received += it }))
-            val worker = refreshWorker(sync, dispatcher)
+            val worker = refreshWorker(sync, dispatcher, topicSync(places))
 
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.success(), result)
+            val change = AppliedChange.Changed(GroupSchedule("loe", "3.1", today, republishedAt, moved), old = HOME_TODAY)
+            assertEquals(listOf<List<AppliedChange>>(listOf(change)), received)
+        }
+
+    @Test
+    fun refreshSyncsTheTopicsOfThePlaces() =
+        runTest {
+            val store = ScheduleStore(db, clock)
+            val places = PlaceRepository(db, clock)
+            db.placeDao().insert(place(1, "Дім", "3.1"))
+            val http =
+                HttpClient(
+                    MockEngine {
+                        respond(
+                            scheduleBody(now - 1.minutes),
+                            HttpStatusCode.OK,
+                            headersOf(HttpHeaders.ContentType, "application/json"),
+                        )
+                    },
+                )
+            val sync =
+                SyncEngine(ServerApi(http, "https://server.test", "outages-android/test"), FallbackReaders { null }, store, places, clock)
+            val subscriber = FakeTopicSubscriber()
+
+            val result = refreshWorker(sync, ChangeDispatcher(emptySet()), topicSync(places, subscriber, pushEnabled = true)).doWork()
+
+            assertEquals(ListenableWorker.Result.success(), result)
+            assertEquals(listOf("loe-3.1"), subscriber.subscribeCalls)
+        }
+
+    @Test
+    fun topicSyncFailureDoesNotFailRefresh() =
+        runTest {
+            val store = ScheduleStore(db, clock)
+            val places = PlaceRepository(db, clock)
+            db.placeDao().insert(place(1, "Дім", "3.1"))
+            store.apply(version(today, LocalDateTime(2026, 12, 15, 21, 32), "3.1" to HOME_TODAY).groupSchedules())
+            val moved = listOf(TimeRange(360, 570), TimeRange(1020, 1230))
+            val republishedAt = LocalDateTime(2026, 12, 16, 14, 20)
+            val body = scheduleBody(now - 1.minutes, version(today, republishedAt, "3.1" to moved))
+            val http =
+                HttpClient(
+                    MockEngine { respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) },
+                )
+            val sync =
+                SyncEngine(ServerApi(http, "https://server.test", "outages-android/test"), FallbackReaders { null }, store, places, clock)
+            val received = mutableListOf<List<AppliedChange>>()
+            val dispatcher = ChangeDispatcher(setOf(ChangeListener { received += it }))
+            val subscriber = FakeTopicSubscriber().apply { failOn = "loe-3.1" }
+            val worker = refreshWorker(sync, dispatcher, topicSync(places, subscriber, pushEnabled = true))
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.success(), result)
+            assertEquals(listOf("loe-3.1"), subscriber.subscribeCalls)
             val change = AppliedChange.Changed(GroupSchedule("loe", "3.1", today, republishedAt, moved), old = HOME_TODAY)
             assertEquals(listOf<List<AppliedChange>>(listOf(change)), received)
         }
@@ -160,7 +236,7 @@ class RefreshWorkerTest {
                     clock,
                 )
             val received = mutableListOf<List<AppliedChange>>()
-            val worker = refreshWorker(sync, ChangeDispatcher(setOf(ChangeListener { received += it })))
+            val worker = refreshWorker(sync, ChangeDispatcher(setOf(ChangeListener { received += it })), topicSync(places))
 
             val running = launch(Dispatchers.Default) { worker.doWork() }
             loeEntered.await()

@@ -17,6 +17,8 @@ import kotlinx.datetime.LocalDateTime
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import party.orlyk.outages.core.api.ApiJson
+import party.orlyk.outages.core.api.PushPayload
+import party.orlyk.outages.core.api.PushType
 import party.orlyk.outages.core.api.ScheduleResponse
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
@@ -24,6 +26,8 @@ import party.orlyk.outages.core.source.loe.LoeScheduleParser
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.db.Place
+import party.orlyk.outages.push.TopicSubscriber
+import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -101,3 +105,35 @@ fun scheduleBody(
     checkedAt: Instant?,
     vararg days: ScheduleVersion,
 ): String = ApiJson.json.encodeToString(ScheduleResponse(LoeSource.INFO, checkedAt, days.toList()))
+
+/** The push that announces [ranges] for [group] of [sourceId] on [date], published at [publishedAt]. */
+fun pushPayload(
+    type: PushType,
+    date: LocalDate,
+    publishedAt: LocalDateTime,
+    ranges: List<TimeRange>,
+    previous: List<TimeRange>? = null,
+    group: String = "3.1",
+    sourceId: String = LoeScheduleParser.SOURCE_ID,
+): PushPayload = PushPayload(type, sourceId, group, date, publishedAt, ranges, previous)
+
+/** A [TopicSubscriber] that records every call, in order, and throws an [IOException] on calls for [failOn]. */
+class FakeTopicSubscriber : TopicSubscriber {
+    var failOn: String? = null
+    val subscribeCalls = mutableListOf<String>()
+    val unsubscribeCalls = mutableListOf<String>()
+
+    override suspend fun subscribe(topic: String) {
+        subscribeCalls += topic
+        failIfAsked(topic)
+    }
+
+    override suspend fun unsubscribe(topic: String) {
+        unsubscribeCalls += topic
+        failIfAsked(topic)
+    }
+
+    private fun failIfAsked(topic: String) {
+        if (topic == failOn) throw IOException("cannot reach FCM for $topic")
+    }
+}

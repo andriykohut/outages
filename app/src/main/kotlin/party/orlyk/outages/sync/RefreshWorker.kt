@@ -2,6 +2,7 @@ package party.orlyk.outages.sync
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -18,16 +19,19 @@ import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.di.WorkerInstanceFactory
 import party.orlyk.outages.di.WorkerKey
+import party.orlyk.outages.push.TopicSync
 import java.util.concurrent.TimeUnit
 
 /**
- * Refreshes the schedules in the background and tells the change listeners what changed. It always succeeds: a
- * source that could not be read is tried again in the next period.
+ * Refreshes the schedules in the background and tells the change listeners what changed, then renews the topic
+ * subscriptions if they are due. It always succeeds: a source that could not be read, or a topic sync that failed, is
+ * tried again in the next period.
  */
 @AssistedInject
 class RefreshWorker(
@@ -35,10 +39,19 @@ class RefreshWorker(
     @Assisted params: WorkerParameters,
     private val sync: SyncEngine,
     private val dispatcher: ChangeDispatcher,
+    private val topicSync: TopicSync,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         // Changes are committed before they are dispatched, and a re-apply reports nothing, so a stop in between would lose them.
         withContext(NonCancellable) { dispatcher.dispatch(sync.refresh().changes) }
+        // Network work, so unlike the dispatch above it stays cancellable.
+        try {
+            topicSync.syncIfDue()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Topic sync failed; the next refresh tries again", e)
+        }
         return Result.success()
     }
 
@@ -46,6 +59,10 @@ class RefreshWorker(
     @ContributesIntoMap(AppScope::class, binding<WorkerInstanceFactory<*>>())
     @AssistedFactory
     interface Factory : WorkerInstanceFactory<RefreshWorker>
+
+    private companion object {
+        const val TAG = "RefreshWorker"
+    }
 }
 
 /** Schedules [RefreshWorker]. */
