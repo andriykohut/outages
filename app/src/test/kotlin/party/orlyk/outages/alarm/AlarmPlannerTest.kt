@@ -1,5 +1,6 @@
 package party.orlyk.outages.alarm
 
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import org.junit.Test
@@ -74,6 +75,17 @@ class AlarmPlannerTest {
     }
 
     @Test
+    fun headsUpThatCameDueAndNotStartedIsKeptUntilHandled() {
+        val at = Instant.parse("2026-12-16T14:00:00Z")
+        val seenAt = Instant.parse("2026-12-16T14:01:00Z")
+        val handledBefore = Instant.parse("2026-12-16T13:56:00Z")
+
+        assertEquals(listOf(at), AlarmPlanner.headsUps(seenAt, days(HOME_TODAY), handledBefore).map { it.at })
+        assertEquals(emptyList(), AlarmPlanner.headsUps(seenAt, days(HOME_TODAY), handledUntil = at))
+        assertEquals(emptyList(), AlarmPlanner.headsUps(Instant.parse("2026-12-16T14:30:00Z"), days(HOME_TODAY), handledBefore))
+    }
+
+    @Test
     fun unknownTodaySkipsThePlace() {
         assertEquals(emptyList(), AlarmPlanner.headsUps(now, days(today = null, tomorrow = HOME_TOMORROW)))
     }
@@ -117,10 +129,38 @@ class AlarmPlannerTest {
         )
         assertEquals(
             Instant.parse("2026-12-17T05:00:00Z"),
-            AlarmPlanner.nextSummary(Instant.parse("2026-12-16T05:00:00Z"), settings, Kyiv.zone),
+            AlarmPlanner.nextSummary(Instant.parse("2026-12-16T05:00:00Z"), settings, Kyiv.zone, lastSummaryDate = LocalDate(2026, 12, 16)),
         )
         assertEquals(Instant.parse("2026-12-17T07:00:00Z"), AlarmPlanner.nextSummary(now, settings, TimeZone.UTC))
         assertNull(AlarmPlanner.nextSummary(now, settings.copy(morningSummary = false), Kyiv.zone))
+    }
+
+    @Test
+    fun summaryStillDueInsideTheWindowUntilItIsShown() {
+        val settings = Settings()
+        val quietEnd = Instant.parse("2026-12-16T05:00:00Z")
+        val tenPast = Instant.parse("2026-12-16T05:10:00Z")
+
+        assertEquals(quietEnd, AlarmPlanner.nextSummary(tenPast, settings, Kyiv.zone))
+        assertEquals(quietEnd, AlarmPlanner.nextSummary(tenPast, settings, Kyiv.zone, lastSummaryDate = LocalDate(2026, 12, 15)))
+        assertEquals(
+            Instant.parse("2026-12-17T05:00:00Z"),
+            AlarmPlanner.nextSummary(tenPast, settings, Kyiv.zone, lastSummaryDate = LocalDate(2026, 12, 16)),
+        )
+    }
+
+    @Test
+    fun summaryIsNotDueAfterTheWindow() {
+        val settings = Settings()
+
+        assertEquals(
+            Instant.parse("2026-12-16T05:00:00Z"),
+            AlarmPlanner.nextSummary(Instant.parse("2026-12-16T06:59:59Z"), settings, Kyiv.zone),
+        )
+        assertEquals(
+            Instant.parse("2026-12-17T05:00:00Z"),
+            AlarmPlanner.nextSummary(Instant.parse("2026-12-16T07:00:00Z"), settings, Kyiv.zone),
+        )
     }
 
     @Test

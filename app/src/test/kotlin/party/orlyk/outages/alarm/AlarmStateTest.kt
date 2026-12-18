@@ -1,0 +1,47 @@
+package party.orlyk.outages.alarm
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.time.Instant
+
+class AlarmStateTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private fun state() = AlarmState(PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("t.preferences_pb") }))
+
+    @Test
+    fun nothingIsHandledToStartWith() =
+        runTest {
+            assertEquals(HandledAlarms(headsUpsHandledUntil = null, lastSummaryDate = null), state().read())
+        }
+
+    @Test
+    fun handledHeadsUpsOnlyMoveForward() =
+        runTest {
+            val state = state()
+
+            assertNull(state.advanceHeadsUps(Instant.parse("2026-12-16T14:00:00Z")))
+            assertEquals(Instant.parse("2026-12-16T14:00:00Z"), state.advanceHeadsUps(Instant.parse("2026-12-16T13:00:00Z")))
+            assertEquals(Instant.parse("2026-12-16T14:00:00Z"), state.read().headsUpsHandledUntil)
+
+            assertEquals(Instant.parse("2026-12-16T14:00:00Z"), state.advanceHeadsUps(Instant.parse("2026-12-16T14:00:00.001Z")))
+            assertEquals(Instant.parse("2026-12-16T14:00:00.001Z"), state.read().headsUpsHandledUntil)
+        }
+
+    @Test
+    fun summaryDateRoundTrips() =
+        runTest {
+            val state = state()
+
+            state.recordSummary(LocalDate(2026, 12, 16))
+
+            assertEquals(LocalDate(2026, 12, 16), state.read().lastSummaryDate)
+        }
+}

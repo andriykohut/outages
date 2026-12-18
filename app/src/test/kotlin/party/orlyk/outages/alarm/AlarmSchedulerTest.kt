@@ -33,6 +33,7 @@ import party.orlyk.outages.testing.requestCode
 import party.orlyk.outages.testing.scheduledAlarms
 import party.orlyk.outages.testing.version
 import party.orlyk.outages.ui.state.AndroidSystemPermissions
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -58,14 +59,26 @@ class AlarmSchedulerTest {
     fun setUp() {
         db = inMemoryDatabase()
         places = PlaceRepository(db, clock)
-        val settings = SettingsStore(PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("t.preferences_pb") }))
-        scheduler = AlarmScheduler(application, places, settings, AndroidSystemPermissions(application), clock, DeviceZone { Kyiv.zone })
+        scheduler = scheduler(SettingsStore(dataStore()))
     }
 
     @After
     fun tearDown() {
         db.close()
     }
+
+    private fun scheduler(settings: SettingsStore) =
+        AlarmScheduler(
+            application,
+            places,
+            settings,
+            AndroidSystemPermissions(application),
+            clock,
+            DeviceZone { Kyiv.zone },
+            AlarmState(dataStore()),
+        )
+
+    private fun dataStore() = PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("${UUID.randomUUID()}.preferences_pb") })
 
     private val alarms: List<ScheduledAlarm> get() = application.scheduledAlarms()
 
@@ -157,16 +170,32 @@ class AlarmSchedulerTest {
     @Test
     fun noSummaryWhenSwitchedOff() =
         runTest {
-            val settings = SettingsStore(PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("off.preferences_pb") }))
+            val settings = SettingsStore(dataStore())
             settings.update { it.copy(morningSummary = false) }
-            val withoutSummary =
-                AlarmScheduler(application, places, settings, AndroidSystemPermissions(application), clock, DeviceZone { Kyiv.zone })
+            val withoutSummary = scheduler(settings)
 
             scheduler.reschedule()
             assertNotNull(alarm(AlarmKind.SUMMARY))
             withoutSummary.reschedule()
 
             assertNull(alarm(AlarmKind.SUMMARY))
+        }
+
+    @Test
+    fun aHeadsUpThatCameDueIsArmedForNowAndKeepsItsDueInstant() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            homeWithTodaysSchedule()
+            clock.now = Instant.parse("2026-12-16T13:56:00Z")
+            scheduler.reschedule()
+            clock.now = Instant.parse("2026-12-16T14:01:00Z")
+
+            scheduler.reschedule()
+
+            val headsUp = alarm(AlarmKind.HEADS_UP)!!
+            assertEquals(clock.now().toEpochMilliseconds(), headsUp.triggerAtMs)
+            assertEquals(ShadowAlarmManager.WINDOW_EXACT, headsUp.windowLengthMs)
+            assertEquals(headsUpAt.toEpochMilliseconds(), headsUp.intent.getLongExtra(AlarmKind.EXTRA_DUE_AT, 0))
         }
 
     @Test

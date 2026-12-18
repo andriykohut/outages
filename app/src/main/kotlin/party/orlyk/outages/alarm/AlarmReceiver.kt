@@ -7,11 +7,9 @@ import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.OutagesApp
-import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.di.AppGraph
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -28,7 +26,8 @@ private val BroadcastBudget = 8.seconds
  * plans: nothing is announced, and the alarms are planned again. Otherwise a heads-up alarm warns of the outages
  * that have come due and have not started, a summary alarm lists today's outages unless it is more than two hours
  * late, and a transition alarm tells the change listeners to redraw what shows the present. Each of them plans the
- * next alarms afterwards.
+ * next alarms afterwards, even when it fails to post, and records what it handled in [AlarmState] first so that the
+ * plan does not set the same alarm again.
  */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(
@@ -48,49 +47,54 @@ class AlarmReceiver : BroadcastReceiver() {
     ) {
         val now = clock.now()
         when {
-            now < dueAt -> {
-                alarmScheduler.reschedule()
-            }
-
-            kind == AlarmKind.TRANSITION -> {
-                changeDispatcher.dispatch()
-            }
-
-            else -> {
-                if (kind == AlarmKind.HEADS_UP) postHeadsUps(dueAt, now) else postSummary(dueAt, now)
-                alarmScheduler.reschedule()
-            }
+            now < dueAt -> alarmScheduler.reschedule()
+            kind == AlarmKind.TRANSITION -> changeDispatcher.dispatch()
+            kind == AlarmKind.HEADS_UP -> handleHeadsUps(dueAt, now)
+            else -> handleSummary(dueAt, now)
         }
     }
 
     /**
-     * Warns of every outage whose heads-up came due from [dueAt] up to [now] and that has not started. The alarm can
-     * go off late, and the heads-up of another place that came due in the meantime has no alarm of its own any more.
+     * Warns of every outage whose heads-up came due after the last one that was handled, up to [now], and that has
+     * not started. The alarm can go off late, and the heads-up of another place that came due in the meantime has no
+     * alarm of its own. The handled instant moves to [now] before anything is posted, outside the `try`: a post that
+     * fails must not be tried again, and a record that cannot be written must not plan the same alarm for [now] again.
+     * [dueAt] stands in for the record of a device that has none.
      */
-    private suspend fun AppGraph.postHeadsUps(
+    private suspend fun AppGraph.handleHeadsUps(
         dueAt: Instant,
         now: Instant,
     ) {
-        val justBeforeDue = dueAt - 1.milliseconds
-        val days = placeRepository.placeDays(kyivDate(justBeforeDue))
-        val placesById = days.associate { it.place.id to it.place }
-        AlarmPlanner
-            .headsUps(justBeforeDue, days)
-            .filter { it.at <= now && it.outage.start.toInstant(Kyiv.zone) > now }
-            .forEach { notifier.postHeadsUp(placesById.getValue(it.placeId), it.outage) }
+        val handledUntil = alarmState.advanceHeadsUps(now) ?: (dueAt - 1.milliseconds)
+        try {
+            val days = placeRepository.placeDays(kyivDate(now))
+            val placesById = days.associate { it.place.id to it.place }
+            AlarmPlanner
+                .headsUps(now, days, handledUntil)
+                .filter { it.at <= now }
+                .forEach { notifier.postHeadsUp(placesById.getValue(it.placeId), it.outage) }
+        } finally {
+            alarmScheduler.reschedule()
+        }
     }
 
-    private suspend fun AppGraph.postSummary(
+    /**
+     * Lists today's outages unless the summary is off, there are no places or it is [SummaryWindow] late. The summary
+     * of the date of [dueAt] is recorded before anything is posted, and whether or not one is: it is not due again.
+     */
+    private suspend fun AppGraph.handleSummary(
         dueAt: Instant,
         now: Instant,
     ) {
-        if (!settingsStore.current().morningSummary || now - dueAt >= StaleSummary) return
-        val days = placeRepository.placeDays(kyivDate(now))
-        if (days.isNotEmpty()) notifier.postSummary(days)
-    }
-
-    private companion object {
-        val StaleSummary = 2.hours
+        alarmState.recordSummary(dueAt.toLocalDateTime(zone.current()).date)
+        try {
+            if (settingsStore.current().morningSummary && now - dueAt < SummaryWindow) {
+                val days = placeRepository.placeDays(kyivDate(now))
+                if (days.isNotEmpty()) notifier.postSummary(days)
+            }
+        } finally {
+            alarmScheduler.reschedule()
+        }
     }
 }
 

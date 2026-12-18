@@ -60,8 +60,8 @@ internal fun alarmIntent(
         .putExtra(AlarmKind.EXTRA_DUE_AT, dueAt.toEpochMilliseconds())
 
 /**
- * Keeps the system's alarms in step with the stored schedules and settings: the next heads-up, the next morning summary
- * and the next transition.
+ * Keeps the system's alarms in step with the stored schedules, settings and [AlarmState]: the next heads-up, the next
+ * morning summary and the next transition.
  *
  * Heads-ups and summaries are set exact and allowed in Doze when the user has granted the permission for exact alarms.
  * Without it they are set by [AlarmPlanner.inexactTrigger] in stages, which are re-planned by [AlarmReceiver] until the
@@ -78,6 +78,7 @@ class AlarmScheduler(
     private val permissions: SystemPermissions,
     private val clock: Clock,
     private val zone: DeviceZone,
+    private val state: AlarmState,
 ) : ChangeListener {
     private val alarms = application.getSystemService(AlarmManager::class.java)
 
@@ -88,19 +89,32 @@ class AlarmScheduler(
 
     /**
      * Sets the alarm of each kind for the first instant ahead of it, and cancels the alarm of a kind that has none.
-     * Setting an alarm replaces the one of the same kind. It reads the places once and the settings once and makes no
-     * network call, so it is short enough to run where the caller cannot be cancelled.
+     * Setting an alarm replaces the one of the same kind.
+     *
+     * A heads-up or summary that came due but was not delivered yet is not ahead of [now] and is still set, for [now]:
+     * [AlarmState] tells which ones the receivers have handled. The first plan on a device records [now] as the instant
+     * up to which heads-ups are handled, so that the ones that are past by then are not posted late.
+     *
+     * It reads the places once, the settings once and the state once and makes no network call, so it is short
+     * enough to run where the caller cannot be cancelled.
      */
     suspend fun reschedule() =
         planning.withLock {
             val now = clock.now()
             val days = places.placeDays(kyivDate(now))
             val exactAllowed = permissions.canScheduleExactAlarms()
-            arm(AlarmKind.HEADS_UP, AlarmPlanner.headsUps(now, days).firstOrNull()?.at, now, exactAllowed)
-            arm(AlarmKind.SUMMARY, AlarmPlanner.nextSummary(now, settings.current(), zone.current()), now, exactAllowed)
+            val handled = state.read()
+            val handledUntil = handled.headsUpsHandledUntil ?: now.also { state.advanceHeadsUps(it) }
+            arm(AlarmKind.HEADS_UP, AlarmPlanner.headsUps(now, days, handledUntil).firstOrNull()?.at, now, exactAllowed)
+            val summary = AlarmPlanner.nextSummary(now, settings.current(), zone.current(), handled.lastSummaryDate)
+            arm(AlarmKind.SUMMARY, summary, now, exactAllowed)
             arm(AlarmKind.TRANSITION, AlarmPlanner.nextTransition(now, days), now, exactAllowed)
         }
 
+    /**
+     * Sets the alarm of [kind] to go off at [dueAt], or at [now] when [dueAt] has passed. The intent keeps [dueAt]
+     * either way, so the receiver knows which alarm it was.
+     */
     private fun arm(
         kind: AlarmKind,
         dueAt: Instant?,
@@ -112,25 +126,26 @@ class AlarmScheduler(
             return
         }
         val operation = PendingIntent.getBroadcast(application, kind.requestCode, alarmIntent(application, kind, dueAt), UpdateFlags)
-        val staged = AlarmPlanner.inexactTrigger(now, dueAt).toEpochMilliseconds()
+        val target = maxOf(dueAt, now)
+        val staged = AlarmPlanner.inexactTrigger(now, target).toEpochMilliseconds()
         when {
             kind == AlarmKind.TRANSITION -> alarms.set(AlarmManager.RTC, staged, operation)
-            exactAllowed -> setExact(dueAt, operation)
+            exactAllowed -> setExact(target, operation)
             else -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, staged, operation)
         }
     }
 
     /**
-     * Sets the exact alarm. Only [reschedule] calls it, and only after [SystemPermissions.canScheduleExactAlarms]
+     * Sets the exact alarm for [target]. Only [reschedule] calls it, and only after [SystemPermissions.canScheduleExactAlarms]
      * answered yes; the user can still revoke the permission before the call, and the periodic refresh then sets the
      * alarm again through [reschedule].
      */
     private fun setExact(
-        dueAt: Instant,
+        target: Instant,
         operation: PendingIntent,
     ) {
         try {
-            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueAt.toEpochMilliseconds(), operation)
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, target.toEpochMilliseconds(), operation)
         } catch (e: SecurityException) {
             Log.w(TAG, "The permission for exact alarms was revoked while setting an alarm", e)
         }

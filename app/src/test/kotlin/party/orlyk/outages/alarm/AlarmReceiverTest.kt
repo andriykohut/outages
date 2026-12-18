@@ -15,6 +15,7 @@ import dev.zacsweers.metro.createGraphFactory
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.toJavaZoneId
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -22,13 +23,18 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm
+import org.robolectric.shadows.ShadowNotificationManager
 import party.orlyk.outages.OutagesApp
+import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.data.groupSchedules
 import party.orlyk.outages.di.AppGraph
 import party.orlyk.outages.notify.Channels
 import party.orlyk.outages.testing.HOME_TODAY
+import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MutableClock
 import party.orlyk.outages.testing.TestOutagesApp
 import party.orlyk.outages.testing.WORK_TODAY
@@ -40,9 +46,11 @@ import party.orlyk.outages.testing.scheduledAlarms
 import party.orlyk.outages.testing.version
 import java.io.OutputStream
 import java.io.PrintStream
+import java.util.TimeZone
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -58,14 +66,17 @@ class AlarmReceiverTest {
     private val headsUpAt = Instant.parse("2026-12-16T14:00:00Z")
     private val summaryAt = Instant.parse("2026-12-16T05:00:00Z")
     private val notifications = app.getSystemService(NotificationManager::class.java)
+    private lateinit var deviceZone: TimeZone
 
     /**
      * The work that the application queued when it started would read the network, so it is cancelled, and the work
      * queued from here on goes to a WorkManager that runs nothing by itself. A graph on the test's clock replaces the
-     * application's own.
+     * application's own, and the device is in Kyiv, as quiet hours and the summary follow the device's zone.
      */
     @Before
     fun setUp() {
+        deviceZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone(Kyiv.zone.toJavaZoneId()))
         val startedByTheApplication = WorkManagerImpl.getInstance(app)
         startedByTheApplication.cancelAllWork().result.get()
         startedByTheApplication.closeDatabase()
@@ -76,6 +87,7 @@ class AlarmReceiverTest {
 
     @After
     fun tearDown() {
+        TimeZone.setDefault(deviceZone)
         app.graph.database.close()
         WorkManagerImpl.getInstance(app).closeDatabase()
         WorkManagerImpl.setDelegate(null)
@@ -97,6 +109,16 @@ class AlarmReceiverTest {
                 app.graph.placeRepository.add(name, "loe", group, changeAlerts = true, headsUpMinutes = lead)
             }
         }
+
+    private fun seedTomorrow() =
+        runBlocking {
+            val published = LocalDateTime(2026, 12, 16, 8, 0)
+            app.graph.scheduleStore.apply(version(LocalDate(2026, 12, 17), published, "3.1" to HOME_TOMORROW).groupSchedules())
+        }
+
+    private fun reschedule() = runBlocking { app.graph.alarmScheduler.reschedule() }
+
+    private fun dueAtOf(alarm: ScheduledAlarm) = Instant.fromEpochMilliseconds(alarm.intent.getLongExtra(AlarmKind.EXTRA_DUE_AT, 0))
 
     /** Delivers [intent] through the manifest, as the system would, and waits for the work that the receiver handed off. */
     private fun deliver(intent: Intent) {
@@ -232,6 +254,96 @@ class AlarmReceiverTest {
     }
 
     @Test
+    fun rescheduleInDeliveryWindowKeepsHeadsUp() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        seed(Triple("Дім", "3.1", 30))
+        clock.now = Instant.parse("2026-12-16T13:56:00Z")
+        reschedule()
+        clock.now = Instant.parse("2026-12-16T14:01:00Z")
+
+        reschedule()
+
+        val armed = alarm(AlarmKind.HEADS_UP)!!
+        assertEquals(headsUpAt, dueAtOf(armed))
+        assertTrue(armed.triggerAtMs <= clock.now().toEpochMilliseconds())
+        deliver(armed.intent)
+        assertEquals(1, posted.size)
+        assertEquals("Дім · 3.1: світло вимкнуть о 16:30", title(posted.single()))
+    }
+
+    @Test
+    fun handledHeadsUpNotPostedTwice() {
+        seed(Triple("Дім", "3.1", 30))
+        seedTomorrow()
+        reschedule()
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = headsUpAt)
+        assertEquals(1, posted.size)
+        notifications.cancelAll()
+        clock.now = Instant.parse("2026-12-16T14:01:00Z")
+
+        reschedule()
+        deliver(alarmIntent(app, AlarmKind.HEADS_UP, headsUpAt))
+
+        assertEquals(emptyList(), posted)
+        assertEquals(Instant.parse("2026-12-17T01:00:00Z"), dueAtOf(alarm(AlarmKind.HEADS_UP)!!))
+    }
+
+    @Test
+    fun rescheduleAfterQuietEndKeepsTodaysSummary() {
+        seed(Triple("Дім", "3.1", 30))
+        clock.now = Instant.parse("2026-12-16T05:10:00Z")
+
+        reschedule()
+
+        val armed = alarm(AlarmKind.SUMMARY)!!
+        assertEquals(summaryAt, dueAtOf(armed))
+        assertEquals(clock.now().toEpochMilliseconds(), armed.triggerAtMs)
+        deliver(armed.intent)
+        assertEquals(Channels.SUMMARY, posted.single().channelId)
+        assertEquals(Instant.parse("2026-12-17T05:00:00Z"), dueAtOf(alarm(AlarmKind.SUMMARY)!!))
+    }
+
+    @Test
+    fun summaryThatPostsNothingIsNotDueAgain() {
+        fireAlarm(AlarmKind.SUMMARY, summaryAt, at = summaryAt + 5.seconds)
+
+        assertEquals(emptyList(), posted)
+        assertEquals(Instant.parse("2026-12-17T05:00:00Z"), dueAtOf(alarm(AlarmKind.SUMMARY)!!))
+    }
+
+    @Test
+    fun firstPlanDoesNotPostPastHeadsUps() {
+        seed(Triple("Дім", "3.1", 30))
+        clock.now = Instant.parse("2026-12-16T14:10:00Z")
+
+        reschedule()
+
+        assertNull(alarm(AlarmKind.HEADS_UP), "the heads-up for 14:00Z is past")
+        deliver(alarmIntent(app, AlarmKind.HEADS_UP, headsUpAt))
+        assertEquals(emptyList(), posted)
+    }
+
+    @Test
+    @Config(shadows = [FailingNotificationManager::class])
+    fun throwingPostDoesNotLoop() {
+        seed(Triple("Дім", "3.1", 30))
+        seedTomorrow()
+        reschedule()
+
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = headsUpAt)
+
+        assertEquals(
+            headsUpAt,
+            runBlocking {
+                app.graph.alarmState
+                    .read()
+                    .headsUpsHandledUntil
+            },
+        )
+        assertEquals(Instant.parse("2026-12-17T01:00:00Z"), dueAtOf(alarm(AlarmKind.HEADS_UP)!!), "the plan ran and moved on")
+    }
+
+    @Test
     fun permissionGrantReschedules() {
         seed(Triple("Дім", "3.1", 30))
         ShadowAlarmManager.setCanScheduleExactAlarms(false)
@@ -295,4 +407,15 @@ class AlarmReceiverTest {
         assertTrue(Manifest.permission.RECEIVE_BOOT_COMPLETED in requested)
         assertFalse(Manifest.permission.USE_EXACT_ALARM in requested)
     }
+}
+
+/** A notification manager whose `notify` fails, as it does when the system's notification service has died. */
+@Implements(NotificationManager::class)
+class FailingNotificationManager : ShadowNotificationManager() {
+    @Implementation
+    protected override fun notify(
+        tag: String?,
+        id: Int,
+        notification: Notification,
+    ): Unit = throw IllegalStateException("The notification service is gone")
 }

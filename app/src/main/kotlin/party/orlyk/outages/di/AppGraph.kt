@@ -32,6 +32,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.datetime.TimeZone
 import party.orlyk.outages.BuildConfig
 import party.orlyk.outages.alarm.AlarmScheduler
+import party.orlyk.outages.alarm.AlarmState
 import party.orlyk.outages.core.source.loe.LoeClient
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.ChangeDispatcher
@@ -86,6 +87,10 @@ interface AppGraph : ViewModelGraph {
     val changeDispatcher: ChangeDispatcher
 
     val alarmScheduler: AlarmScheduler
+
+    val alarmState: AlarmState
+
+    val zone: DeviceZone
 
     val notifier: Notifier
 
@@ -184,6 +189,12 @@ interface AppGraph : ViewModelGraph {
     @Named("pushState")
     fun pushStateDataStore(application: Application): DataStore<Preferences> =
         PreferenceDataStoreFactory.create(produceFile = { application.preferencesDataStoreFile("push_state") })
+
+    @Provides
+    @SingleIn(AppScope::class)
+    @Named("alarmState")
+    fun alarmStateDataStore(application: Application): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(produceFile = { application.preferencesDataStoreFile("alarm_state") })
 
     @DependencyGraph.Factory
     fun interface Factory {
