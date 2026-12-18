@@ -14,9 +14,8 @@ Towards LOE the server identifies itself with its own User-Agent, sends one requ
 
 - `core/`: a Kotlin library shared by the server and the Android app. It holds the schedule model, the plug-in interface for schedule sources, the Lvivoblenergo source with its strict parser, the per-group comparison of two schedules, and the JSON models of the HTTP API and the push messages.
 - `server/`: a Ktor server, built as a GraalVM native image. It polls Lvivoblenergo, stores every published version for twelve months in SQLite, serves the current schedules over a small read-only HTTP API, and sends Firebase Cloud Messaging pushes.
+- `app/`: the Android app, built with Jetpack Compose and the Metro dependency injection framework. It will show the schedules of the places you add and notify you when they change; so far it holds the build setup and a placeholder screen.
 - `docs/design/`: the approved mockups of the app.
-
-The Android app is not here yet; it comes next.
 
 ## Build and test
 
@@ -26,7 +25,9 @@ You need JDK 21. Gradle uses an installed JDK 21 and does not download one.
 ./gradlew check
 ```
 
-This runs the tests of both modules and the ktlint formatting check; `./gradlew ktlintFormat` fixes most formatting problems.
+This runs the tests of all three modules, the Android lint and the ktlint formatting check; `./gradlew ktlintFormat` fixes most formatting problems.
+
+Building the app needs the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `local.properties`). `app/google-services.json`, your Firebase project's client configuration, is optional: without it the app builds and runs but gets no push. To work on the server alone, add `-Poutages.serverOnly=true` to skip the app.
 
 ## Run the server
 

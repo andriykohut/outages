@@ -10,8 +10,11 @@ COPY --from=jdk21 /opt/java/openjdk /opt/jdk21
 RUN mkdir /data
 WORKDIR /src
 COPY . .
+# outages.serverOnly keeps Gradle from configuring the Android modules, whose directories the build context drops and
+# whose SDK this image lacks.
 RUN --mount=type=cache,target=/root/.gradle \
-    ./gradlew :server:nativeCompile --no-daemon -Dorg.gradle.java.installations.paths=/opt/jdk21
+    ./gradlew :server:nativeCompile --no-daemon -Poutages.serverOnly=true \
+        -Dorg.gradle.java.installations.paths=/opt/jdk21
 
 FROM gcr.io/distroless/base-debian12:nonroot
 COPY --from=build /src/server/build/native/nativeCompile/outages-server /src/server/build/native/nativeCompile/libsqlitejdbc.so /app/

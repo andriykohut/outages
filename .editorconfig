@@ -3,3 +3,10 @@ root = true
 # Holds GroupChange together with the diff() and describe() functions, so it is named after the topic, not the class.
 [core/src/main/kotlin/party/orlyk/outages/core/diff/ScheduleDiff.kt]
 ktlint_standard_filename = disabled
+
+# Compose function names are PascalCase, and so are its top-level values such as LightColors. The files are named after
+# their topic, such as Outages.kt and Colors.kt, not after one class.
+[app/**.kt]
+ktlint_function_naming_ignore_when_annotated_with = Composable
+ktlint_property_naming_constant_naming = pascal_case
+ktlint_standard_filename = disabled

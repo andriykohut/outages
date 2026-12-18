@@ -20,4 +20,14 @@ jobs:
         with:
           # The MIT-licensed provider on top of actions/cache, not the proprietary default one.
           cache-provider: basic
-      - run: ./gradlew check
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+      # The Roborazzi goldens are recorded on the developer's machine and Roborazzi does not promise identical rendering
+      # across operating systems, so CI runs the screenshot tests without comparing them.
+      - run: ./gradlew check -Proborazzi.test.verify=false
+      # CI has no app/google-services.json: the build must work without it.
+      - run: ./gradlew :app:assembleDebug
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
