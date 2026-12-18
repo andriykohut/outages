@@ -2,22 +2,24 @@ package party.orlyk.outages.di
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.TestListenableWorkerBuilder
 import dev.zacsweers.metro.createGraphFactory
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalTime
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import party.orlyk.outages.sync.RefreshWorker
 import party.orlyk.outages.testing.MutableClock
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
 class AppGraphTest {
-    private val graph =
-        createGraphFactory<AppGraph.Factory>()
-            .create(ApplicationProvider.getApplicationContext<Application>(), MutableClock(Instant.parse("2026-12-16T12:05:00Z")))
+    private val application = ApplicationProvider.getApplicationContext<Application>()
+    private val graph = createGraphFactory<AppGraph.Factory>().create(application, MutableClock(Instant.parse("2026-12-16T12:05:00Z")))
 
     @Test
     fun storesAreSingletons() {
@@ -48,4 +50,11 @@ class AppGraphTest {
         runTest {
             graph.changeDispatcher.dispatch()
         }
+
+    @Test
+    fun workerFactoryBuildsRefreshWorker() {
+        val worker = TestListenableWorkerBuilder<RefreshWorker>(application).setWorkerFactory(graph.workerFactory).build()
+
+        assertIs<RefreshWorker>(worker)
+    }
 }

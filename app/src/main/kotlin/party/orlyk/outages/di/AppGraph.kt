@@ -1,6 +1,7 @@
 package party.orlyk.outages.di
 
 import android.app.Application
+import android.content.Context
 import android.content.res.Resources
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -8,6 +9,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.lifecycle.ViewModel
 import androidx.room3.Room
+import androidx.work.WorkerFactory
+import com.google.firebase.FirebaseApp
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.DependencyGraph
@@ -25,6 +28,8 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import kotlinx.datetime.TimeZone
 import party.orlyk.outages.BuildConfig
+import party.orlyk.outages.core.source.loe.LoeClient
+import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.data.ChangeListener
 import party.orlyk.outages.data.PlaceRepository
@@ -34,6 +39,9 @@ import party.orlyk.outages.data.db.GroupDayDao
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.db.PlaceDao
 import party.orlyk.outages.data.db.SourceSyncDao
+import party.orlyk.outages.sync.FallbackReaders
+import party.orlyk.outages.sync.PushAvailability
+import party.orlyk.outages.sync.RefreshScheduler
 import kotlin.reflect.KClass
 import kotlin.time.Clock
 
@@ -68,8 +76,15 @@ interface AppGraph : ViewModelGraph {
 
     val changeDispatcher: ChangeDispatcher
 
+    val refreshScheduler: RefreshScheduler
+
+    val workerFactory: WorkerFactory
+
     @Provides
     fun deviceZone(): DeviceZone = DeviceZone { TimeZone.currentSystemDefault() }
+
+    @Provides
+    fun context(application: Application): Context = application
 
     @Provides
     fun resources(application: Application): Resources = application.resources
@@ -90,6 +105,24 @@ interface AppGraph : ViewModelGraph {
     @Provides
     @Named("userAgent")
     fun userAgentValue(): String = userAgent(BuildConfig.VERSION_NAME, BuildConfig.REPOSITORY_URL)
+
+    @Provides
+    @Named("serverUrl")
+    fun serverUrl(): String = BuildConfig.SERVER_URL
+
+    /** One source for the whole app: it caches the ids of LOE's menu items, which it looks up when they change. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun loeSource(
+        http: HttpClient,
+        @Named("userAgent") userAgent: String,
+    ): LoeSource = LoeSource(LoeClient(http, userAgent))
+
+    @Provides
+    fun fallbackReaders(loe: LoeSource): FallbackReaders = FallbackReaders { sourceId -> loe.takeIf { sourceId == LoeSource.INFO.id } }
+
+    @Provides
+    fun pushAvailability(application: Application): PushAvailability = PushAvailability { FirebaseApp.getApps(application).isNotEmpty() }
 
     /** Everything that reacts to a change; empty until some feature contributes a listener. */
     @Multibinds(allowEmpty = true)

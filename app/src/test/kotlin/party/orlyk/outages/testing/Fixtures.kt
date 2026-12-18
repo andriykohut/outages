@@ -5,9 +5,12 @@ import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import party.orlyk.outages.core.api.ApiJson
+import party.orlyk.outages.core.api.ScheduleResponse
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.loe.LoeScheduleParser
+import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.db.Place
 import kotlin.time.Clock
@@ -51,3 +54,9 @@ fun version(
 /** An empty database that lives in memory; the caller closes it. */
 fun inMemoryDatabase(): OutagesDatabase =
     Room.inMemoryDatabaseBuilder<OutagesDatabase>(ApplicationProvider.getApplicationContext<Context>()).build()
+
+/** The JSON that the server answers a schedule request with: the LOE [days], the source last read at [checkedAt]. */
+fun scheduleBody(
+    checkedAt: Instant?,
+    vararg days: ScheduleVersion,
+): String = ApiJson.json.encodeToString(ScheduleResponse(LoeSource.INFO, checkedAt, days.toList()))

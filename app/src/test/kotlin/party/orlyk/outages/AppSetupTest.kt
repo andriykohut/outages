@@ -1,14 +1,22 @@
 package party.orlyk.outages
 
+import android.app.Application
+import android.content.ComponentName
+import android.content.pm.PackageManager
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import party.orlyk.outages.di.MetroWorkerFactory
 import party.orlyk.outages.di.userAgent
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 class AppSetupTest {
@@ -32,5 +40,27 @@ class AppSetupTest {
                 assertSame(graph.httpClient, graph.httpClient)
             }
         }
+    }
+
+    @Test
+    @Config(application = OutagesApp::class)
+    fun workManagerConfigurationUsesTheGraphsWorkerFactory() {
+        val app = ApplicationProvider.getApplicationContext<OutagesApp>()
+
+        assertIs<MetroWorkerFactory>(app.workManagerConfiguration.workerFactory)
+    }
+
+    @Test
+    fun manifestLeavesWorkManagerToTheApplication() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val provider = ComponentName(context, "androidx.startup.InitializationProvider")
+        val initializers =
+            context.packageManager
+                .getProviderInfo(provider, PackageManager.GET_META_DATA)
+                .metaData
+                .keySet()
+
+        assertFalse("androidx.work.WorkManagerInitializer" in initializers, "WorkManager would start before the graph exists")
+        assertTrue(initializers.isNotEmpty(), "the other androidx.startup initializers must stay")
     }
 }
