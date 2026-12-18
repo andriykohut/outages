@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,7 +28,8 @@ import party.orlyk.outages.ui.theme.relief
 /**
  * A choice of one of a few [options], side by side in a shallow track. The option at index
  * [selected] is a raised key with a tick and bold text, so it reads without colour. Each tab is
- * as wide as its label needs, and the tabs share any width that is left equally.
+ * as wide as its label needs. In a wider track the tabs share the spare width equally; in a
+ * narrower one they shrink in proportion and cut their labels with an ellipsis.
  */
 @Composable
 fun SegmentedTabs(
@@ -46,10 +48,16 @@ fun SegmentedTabs(
     ) { tabs, constraints ->
         val height = tabs.maxOfOrNull { it.minIntrinsicHeight(constraints.maxWidth) } ?: 0
         val natural = tabs.map { it.maxIntrinsicWidth(height) }
-        val spare = if (constraints.hasBoundedWidth) (constraints.maxWidth - natural.sum()).coerceAtLeast(0) else 0
-        val share = if (tabs.isEmpty()) 0 else spare / tabs.size
-        val placeables = tabs.mapIndexed { index, tab -> tab.measure(Constraints.fixed(natural[index] + share, height)) }
-        layout(placeables.sumOf { it.width }.coerceIn(constraints.minWidth, constraints.maxWidth), height) {
+        val needed = natural.sum()
+        val width = needed.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val widths =
+            when {
+                tabs.isEmpty() -> natural
+                width >= needed -> natural.map { it + (width - needed) / tabs.size }
+                else -> natural.map { it * width / needed }
+            }
+        val placeables = tabs.mapIndexed { index, tab -> tab.measure(Constraints.fixed(widths[index], height)) }
+        layout(width, height) {
             var x = 0
             for (placeable in placeables) {
                 placeable.placeRelative(x, 0)
@@ -80,6 +88,7 @@ private fun Tab(
             text,
             style = OutagesTheme.type.body.copy(fontSize = 13.5.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
             color = { if (selected) colors.ink else colors.ink2 },
+            overflow = TextOverflow.Ellipsis,
             maxLines = 1,
         )
     }

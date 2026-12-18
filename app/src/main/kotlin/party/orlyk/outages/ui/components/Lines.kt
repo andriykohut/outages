@@ -96,17 +96,14 @@ fun Line(
 ) {
     val colors = OutagesTheme.colors
     val type = OutagesTheme.type
+    val press =
+        if (onClick != null) {
+            Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+        } else {
+            Modifier
+        }
     Row(
-        (
-            if (onClick !=
-                null
-            ) {
-                Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
-            } else {
-                Modifier
-            }
-        ).padding(vertical = 10.dp)
-            .heightIn(min = 58.dp),
+        press.padding(vertical = 10.dp).heightIn(min = 58.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -32,13 +35,18 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 import party.orlyk.outages.R
 import party.orlyk.outages.testing.HOME_TODAY
+import party.orlyk.outages.ui.theme.DarkColors
 import party.orlyk.outages.ui.theme.OutagesIcons
 import party.orlyk.outages.ui.theme.OutagesTheme
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
+// Native graphics measure text as a device does, which the tests of layout depend on.
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DayBarTest {
     @get:Rule
     val compose = createComposeRule()
@@ -147,6 +155,15 @@ class DayBarTest {
     }
 
     @Test
+    fun insetFieldIsReadWithItsLabel() {
+        compose.setContent {
+            OutagesTheme { InsetField("Name", "Home", onValueChange = {}) }
+        }
+
+        compose.onNode(hasSetTextAction()).assertTextContains("Name")
+    }
+
+    @Test
     fun insetFieldTakesAValueSetFromOutside() {
         var value by mutableStateOf("Home")
         compose.setContent {
@@ -186,5 +203,32 @@ class DayBarTest {
 
         compose.onNodeWithContentDescription("Edit").assertWidthIsEqualTo(40.dp).assertLeftPositionInRootIsEqualTo(258.dp)
         compose.onNodeWithText("3.1").assertIsDisplayed()
+    }
+
+    @Test
+    fun themeGivesTextSelectionItsInk() {
+        var selection: TextSelectionColors? = null
+        compose.setContent {
+            OutagesTheme(dark = true) { selection = LocalTextSelectionColors.current }
+        }
+
+        compose.runOnIdle { assertEquals(DarkColors.ink, selection?.handleColor) }
+    }
+
+    @Test
+    fun tabsShrinkIntoATrackTooNarrowForTheirLabels() {
+        compose.setContent {
+            OutagesTheme {
+                SegmentedTabs(
+                    listOf("Schedule changes", "Statistics", "Something else"),
+                    selected = 0,
+                    onSelect = {},
+                    Modifier.width(200.dp),
+                )
+            }
+        }
+
+        val lastTab = compose.onNodeWithText("Something else").getUnclippedBoundsInRoot()
+        assertTrue(lastTab.right <= 196.dp, "the last tab ends at ${lastTab.right}, outside the 4 dp rim of a 200 dp track")
     }
 }
