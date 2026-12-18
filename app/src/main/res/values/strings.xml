@@ -53,6 +53,10 @@
     <string name="notif_summary_title">Сьогодні без світла</string>
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">графік ще не отримано</string>
+    <string name="channel_changes">Зміни графіка</string>
+    <string name="channel_published">Опублікований графік</string>
+    <string name="channel_heads_up">Попередження про відключення</string>
+    <string name="channel_summary">Ранкове зведення</string>
 
     <string name="default_place_first">Дім</string>
     <string name="default_place_n">Місце %1$d</string>

@@ -1,17 +1,25 @@
 package party.orlyk.outages.di
 
+import android.Manifest
 import android.app.Application
+import android.app.NotificationManager
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.TestListenableWorkerBuilder
 import dev.zacsweers.metro.createGraphFactory
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import party.orlyk.outages.data.AppliedChange
+import party.orlyk.outages.data.GroupSchedule
 import party.orlyk.outages.sync.RefreshWorker
+import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MutableClock
 import party.orlyk.outages.ui.state.MainViewModel
 import party.orlyk.outages.ui.state.PlaceFlowViewModel
@@ -54,6 +62,19 @@ class AppGraphTest {
     fun dispatchWithoutListenersIsANoOp() =
         runTest {
             graph.changeDispatcher.dispatch()
+        }
+
+    @Test
+    fun theChangeNotifierAlertsThroughTheDispatcher() =
+        runTest {
+            shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            graph.placeRepository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30)
+            val schedule = GroupSchedule("loe", "3.1", LocalDate(2026, 12, 17), LocalDateTime(2026, 12, 16, 14, 0), HOME_TOMORROW)
+
+            graph.changeDispatcher.dispatch(listOf(AppliedChange.Changed(schedule, old = emptyList())))
+
+            assertEquals(1, shadowOf(application.getSystemService(NotificationManager::class.java)).size())
+            graph.database.close()
         }
 
     @Test
