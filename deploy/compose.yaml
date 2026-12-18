@@ -1,0 +1,19 @@
+# Arcane project `outages` on the Hetzner box: /root/appdata/arcane/projects/outages/compose.yaml.
+# The box's conventions apply: named volumes or absolute host paths only, and the
+# app port bound to loopback for Caddy.
+services:
+  outages-server:
+    image: ghcr.io/andriykohut/outages/server:latest
+    container_name: outages-server
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:3005:8080"
+    volumes:
+      # A fresh named volume takes /data's nonroot (65532) ownership from the image.
+      - outages-data:/data
+      # Owned by 65532:65532, mode 0400, so the container's nonroot user can read it.
+      - /root/appdata/outages/fcm-service-account.json:/run/secrets/fcm-service-account.json:ro
+
+volumes:
+  outages-data:
