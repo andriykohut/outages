@@ -16,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import party.orlyk.outages.alarm.AlarmKind
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.GroupSchedule
 import party.orlyk.outages.push.TopicSyncListener
@@ -23,11 +24,13 @@ import party.orlyk.outages.push.TopicSyncWorker
 import party.orlyk.outages.sync.RefreshWorker
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MutableClock
+import party.orlyk.outages.testing.alarmOf
 import party.orlyk.outages.ui.state.MainViewModel
 import party.orlyk.outages.ui.state.PlaceFlowViewModel
 import party.orlyk.outages.ui.state.SettingsViewModel
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -62,9 +65,13 @@ class AppGraphTest {
         }
 
     @Test
-    fun dispatchWithoutListenersIsANoOp() =
+    fun dispatchWithoutChangesPostsNothingAndPlansTheAlarms() =
         runTest {
             graph.changeDispatcher.dispatch()
+
+            assertEquals(0, shadowOf(application.getSystemService(NotificationManager::class.java)).size())
+            assertNotNull(application.alarmOf(AlarmKind.SUMMARY))
+            graph.database.close()
         }
 
     @Test
@@ -101,6 +108,12 @@ class AppGraphTest {
         val worker = TestListenableWorkerBuilder<TopicSyncWorker>(application).setWorkerFactory(graph.workerFactory).build()
 
         assertIs<TopicSyncWorker>(worker)
+    }
+
+    @Test
+    fun alarmSchedulerIsASingletonAndListensForChanges() {
+        assertSame(graph.alarmScheduler, graph.alarmScheduler)
+        assertTrue(graph.changeListeners.any { it === graph.alarmScheduler })
     }
 
     @Test

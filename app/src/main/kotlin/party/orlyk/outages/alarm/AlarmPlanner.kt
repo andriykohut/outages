@@ -1,0 +1,101 @@
+package party.orlyk.outages.alarm
+
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import party.orlyk.outages.core.model.Kyiv
+import party.orlyk.outages.data.PlaceDays
+import party.orlyk.outages.data.Settings
+import party.orlyk.outages.status.Outage
+import party.orlyk.outages.status.mergedOutages
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+/** The warning for [outage] of the place [placeId], due at the instant [at]. */
+data class HeadsUp(
+    val placeId: Long,
+    val at: Instant,
+    val outage: Outage,
+)
+
+/** The date in Kyiv at [instant]; the planner reads the days of [PlaceDays] as relative to it. */
+internal fun kyivDate(instant: Instant): LocalDate = instant.toLocalDateTime(Kyiv.zone).date
+
+/** What the alarms are set for, computed from the stored schedules. Nothing here reads the clock or the system. */
+object AlarmPlanner {
+    private val Margin = 5.minutes
+
+    /**
+     * The warnings still to come after [now], earliest first and by place id among equal instants: one per outage of
+     * each place, [place's lead][party.orlyk.outages.data.db.Place.headsUpMinutes] before it starts. [places] hold
+     * the days of Kyiv's date at [now]. A place whose today is unknown has none, because without today a midnight
+     * "start" cannot be told from the continuation of an outage. An outage across midnight is one outage, warned
+     * about once, before its first part.
+     */
+    fun headsUps(
+        now: Instant,
+        places: List<PlaceDays>,
+    ): List<HeadsUp> =
+        places
+            .flatMap { days ->
+                outagesOf(now, days).map { HeadsUp(days.place.id, it.start.toInstant(Kyiv.zone) - days.place.headsUpMinutes.minutes, it) }
+            }.filter { it.at > now }
+            .sortedWith(compareBy({ it.at }, { it.placeId }))
+
+    /** The next time after [now] that the clock in [zone] shows the end of quiet hours, or null when the summary is off. */
+    fun nextSummary(
+        now: Instant,
+        settings: Settings,
+        zone: TimeZone,
+    ): Instant? {
+        if (!settings.morningSummary) return null
+        val today = now.toLocalDateTime(zone).date
+        val todays = LocalDateTime(today, settings.quietEnd).toInstant(zone)
+        return if (todays > now) todays else LocalDateTime(today.plus(1, DateTimeUnit.DAY), settings.quietEnd).toInstant(zone)
+    }
+
+    /**
+     * The first instant after [now] at which what the widgets and the status line show can change: an outage starting
+     * or ending, or the next Kyiv midnight, when today becomes yesterday. Null when there are no [places] to show.
+     */
+    fun nextTransition(
+        now: Instant,
+        places: List<PlaceDays>,
+    ): Instant? {
+        if (places.isEmpty()) return null
+        val midnight = kyivDate(now).plus(1, DateTimeUnit.DAY).atStartOfDayIn(Kyiv.zone)
+        val boundaries = places.flatMap { days -> outagesOf(now, days).flatMap { listOf(it.start, it.end) } }
+        return (boundaries.map { it.toInstant(Kyiv.zone) } + midnight).filter { it > now }.min()
+    }
+
+    /**
+     * When to ask for an alarm that has to go off at [target] without the permission for exact alarms.
+     *
+     * `setAndAllowWhileIdle` may fire up to `min(0.75 × (trigger − now), 1 h)` late, so a far target is approached in
+     * stages. Each stage is placed so that even its latest firing is [Margin] before [target]; the alarm is then planned
+     * again from there, and once [target] is within [Margin] plus a minute it is asked for directly. The last alarm is
+     * therefore late by at most about 4.5 minutes.
+     */
+    fun inexactTrigger(
+        now: Instant,
+        target: Instant,
+    ): Instant {
+        val remaining = target - now
+        if (remaining <= Margin + 1.minutes) return target
+        val byRatio = now + (remaining - Margin) / 1.75
+        val byCap = target - Margin - 1.hours
+        return maxOf(byRatio, byCap)
+    }
+
+    /** The merged outages of [days] as seen from [now]; none when its today is unknown. */
+    private fun outagesOf(
+        now: Instant,
+        days: PlaceDays,
+    ): List<Outage> = days.today?.let { mergedOutages(kyivDate(now), it, days.tomorrow) }.orEmpty()
+}

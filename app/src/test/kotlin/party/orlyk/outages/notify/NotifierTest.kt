@@ -33,6 +33,7 @@ import party.orlyk.outages.status.Outage
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MutableClock
+import party.orlyk.outages.testing.TestOutagesApp
 import party.orlyk.outages.testing.WORK_TODAY
 import party.orlyk.outages.testing.place
 import kotlin.test.assertEquals
@@ -112,7 +113,7 @@ class NotifierTest {
     }
 
     @Test
-    @Config(application = OutagesApp::class)
+    @Config(application = TestOutagesApp::class)
     fun theApplicationCreatesChannelsOnStart() {
         val manager = ApplicationProvider.getApplicationContext<OutagesApp>().getSystemService(NotificationManager::class.java)
 

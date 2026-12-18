@@ -1,0 +1,185 @@
+package party.orlyk.outages.alarm
+
+import android.app.AlarmManager
+import android.app.Application
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm
+import party.orlyk.outages.core.model.Kyiv
+import party.orlyk.outages.data.PlaceRepository
+import party.orlyk.outages.data.ScheduleStore
+import party.orlyk.outages.data.SettingsStore
+import party.orlyk.outages.data.db.OutagesDatabase
+import party.orlyk.outages.data.groupSchedules
+import party.orlyk.outages.di.DeviceZone
+import party.orlyk.outages.testing.HOME_TODAY
+import party.orlyk.outages.testing.MutableClock
+import party.orlyk.outages.testing.alarmOf
+import party.orlyk.outages.testing.inMemoryDatabase
+import party.orlyk.outages.testing.intent
+import party.orlyk.outages.testing.requestCode
+import party.orlyk.outages.testing.scheduledAlarms
+import party.orlyk.outages.testing.version
+import party.orlyk.outages.ui.state.AndroidSystemPermissions
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+@RunWith(RobolectricTestRunner::class)
+class AlarmSchedulerTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val application = ApplicationProvider.getApplicationContext<Application>()
+    private val clock = MutableClock(Instant.parse("2026-12-16T12:05:00Z"))
+    private val today = LocalDate(2026, 12, 16)
+    private val headsUpAt = Instant.parse("2026-12-16T14:00:00Z")
+
+    private lateinit var db: OutagesDatabase
+    private lateinit var places: PlaceRepository
+    private lateinit var scheduler: AlarmScheduler
+
+    @Before
+    fun setUp() {
+        db = inMemoryDatabase()
+        places = PlaceRepository(db, clock)
+        val settings = SettingsStore(PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("t.preferences_pb") }))
+        scheduler = AlarmScheduler(application, places, settings, AndroidSystemPermissions(application), clock, DeviceZone { Kyiv.zone })
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    private val alarms: List<ScheduledAlarm> get() = application.scheduledAlarms()
+
+    private fun alarm(kind: AlarmKind): ScheduledAlarm? = application.alarmOf(kind)
+
+    private suspend fun homeWithTodaysSchedule() {
+        ScheduleStore(db, clock).apply(version(today, LocalDateTime(2026, 12, 16, 8, 0), "3.1" to HOME_TODAY).groupSchedules())
+        places.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30)
+    }
+
+    @Test
+    fun exactWhenAllowed() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            homeWithTodaysSchedule()
+
+            scheduler.reschedule()
+            scheduler.reschedule()
+
+            val headsUp = alarm(AlarmKind.HEADS_UP)!!
+            assertEquals(headsUpAt.toEpochMilliseconds(), headsUp.triggerAtMs)
+            assertEquals(ShadowAlarmManager.WINDOW_EXACT, headsUp.windowLengthMs)
+            assertEquals(AlarmManager.RTC_WAKEUP, headsUp.getType())
+            assertTrue(headsUp.isAllowWhileIdle)
+        }
+
+    @Test
+    @Config(sdk = [34])
+    fun inexactWhenDenied() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(false)
+            homeWithTodaysSchedule()
+
+            scheduler.reschedule()
+
+            val headsUp = alarm(AlarmKind.HEADS_UP)!!
+            val staged = AlarmPlanner.inexactTrigger(clock.now(), headsUpAt)
+            assertEquals(staged.toEpochMilliseconds(), headsUp.triggerAtMs)
+            assertTrue(staged < headsUpAt)
+            assertEquals(AlarmManager.RTC_WAKEUP, headsUp.getType())
+            assertTrue(headsUp.isAllowWhileIdle)
+            assertTrue(alarms.none { it.windowLengthMs == ShadowAlarmManager.WINDOW_EXACT }, "no exact alarm without the permission")
+        }
+
+    @Test
+    fun summaryFollowsTheSameRules() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+
+            scheduler.reschedule()
+
+            val summary = alarm(AlarmKind.SUMMARY)!!
+            assertEquals(Instant.parse("2026-12-17T05:00:00Z").toEpochMilliseconds(), summary.triggerAtMs)
+            assertEquals(ShadowAlarmManager.WINDOW_EXACT, summary.windowLengthMs)
+            assertEquals(AlarmManager.RTC_WAKEUP, summary.getType())
+            assertTrue(summary.isAllowWhileIdle)
+        }
+
+    @Test
+    fun transitionIsNeverExactAndNeverWakesTheDevice() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            homeWithTodaysSchedule()
+
+            scheduler.reschedule()
+
+            val transition = alarm(AlarmKind.TRANSITION)!!
+            val boundary = Instant.parse("2026-12-16T14:30:00Z")
+            assertEquals(AlarmPlanner.inexactTrigger(clock.now(), boundary).toEpochMilliseconds(), transition.triggerAtMs)
+            assertEquals(AlarmManager.RTC, transition.getType())
+            assertEquals(ShadowAlarmManager.WINDOW_HEURISTIC, transition.windowLengthMs)
+            assertFalse(transition.isAllowWhileIdle)
+            assertEquals(boundary.toEpochMilliseconds(), transition.intent.getLongExtra(AlarmKind.EXTRA_DUE_AT, 0))
+        }
+
+    @Test
+    fun noPlacesCancelsHeadsUpAndTransition() =
+        runTest {
+            homeWithTodaysSchedule()
+            scheduler.reschedule()
+            assertEquals(setOf(1, 2, 3), alarms.map { it.requestCode }.toSet())
+
+            places.delete(places.places().single().id)
+            scheduler.reschedule()
+
+            assertEquals(listOf(AlarmKind.SUMMARY.requestCode), alarms.map { it.requestCode })
+        }
+
+    @Test
+    fun noSummaryWhenSwitchedOff() =
+        runTest {
+            val settings = SettingsStore(PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("off.preferences_pb") }))
+            settings.update { it.copy(morningSummary = false) }
+            val withoutSummary =
+                AlarmScheduler(application, places, settings, AndroidSystemPermissions(application), clock, DeviceZone { Kyiv.zone })
+
+            scheduler.reschedule()
+            assertNotNull(alarm(AlarmKind.SUMMARY))
+            withoutSummary.reschedule()
+
+            assertNull(alarm(AlarmKind.SUMMARY))
+        }
+
+    @Test
+    fun dueAtExtraIsTarget() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(false)
+            homeWithTodaysSchedule()
+
+            scheduler.reschedule()
+
+            val intent = alarm(AlarmKind.HEADS_UP)!!.intent
+            assertEquals(headsUpAt.toEpochMilliseconds(), intent.getLongExtra(AlarmKind.EXTRA_DUE_AT, 0))
+            assertEquals(AlarmKind.HEADS_UP.name, intent.getStringExtra(AlarmKind.EXTRA_KIND))
+            assertEquals(AlarmReceiver::class.java.name, intent.component?.className)
+        }
+}

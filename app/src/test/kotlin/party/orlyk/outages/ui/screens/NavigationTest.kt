@@ -41,6 +41,7 @@ import party.orlyk.outages.data.groupSchedules
 import party.orlyk.outages.di.AppGraph
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.MutableClock
+import party.orlyk.outages.testing.TestOutagesApp
 import party.orlyk.outages.testing.version
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -52,7 +53,7 @@ import kotlin.time.Instant
  * screen tall enough to show each screen whole, because a key below the fold cannot be clicked.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(application = OutagesApp::class, qualifiers = "uk-w360dp-h780dp-xhdpi")
+@Config(application = TestOutagesApp::class, qualifiers = "uk-w360dp-h780dp-xhdpi")
 class NavigationTest {
     private val app = ApplicationProvider.getApplicationContext<OutagesApp>()
 

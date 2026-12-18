@@ -22,12 +22,13 @@ import party.orlyk.outages.core.api.PushType
 import party.orlyk.outages.di.AppGraph
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.MutableClock
+import party.orlyk.outages.testing.TestOutagesApp
 import party.orlyk.outages.testing.pushPayload
 import kotlin.test.assertEquals
 import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = OutagesApp::class)
+@Config(application = TestOutagesApp::class)
 class OutagesMessagingServiceTest {
     private val app = ApplicationProvider.getApplicationContext<OutagesApp>()
     private val today = LocalDate(2026, 12, 16)

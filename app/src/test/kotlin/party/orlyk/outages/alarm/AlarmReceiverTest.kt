@@ -1,0 +1,298 @@
+package party.orlyk.outages.alarm
+
+import android.Manifest
+import android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.impl.WorkManagerImpl
+import androidx.work.testing.WorkManagerTestInitHelper
+import dev.zacsweers.metro.createGraphFactory
+import kotlinx.coroutines.runBlocking
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
+import org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm
+import party.orlyk.outages.OutagesApp
+import party.orlyk.outages.data.groupSchedules
+import party.orlyk.outages.di.AppGraph
+import party.orlyk.outages.notify.Channels
+import party.orlyk.outages.testing.HOME_TODAY
+import party.orlyk.outages.testing.MutableClock
+import party.orlyk.outages.testing.TestOutagesApp
+import party.orlyk.outages.testing.WORK_TODAY
+import party.orlyk.outages.testing.alarmOf
+import party.orlyk.outages.testing.awaitAppScopeWork
+import party.orlyk.outages.testing.intent
+import party.orlyk.outages.testing.requestCode
+import party.orlyk.outages.testing.scheduledAlarms
+import party.orlyk.outages.testing.version
+import java.io.OutputStream
+import java.io.PrintStream
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = TestOutagesApp::class, qualifiers = "uk")
+class AlarmReceiverTest {
+    private val app = ApplicationProvider.getApplicationContext<OutagesApp>()
+    private val clock = MutableClock(Instant.parse("2026-12-16T12:05:00Z"))
+    private val today = LocalDate(2026, 12, 16)
+    private val headsUpAt = Instant.parse("2026-12-16T14:00:00Z")
+    private val summaryAt = Instant.parse("2026-12-16T05:00:00Z")
+    private val notifications = app.getSystemService(NotificationManager::class.java)
+
+    /**
+     * The work that the application queued when it started would read the network, so it is cancelled, and the work
+     * queued from here on goes to a WorkManager that runs nothing by itself. A graph on the test's clock replaces the
+     * application's own.
+     */
+    @Before
+    fun setUp() {
+        val startedByTheApplication = WorkManagerImpl.getInstance(app)
+        startedByTheApplication.cancelAllWork().result.get()
+        startedByTheApplication.closeDatabase()
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        app.graph = createGraphFactory<AppGraph.Factory>().create(app, clock)
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    @After
+    fun tearDown() {
+        app.graph.database.close()
+        WorkManagerImpl.getInstance(app).closeDatabase()
+        WorkManagerImpl.setDelegate(null)
+    }
+
+    private val posted: List<Notification> get() = shadowOf(notifications).allNotifications
+
+    private val alarms: List<ScheduledAlarm> get() = app.scheduledAlarms()
+
+    private fun alarm(kind: AlarmKind): ScheduledAlarm? = app.alarmOf(kind)
+
+    private fun title(notification: Notification) = notification.extras.getString(Notification.EXTRA_TITLE)
+
+    private fun seed(vararg places: Triple<String, String, Int>) =
+        runBlocking {
+            val published = LocalDateTime(2026, 12, 16, 8, 0)
+            app.graph.scheduleStore.apply(version(today, published, "3.1" to HOME_TODAY, "2.1" to WORK_TODAY).groupSchedules())
+            for ((name, group, lead) in places) {
+                app.graph.placeRepository.add(name, "loe", group, changeAlerts = true, headsUpMinutes = lead)
+            }
+        }
+
+    /** Delivers [intent] through the manifest, as the system would, and waits for the work that the receiver handed off. */
+    private fun deliver(intent: Intent) {
+        withoutStderr {
+            app.sendBroadcast(intent)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        app.graph.awaitAppScopeWork()
+    }
+
+    private fun fireAlarm(
+        kind: AlarmKind,
+        dueAt: Instant,
+        at: Instant,
+    ) {
+        clock.now = at
+        deliver(alarmIntent(app, kind, dueAt))
+    }
+
+    /** Robolectric prints every broadcast it delivers to System.err; the print is not a result of the test. */
+    private fun withoutStderr(block: () -> Unit) {
+        val stderr = System.err
+        System.setErr(PrintStream(OutputStream.nullOutputStream()))
+        try {
+            block()
+        } finally {
+            System.setErr(stderr)
+        }
+    }
+
+    @Test
+    fun headsUpPostsForEveryPlaceDue() {
+        seed(Triple("Дім", "3.1", 30), Triple("Батьки", "3.1", 30))
+
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = headsUpAt + 3.seconds)
+
+        assertEquals(
+            setOf("Дім · 3.1: світло вимкнуть о 16:30", "Батьки · 3.1: світло вимкнуть о 16:30"),
+            posted.map(::title).toSet(),
+        )
+        assertEquals(setOf(Channels.HEADS_UP), posted.map { it.channelId }.toSet())
+        assertEquals(2, posted.size)
+    }
+
+    @Test
+    fun stagingFireOnlyReschedules() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        seed(Triple("Дім", "3.1", 30))
+        val stagedAt = Instant.parse("2026-12-16T13:00:00Z")
+
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = stagedAt)
+
+        assertEquals(emptyList(), posted)
+        val next = alarm(AlarmKind.HEADS_UP)!!
+        assertEquals(AlarmPlanner.inexactTrigger(stagedAt, headsUpAt).toEpochMilliseconds(), next.triggerAtMs)
+        assertEquals(headsUpAt.toEpochMilliseconds(), next.intent.getLongExtra(AlarmKind.EXTRA_DUE_AT, 0))
+    }
+
+    @Test
+    fun lateHeadsUpAfterStartDropped() {
+        seed(Triple("Дім", "3.1", 30))
+
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = Instant.parse("2026-12-16T14:31:00Z"))
+
+        assertEquals(emptyList(), posted)
+    }
+
+    @Test
+    fun lateAlarmPostsTheHeadsUpsThatCameDueMeanwhile() {
+        seed(Triple("Дім", "3.1", 30), Triple("Батьки", "3.1", 28))
+
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = Instant.parse("2026-12-16T14:04:00Z"))
+
+        assertEquals(2, posted.size)
+        assertEquals(null, alarm(AlarmKind.HEADS_UP), "nothing is left to warn about")
+    }
+
+    @Test
+    fun summaryListsAllPlaces() {
+        seed(Triple("Дім", "3.1", 30), Triple("Робота", "2.1", 30))
+
+        fireAlarm(AlarmKind.SUMMARY, summaryAt, at = summaryAt + 5.seconds)
+
+        val summary = posted.single()
+        assertEquals(Channels.SUMMARY, summary.channelId)
+        assertEquals("Сьогодні без світла", title(summary))
+        assertEquals(
+            "Дім · 3.1 — 06:00–09:30, 16:30–20:00\nРобота · 2.1 — 09:30–12:30, 18:30–20:30",
+            summary.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
+        )
+    }
+
+    @Test
+    fun stagingFireOfTheSummaryOnlyReschedules() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        seed(Triple("Дім", "3.1", 30))
+
+        fireAlarm(AlarmKind.SUMMARY, summaryAt, at = summaryAt - 20.minutes)
+
+        assertEquals(emptyList(), posted)
+        val next = alarm(AlarmKind.SUMMARY)!!
+        assertEquals(summaryAt.toEpochMilliseconds(), next.intent.getLongExtra(AlarmKind.EXTRA_DUE_AT, 0))
+    }
+
+    @Test
+    fun staleSummarySkipped() {
+        seed(Triple("Дім", "3.1", 30))
+
+        fireAlarm(AlarmKind.SUMMARY, summaryAt, at = summaryAt + 3.hours)
+
+        assertEquals(emptyList(), posted)
+    }
+
+    @Test
+    fun summarySkippedWithoutPlaces() {
+        fireAlarm(AlarmKind.SUMMARY, summaryAt, at = summaryAt + 5.seconds)
+
+        assertEquals(emptyList(), posted)
+    }
+
+    @Test
+    fun transitionFireDispatchesAndPlansTheNext() {
+        seed(Triple("Дім", "3.1", 30))
+        val boundary = Instant.parse("2026-12-16T14:30:00Z")
+        val outageEnds = Instant.parse("2026-12-16T18:00:00Z")
+
+        fireAlarm(AlarmKind.TRANSITION, boundary, at = boundary + 5.seconds)
+
+        assertEquals(emptyList(), posted)
+        val next = alarm(AlarmKind.TRANSITION)!!
+        assertEquals(AlarmPlanner.inexactTrigger(clock.now(), outageEnds).toEpochMilliseconds(), next.triggerAtMs)
+        assertEquals(outageEnds.toEpochMilliseconds(), next.intent.getLongExtra(AlarmKind.EXTRA_DUE_AT, 0))
+    }
+
+    @Test
+    fun permissionGrantReschedules() {
+        seed(Triple("Дім", "3.1", 30))
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        runBlocking { app.graph.alarmScheduler.reschedule() }
+        assertNotNull(alarm(AlarmKind.HEADS_UP))
+        assertTrue(alarm(AlarmKind.HEADS_UP)!!.triggerAtMs < headsUpAt.toEpochMilliseconds())
+
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        deliver(Intent(ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED))
+
+        val headsUp = alarm(AlarmKind.HEADS_UP)!!
+        assertEquals(headsUpAt.toEpochMilliseconds(), headsUp.triggerAtMs)
+        assertEquals(ShadowAlarmManager.WINDOW_EXACT, headsUp.windowLengthMs)
+    }
+
+    @Test
+    fun bootReschedules() {
+        seed(Triple("Дім", "3.1", 30))
+        assertEquals(emptyList(), alarms)
+
+        deliver(Intent(Intent.ACTION_BOOT_COMPLETED))
+
+        assertEquals(setOf(1, 2, 3), alarms.map { it.requestCode }.toSet())
+    }
+
+    @Test
+    fun everyBroadcastThatClearsAlarmsReachesTheRescheduleReceiver() {
+        val actions =
+            listOf(
+                Intent.ACTION_BOOT_COMPLETED,
+                Intent.ACTION_MY_PACKAGE_REPLACED,
+                Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED,
+                ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
+            )
+
+        for (action in actions) {
+            val receivers = app.packageManager.queryBroadcastReceivers(Intent(action).setPackage(app.packageName), 0)
+
+            assertTrue(RescheduleReceiver::class.java.name in receivers.map { it.activityInfo.name }, action)
+        }
+    }
+
+    @Test
+    fun neitherReceiverIsOpenToOtherApps() {
+        for (receiver in listOf(AlarmReceiver::class.java, RescheduleReceiver::class.java)) {
+            assertFalse(app.packageManager.getReceiverInfo(ComponentName(app, receiver), 0).exported, receiver.simpleName)
+        }
+    }
+
+    @Test
+    fun declaresTheExactAlarmPermissionThatTheUserGrantsAndNotTheOneThatPlayReserves() {
+        val requested =
+            app.packageManager
+                .getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
+                .requestedPermissions
+                .orEmpty()
+                .toSet()
+
+        assertTrue(Manifest.permission.SCHEDULE_EXACT_ALARM in requested)
+        assertTrue(Manifest.permission.RECEIVE_BOOT_COMPLETED in requested)
+        assertFalse(Manifest.permission.USE_EXACT_ALARM in requested)
+    }
+}

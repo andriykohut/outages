@@ -25,6 +25,7 @@ import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.di.AppGraph
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.MutableClock
+import party.orlyk.outages.testing.TestOutagesApp
 import party.orlyk.outages.testing.pushPayload
 import java.io.OutputStream
 import java.io.PrintStream
@@ -34,7 +35,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = OutagesApp::class)
+@Config(application = TestOutagesApp::class)
 class DebugPushReceiverTest {
     private val app = ApplicationProvider.getApplicationContext<OutagesApp>()
     private val today = LocalDate(2026, 12, 16)

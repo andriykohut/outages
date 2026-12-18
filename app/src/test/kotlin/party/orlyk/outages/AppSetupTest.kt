@@ -10,11 +10,17 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import party.orlyk.outages.alarm.AlarmKind
 import party.orlyk.outages.di.MetroWorkerFactory
 import party.orlyk.outages.di.userAgent
+import party.orlyk.outages.testing.TestOutagesApp
+import party.orlyk.outages.testing.alarmOf
+import party.orlyk.outages.testing.awaitAppScopeWork
+import party.orlyk.outages.testing.scheduledAlarms
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -40,15 +46,27 @@ class AppSetupTest {
                 assertSame(graph.httpClient, graph.httpClient)
             }
         }
-        // The main screen read the database; an open one makes Robolectric log when it is collected.
-        ApplicationProvider
-            .getApplicationContext<OutagesApp>()
-            .graph.database
-            .close()
+        // The main screen and the start-up read the database; an open one makes Robolectric log when it is collected.
+        val graph = ApplicationProvider.getApplicationContext<OutagesApp>().graph
+        graph.awaitAppScopeWork()
+        graph.database.close()
     }
 
     @Test
     @Config(application = OutagesApp::class)
+    fun startPlansTheAlarms() {
+        val app = ApplicationProvider.getApplicationContext<OutagesApp>()
+
+        app.graph.awaitAppScopeWork()
+
+        // Without a place the morning summary is the only alarm to plan.
+        assertNotNull(app.alarmOf(AlarmKind.SUMMARY))
+        assertEquals(1, app.scheduledAlarms().size)
+        app.graph.database.close()
+    }
+
+    @Test
+    @Config(application = TestOutagesApp::class)
     fun workManagerConfigurationUsesTheGraphsWorkerFactory() {
         val app = ApplicationProvider.getApplicationContext<OutagesApp>()
 

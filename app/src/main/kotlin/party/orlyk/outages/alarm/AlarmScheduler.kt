@@ -1,0 +1,158 @@
+package party.orlyk.outages.alarm
+
+import android.app.AlarmManager
+import android.app.Application
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.ContributesIntoSet
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import party.orlyk.outages.data.AppliedChange
+import party.orlyk.outages.data.ChangeListener
+import party.orlyk.outages.data.PlaceRepository
+import party.orlyk.outages.data.SettingsStore
+import party.orlyk.outages.di.DeviceZone
+import party.orlyk.outages.ui.state.SystemPermissions
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/**
+ * The alarms of the app, one pending alarm for each kind. [requestCode] tells the kinds' pending intents apart, because
+ * pending intents that differ only in their extras are the same pending intent.
+ */
+enum class AlarmKind(
+    val requestCode: Int,
+) {
+    /** Warns that an outage is about to start. */
+    HEADS_UP(1),
+
+    /** Lists today's outages when quiet hours end. */
+    SUMMARY(2),
+
+    /** Marks an instant at which what widgets and the status line show changes; it never wakes the device. */
+    TRANSITION(3),
+    ;
+
+    companion object {
+        /** The intent extra with the instant the alarm is for, in epoch milliseconds. It is named as Android names intent extras. */
+        @Suppress("ktlint:standard:property-naming")
+        const val EXTRA_DUE_AT = "dueAt"
+
+        /** The intent extra with the [name] of the alarm's kind. It is named as Android names intent extras. */
+        @Suppress("ktlint:standard:property-naming")
+        const val EXTRA_KIND = "kind"
+    }
+}
+
+/** The intent that an alarm of [kind] for the instant [dueAt] delivers to [AlarmReceiver]. */
+internal fun alarmIntent(
+    context: Context,
+    kind: AlarmKind,
+    dueAt: Instant,
+): Intent =
+    Intent(context, AlarmReceiver::class.java)
+        .putExtra(AlarmKind.EXTRA_KIND, kind.name)
+        .putExtra(AlarmKind.EXTRA_DUE_AT, dueAt.toEpochMilliseconds())
+
+/**
+ * Keeps the system's alarms in step with the stored schedules and settings: the next heads-up, the next morning summary
+ * and the next transition.
+ *
+ * Heads-ups and summaries are set exact and allowed in Doze when the user has granted the permission for exact alarms.
+ * Without it they are set by [AlarmPlanner.inexactTrigger] in stages, which are re-planned by [AlarmReceiver] until the
+ * alarm goes off at most about 4.5 minutes late. The transition is never exact and never wakes the device: a
+ * widget that changes a few minutes late is no reason to run the battery down.
+ */
+@Inject
+@ContributesIntoSet(AppScope::class)
+@SingleIn(AppScope::class)
+class AlarmScheduler(
+    private val application: Application,
+    private val places: PlaceRepository,
+    private val settings: SettingsStore,
+    private val permissions: SystemPermissions,
+    private val clock: Clock,
+    private val zone: DeviceZone,
+) : ChangeListener {
+    private val alarms = application.getSystemService(AlarmManager::class.java)
+
+    /** Two plans made at once would race to set the alarms, and the one made from older data could win. */
+    private val planning = Mutex()
+
+    override suspend fun onChange(changes: List<AppliedChange>) = reschedule()
+
+    /**
+     * Sets the alarm of each kind for the first instant ahead of it, and cancels the alarm of a kind that has none.
+     * Setting an alarm replaces the one of the same kind. It reads the places once and the settings once and makes no
+     * network call, so it is short enough to run where the caller cannot be cancelled.
+     */
+    suspend fun reschedule() =
+        planning.withLock {
+            val now = clock.now()
+            val days = places.placeDays(kyivDate(now))
+            val exactAllowed = permissions.canScheduleExactAlarms()
+            arm(AlarmKind.HEADS_UP, AlarmPlanner.headsUps(now, days).firstOrNull()?.at, now, exactAllowed)
+            arm(AlarmKind.SUMMARY, AlarmPlanner.nextSummary(now, settings.current(), zone.current()), now, exactAllowed)
+            arm(AlarmKind.TRANSITION, AlarmPlanner.nextTransition(now, days), now, exactAllowed)
+        }
+
+    private fun arm(
+        kind: AlarmKind,
+        dueAt: Instant?,
+        now: Instant,
+        exactAllowed: Boolean,
+    ) {
+        if (dueAt == null) {
+            cancel(kind)
+            return
+        }
+        val operation = PendingIntent.getBroadcast(application, kind.requestCode, alarmIntent(application, kind, dueAt), UpdateFlags)
+        val staged = AlarmPlanner.inexactTrigger(now, dueAt).toEpochMilliseconds()
+        when {
+            kind == AlarmKind.TRANSITION -> alarms.set(AlarmManager.RTC, staged, operation)
+            exactAllowed -> setExact(dueAt, operation)
+            else -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, staged, operation)
+        }
+    }
+
+    /**
+     * Sets the exact alarm. Only [reschedule] calls it, and only after [SystemPermissions.canScheduleExactAlarms]
+     * answered yes; the user can still revoke the permission before the call, and the periodic refresh then sets the
+     * alarm again through [reschedule].
+     */
+    private fun setExact(
+        dueAt: Instant,
+        operation: PendingIntent,
+    ) {
+        try {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueAt.toEpochMilliseconds(), operation)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "The permission for exact alarms was revoked while setting an alarm", e)
+        }
+    }
+
+    private fun cancel(kind: AlarmKind) {
+        val existing =
+            PendingIntent.getBroadcast(
+                application,
+                kind.requestCode,
+                Intent(application, AlarmReceiver::class.java),
+                LookupFlags,
+            )
+        if (existing != null) {
+            alarms.cancel(existing)
+            existing.cancel()
+        }
+    }
+
+    private companion object {
+        const val TAG = "AlarmScheduler"
+        const val UpdateFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        const val LookupFlags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+    }
+}

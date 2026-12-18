@@ -26,8 +26,12 @@ import dev.zacsweers.metrox.viewmodel.ViewModelGraph
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.datetime.TimeZone
 import party.orlyk.outages.BuildConfig
+import party.orlyk.outages.alarm.AlarmScheduler
 import party.orlyk.outages.core.source.loe.LoeClient
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.ChangeDispatcher
@@ -39,6 +43,7 @@ import party.orlyk.outages.data.db.GroupDayDao
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.db.PlaceDao
 import party.orlyk.outages.data.db.SourceSyncDao
+import party.orlyk.outages.notify.Notifier
 import party.orlyk.outages.push.PushHandler
 import party.orlyk.outages.push.TopicSync
 import party.orlyk.outages.sync.FallbackReaders
@@ -80,6 +85,15 @@ interface AppGraph : ViewModelGraph {
 
     val changeDispatcher: ChangeDispatcher
 
+    val alarmScheduler: AlarmScheduler
+
+    val notifier: Notifier
+
+    val clock: Clock
+
+    /** Runs work that outlives any screen, such as what the broadcast receivers hand off. A child that fails does not cancel the others. */
+    val appScope: CoroutineScope
+
     val refreshScheduler: RefreshScheduler
 
     val pushHandler: PushHandler
@@ -90,6 +104,10 @@ interface AppGraph : ViewModelGraph {
 
     /** The app keeps its database open for as long as it runs; a test closes the one its graph opened. */
     val database: OutagesDatabase
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun appScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Provides
     fun deviceZone(): DeviceZone = DeviceZone { TimeZone.currentSystemDefault() }

@@ -2,21 +2,31 @@
 
 package party.orlyk.outages.testing
 
+import android.app.AlarmManager
 import android.content.Context
+import android.content.Intent
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm
+import party.orlyk.outages.OutagesApp
+import party.orlyk.outages.alarm.AlarmKind
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.api.PushPayload
 import party.orlyk.outages.core.api.PushType
@@ -27,11 +37,13 @@ import party.orlyk.outages.core.source.loe.LoeScheduleParser
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.db.Place
+import party.orlyk.outages.di.AppGraph
 import party.orlyk.outages.push.TopicSubscriber
 import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** Group 3.1 on the mockups' day, 16 December 2026: without power 06:00–09:30 and 16:30–20:00. */
@@ -42,6 +54,45 @@ val WORK_TODAY = listOf(TimeRange(570, 750), TimeRange(1110, 1230))
 
 /** Group 3.1 on 17 December 2026: without power 03:30–07:00 and 14:00–17:30. */
 val HOME_TOMORROW = listOf(TimeRange(210, 420), TimeRange(840, 1050))
+
+/**
+ * An [OutagesApp] that plans no alarms when it starts, for tests that install their own graph: the application's own
+ * graph would read the settings and keep their DataStore files open, which a second graph cannot open.
+ */
+class TestOutagesApp : OutagesApp() {
+    override fun planAlarms() = Unit
+}
+
+/**
+ * Waits for what the graph's receivers and the application's start-up handed to its application scope, so that a test
+ * asserts after that work and closes the database after it, not under it.
+ */
+fun AppGraph.awaitAppScopeWork() =
+    runBlocking {
+        withTimeout(10.seconds) {
+            appScope.coroutineContext.job.children
+                .toList()
+                .joinAll()
+        }
+    }
+
+/** The alarms that the application has set, earliest first. */
+fun Context.scheduledAlarms(): List<ScheduledAlarm> = shadowOf(getSystemService(AlarmManager::class.java)).scheduledAlarms
+
+/** The alarm of [kind], or null when none is set; a kind never has two alarms, so two fail the test. */
+fun Context.alarmOf(kind: AlarmKind): ScheduledAlarm? {
+    val alarms = scheduledAlarms().filter { it.requestCode == kind.requestCode }
+    check(alarms.size <= 1) { "${alarms.size} alarms for $kind" }
+    return alarms.firstOrNull()
+}
+
+/** The intent that the alarm sends. Robolectric deprecates the field that holds it and offers no getter. */
+@Suppress("DEPRECATION")
+val ScheduledAlarm.intent: Intent get() = shadowOf(operation!!).savedIntent
+
+/** The request code of the alarm's pending intent, which tells the kinds of alarm apart. */
+@Suppress("DEPRECATION")
+val ScheduledAlarm.requestCode: Int get() = shadowOf(operation!!).requestCode
 
 /** A clock that tests move by assigning [now]. */
 class MutableClock(
