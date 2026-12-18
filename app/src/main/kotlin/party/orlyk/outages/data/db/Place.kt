@@ -1,0 +1,22 @@
+package party.orlyk.outages.data.db
+
+import androidx.room3.Entity
+import androidx.room3.PrimaryKey
+import kotlin.time.Instant
+
+/**
+ * A saved place: a [name] the user chose for the outage [groupId] of [sourceId] that the place belongs to.
+ *
+ * [changeAlerts] turns the alert on a schedule change on or off, and [headsUpMinutes] is how long before an outage
+ * starts the heads-up alert fires. [id] is 0 until the place is inserted.
+ */
+@Entity(tableName = "places")
+data class Place(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val sourceId: String,
+    val groupId: String,
+    val changeAlerts: Boolean = true,
+    val headsUpMinutes: Int = 30,
+    val createdAt: Instant,
+)

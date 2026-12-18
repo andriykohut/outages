@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.metro)
+    alias(libs.plugins.androidx.room3)
     alias(libs.plugins.roborazzi)
     alias(libs.plugins.google.services)
     alias(libs.plugins.ktlint)
@@ -21,6 +22,11 @@ ktlint {
 
 roborazzi {
     outputDir.set(file("src/test/screenshots"))
+}
+
+// The exported schema JSON is committed: milestone 2 builds its AutoMigration from it.
+room3 {
+    schemaDirectory("$projectDir/schemas")
 }
 
 // Push is optional: without app/google-services.json the build warns and the app runs without Firebase.
@@ -85,7 +91,10 @@ dependencies {
     implementation(libs.metrox.viewmodel)
     implementation(libs.metrox.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.room3.runtime)
+    implementation(libs.androidx.datastore.preferences)
     implementation(libs.ktor.client.okhttp)
+    ksp(libs.androidx.room3.compiler)
 
     debugImplementation(libs.compose.ui.test.manifest)
 

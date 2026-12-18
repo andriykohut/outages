@@ -1,0 +1,51 @@
+package party.orlyk.outages.di
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import dev.zacsweers.metro.createGraphFactory
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalTime
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import party.orlyk.outages.testing.MutableClock
+import kotlin.test.assertEquals
+import kotlin.test.assertSame
+import kotlin.time.Instant
+
+@RunWith(RobolectricTestRunner::class)
+class AppGraphTest {
+    private val graph =
+        createGraphFactory<AppGraph.Factory>()
+            .create(ApplicationProvider.getApplicationContext<Application>(), MutableClock(Instant.parse("2026-12-16T12:05:00Z")))
+
+    @Test
+    fun storesAreSingletons() {
+        assertSame(graph.scheduleStore, graph.scheduleStore)
+        assertSame(graph.placeRepository, graph.placeRepository)
+        assertSame(graph.settingsStore, graph.settingsStore)
+        assertSame(graph.changeDispatcher, graph.changeDispatcher)
+    }
+
+    @Test
+    fun databaseOnDiskStoresPlaces() =
+        runTest {
+            val id = graph.placeRepository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30)
+
+            assertEquals(listOf(id), graph.placeRepository.places().map { it.id })
+        }
+
+    @Test
+    fun settingsPersistInTheirDataStore() =
+        runTest {
+            graph.settingsStore.update { it.copy(quietEnd = LocalTime(8, 30)) }
+
+            assertEquals(LocalTime(8, 30), graph.settingsStore.current().quietEnd)
+        }
+
+    @Test
+    fun dispatchWithoutListenersIsANoOp() =
+        runTest {
+            graph.changeDispatcher.dispatch()
+        }
+}

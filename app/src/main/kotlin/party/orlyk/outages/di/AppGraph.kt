@@ -2,11 +2,17 @@ package party.orlyk.outages.di
 
 import android.app.Application
 import android.content.res.Resources
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.lifecycle.ViewModel
+import androidx.room3.Room
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.Multibinds
 import dev.zacsweers.metro.Named
 import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
@@ -19,6 +25,15 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import kotlinx.datetime.TimeZone
 import party.orlyk.outages.BuildConfig
+import party.orlyk.outages.data.ChangeDispatcher
+import party.orlyk.outages.data.ChangeListener
+import party.orlyk.outages.data.PlaceRepository
+import party.orlyk.outages.data.ScheduleStore
+import party.orlyk.outages.data.SettingsStore
+import party.orlyk.outages.data.db.GroupDayDao
+import party.orlyk.outages.data.db.OutagesDatabase
+import party.orlyk.outages.data.db.PlaceDao
+import party.orlyk.outages.data.db.SourceSyncDao
 import kotlin.reflect.KClass
 import kotlin.time.Clock
 
@@ -44,6 +59,15 @@ interface AppGraph : ViewModelGraph {
 
     val httpClient: HttpClient
 
+    // Entry points for the Android components that the graph does not construct.
+    val scheduleStore: ScheduleStore
+
+    val placeRepository: PlaceRepository
+
+    val settingsStore: SettingsStore
+
+    val changeDispatcher: ChangeDispatcher
+
     @Provides
     fun deviceZone(): DeviceZone = DeviceZone { TimeZone.currentSystemDefault() }
 
@@ -66,6 +90,35 @@ interface AppGraph : ViewModelGraph {
     @Provides
     @Named("userAgent")
     fun userAgentValue(): String = userAgent(BuildConfig.VERSION_NAME, BuildConfig.REPOSITORY_URL)
+
+    /** Everything that reacts to a change; empty until some feature contributes a listener. */
+    @Multibinds(allowEmpty = true)
+    val changeListeners: Set<ChangeListener>
+
+    @Provides
+    @SingleIn(AppScope::class)
+    fun database(application: Application): OutagesDatabase = Room.databaseBuilder<OutagesDatabase>(application, "outages.db").build()
+
+    @Provides
+    fun placeDao(database: OutagesDatabase): PlaceDao = database.placeDao()
+
+    @Provides
+    fun groupDayDao(database: OutagesDatabase): GroupDayDao = database.groupDayDao()
+
+    @Provides
+    fun sourceSyncDao(database: OutagesDatabase): SourceSyncDao = database.sourceSyncDao()
+
+    @Provides
+    @SingleIn(AppScope::class)
+    @Named("settings")
+    fun settingsDataStore(application: Application): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(produceFile = { application.preferencesDataStoreFile("settings") })
+
+    @Provides
+    @SingleIn(AppScope::class)
+    @Named("pushState")
+    fun pushStateDataStore(application: Application): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(produceFile = { application.preferencesDataStoreFile("push_state") })
 
     @DependencyGraph.Factory
     fun interface Factory {

@@ -1,0 +1,96 @@
+package party.orlyk.outages.data
+
+import dev.zacsweers.metro.AppScope
+import dev.zacsweers.metro.Inject
+import dev.zacsweers.metro.SingleIn
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
+import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.data.db.GroupDay
+import party.orlyk.outages.data.db.OutagesDatabase
+import party.orlyk.outages.data.db.Place
+import kotlin.time.Clock
+
+/**
+ * A [place] with the outage ranges stored for its group today and tomorrow. A null list means no schedule is stored
+ * for that day (not fetched yet, or not published yet); an empty list means a published day without outages.
+ */
+data class PlaceDays(
+    val place: Place,
+    val today: List<TimeRange>?,
+    val tomorrow: List<TimeRange>?,
+)
+
+/**
+ * The saved places. It never dispatches change notifications: the caller that changes a place calls
+ * [ChangeDispatcher.dispatch], because the listeners themselves read places from here.
+ */
+@Inject
+@SingleIn(AppScope::class)
+class PlaceRepository(
+    db: OutagesDatabase,
+    private val clock: Clock,
+) {
+    private val placeDao = db.placeDao()
+    private val dayDao = db.groupDayDao()
+
+    /** Emits the places in creation order, again after every change. */
+    fun observePlaces(): Flow<List<Place>> = placeDao.observeAll()
+
+    /** The places in creation order, oldest first. */
+    suspend fun places(): List<Place> = placeDao.all()
+
+    /** The place with [id], or null if there is none. */
+    suspend fun place(id: Long): Place? = placeDao.find(id)
+
+    /** Emits every place with its ranges for [today] and the day after, again after every change to either. */
+    fun observePlaceDays(today: LocalDate): Flow<List<PlaceDays>> =
+        combine(placeDao.observeAll(), dayDao.observeFrom(today)) { places, days -> placeDays(places, days, today) }
+
+    /** Every place with its ranges for [today] and the day after. */
+    suspend fun placeDays(today: LocalDate): List<PlaceDays> = placeDays(placeDao.all(), dayDao.from(today), today)
+
+    /** Saves a new place created now and returns its id. */
+    suspend fun add(
+        name: String,
+        sourceId: String,
+        groupId: String,
+        changeAlerts: Boolean,
+        headsUpMinutes: Int,
+    ): Long =
+        placeDao.insert(
+            Place(
+                name = name,
+                sourceId = sourceId,
+                groupId = groupId,
+                changeAlerts = changeAlerts,
+                headsUpMinutes = headsUpMinutes,
+                createdAt = clock.now(),
+            ),
+        )
+
+    /** Replaces the stored place that has [place]'s id. */
+    suspend fun update(place: Place) = placeDao.update(place)
+
+    /** Deletes the place with [id]; nothing happens if there is none. */
+    suspend fun delete(id: Long) = placeDao.delete(id)
+
+    private fun placeDays(
+        places: List<Place>,
+        days: List<GroupDay>,
+        today: LocalDate,
+    ): List<PlaceDays> {
+        val tomorrow = today.plus(1, DateTimeUnit.DAY)
+        val rangesByDay = days.associate { Triple(it.sourceId, it.groupId, it.date) to it.ranges }
+        return places.map { place ->
+            PlaceDays(
+                place = place,
+                today = rangesByDay[Triple(place.sourceId, place.groupId, today)],
+                tomorrow = rangesByDay[Triple(place.sourceId, place.groupId, tomorrow)],
+            )
+        }
+    }
+}
