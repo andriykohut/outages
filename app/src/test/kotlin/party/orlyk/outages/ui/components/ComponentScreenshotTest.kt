@@ -30,6 +30,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.ui.theme.Glyph
 import party.orlyk.outages.ui.theme.OutagesIcons
 import party.orlyk.outages.ui.theme.OutagesTheme
@@ -46,6 +48,39 @@ import party.orlyk.outages.ui.theme.OutagesTheme
 class ComponentScreenshotTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun dayBar_home() =
+        shoot("dayBar_home", width = BAR) {
+            DayBar(HOME_TODAY, nowMinute = 845, contentDescription = null, nowLabel = "14:05")
+        }
+
+    @Test
+    fun dayBar_needleInCapsule() =
+        shoot("dayBar_needleInCapsule", width = BAR) {
+            DayBar(HOME_TODAY, nowMinute = 1100, contentDescription = null, nowLabel = "18:20")
+        }
+
+    @Test
+    fun dayBar_toMidnight() =
+        shoot("dayBar_toMidnight", width = BAR) {
+            DayBar(listOf(TimeRange(1290, 1440)), nowMinute = 1425, contentDescription = null, nowLabel = "23:45")
+        }
+
+    @Test
+    fun dayBar_empty() =
+        shoot("dayBar_empty", width = BAR) {
+            DayBar(emptyList(), nowMinute = 10, contentDescription = null, nowLabel = "00:10")
+        }
+
+    @Test
+    fun dayBar_slim() =
+        shoot("dayBar_slim", width = BAR) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DayBar(HOME_TODAY, nowMinute = 845, contentDescription = null, slim = true)
+                DayBar(listOf(TimeRange(360, 570), TimeRange(1020, 1230)), nowMinute = null, contentDescription = null, slim = true)
+            }
+        }
 
     @Test
     fun placeCardSurface() =
@@ -282,5 +317,8 @@ class ComponentScreenshotTest {
     private companion object {
         /** The width of a screen's content on a phone 360 dp wide: the screen less its 14 dp gutters. */
         val CONTENT = 332.dp
+
+        /** The width of a day bar in a place card: [CONTENT] less the card's 16 dp padding. */
+        val BAR = 300.dp
     }
 }

@@ -1,12 +1,17 @@
 package party.orlyk.outages.ui.components
 
 import android.content.Context
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -28,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import party.orlyk.outages.R
+import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.ui.theme.OutagesIcons
 import party.orlyk.outages.ui.theme.OutagesTheme
 import kotlin.test.assertEquals
@@ -36,6 +42,44 @@ import kotlin.test.assertEquals
 class DayBarTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun exposesSpokenDescription() {
+        val spoken = "Сьогодні без світла з 06:00 до 09:30 і з 16:30 до 20:00"
+        compose.setContent {
+            OutagesTheme { DayBar(HOME_TODAY, nowMinute = 845, contentDescription = spoken) }
+        }
+
+        compose.onNodeWithContentDescription(spoken).assertExists()
+    }
+
+    @Test
+    fun decorativeWithoutDescription() {
+        compose.setContent {
+            OutagesTheme { DayBar(HOME_TODAY, nowMinute = 845, contentDescription = null, nowLabel = "14:05") }
+        }
+
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)).assertCountEquals(0)
+    }
+
+    @Test
+    fun reservesRoomAboveTheScaleOnlyForWhatItShows() {
+        compose.setContent {
+            OutagesTheme {
+                Column {
+                    DayBar(HOME_TODAY, nowMinute = 845, contentDescription = "labelled", nowLabel = "14:05")
+                    DayBar(HOME_TODAY, nowMinute = 845, contentDescription = "needle")
+                    DayBar(HOME_TODAY, nowMinute = null, contentDescription = "bare")
+                    DayBar(HOME_TODAY, nowMinute = 845, contentDescription = "slim", slim = true)
+                }
+            }
+        }
+
+        compose.onNodeWithContentDescription("labelled").assertHeightIsEqualTo(61.dp)
+        compose.onNodeWithContentDescription("needle").assertHeightIsEqualTo(46.dp)
+        compose.onNodeWithContentDescription("bare").assertHeightIsEqualTo(39.dp)
+        compose.onNodeWithContentDescription("slim").assertHeightIsEqualTo(21.dp)
+    }
 
     @Test
     fun switchExposesToggleState() {

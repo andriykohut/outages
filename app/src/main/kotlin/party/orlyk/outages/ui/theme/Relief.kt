@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.InnerShadowPainter
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -98,15 +99,11 @@ internal fun shadow(
     color: Color,
     offset: Dp,
     blur: Dp,
-): Shadow = Shadow(radius = cssBlur(blur), color = color, offset = DpOffset(offset, offset))
+): Shadow = Shadow(radius = with(LocalDensity.current) { cssBlur(blur) }, color = color, offset = DpOffset(offset, offset))
 
 /**
  * The shadow radius that looks like a CSS blur radius of [blur], which is how the mockups give
  * their shadows. CSS blurs with a standard deviation of half the radius; Android's blur mask
  * uses `0.57735 × radius + 0.5` px.
  */
-@Composable
-private fun cssBlur(blur: Dp): Dp =
-    with(LocalDensity.current) {
-        ((blur.toPx() / 2 - 0.5f) / 0.57735f).coerceAtLeast(0f).toDp()
-    }
+internal fun Density.cssBlur(blur: Dp): Dp = ((blur.toPx() / 2 - 0.5f) / 0.57735f).coerceAtLeast(0f).toDp()
