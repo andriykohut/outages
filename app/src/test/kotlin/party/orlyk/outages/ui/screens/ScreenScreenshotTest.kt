@@ -1,0 +1,229 @@
+package party.orlyk.outages.ui.screens
+
+import android.app.Application
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.loe.LoeSource
+import party.orlyk.outages.data.PlaceDays
+import party.orlyk.outages.data.ThemeMode
+import party.orlyk.outages.data.db.SourceSync
+import party.orlyk.outages.testing.HOME_TODAY
+import party.orlyk.outages.testing.HOME_TOMORROW
+import party.orlyk.outages.testing.WORK_TODAY
+import party.orlyk.outages.testing.place
+import party.orlyk.outages.text.DayLabel
+import party.orlyk.outages.text.dateHeader
+import party.orlyk.outages.ui.state.MainUiState
+import party.orlyk.outages.ui.state.PlaceCard
+import party.orlyk.outages.ui.state.PlaceCardFactory
+import party.orlyk.outages.ui.state.PlaceDraft
+import party.orlyk.outages.ui.state.PlaceFlowState
+import party.orlyk.outages.ui.state.RegionOption
+import party.orlyk.outages.ui.state.SettingsUiState
+import party.orlyk.outages.ui.theme.OutagesTheme
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+/**
+ * The goldens of the screens, each in the light and the dark theme: the visual contract with
+ * `docs/design/screens.html`. They show the mockups' day, 16 December 2026 at 14:05 in Kyiv, in
+ * Ukrainian, on a phone 360 dp wide at 2 px per dp. The mockups' status bar is the system's, so
+ * a golden starts where the app's own content does.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "uk-w360dp-h780dp-xhdpi")
+class ScreenScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val resources = ApplicationProvider.getApplicationContext<Application>().resources
+    private val cards = PlaceCardFactory(resources)
+    private val now = Instant.parse("2026-12-16T12:05:00Z")
+    private val loe = LoeSource.INFO
+
+    @Test
+    fun main() = shoot("main") { Main(mainState(home(), work())) }
+
+    @Test
+    fun main_tomorrowPublished() =
+        shoot("main_tomorrowPublished") {
+            Main(mainState(home(tomorrow = HOME_TOMORROW), work(tomorrow = emptyList())))
+        }
+
+    @Test
+    fun main_unknownToday() = shoot("main_unknownToday") { Main(mainState(home(today = null), work(today = null))) }
+
+    @Test
+    fun main_fontScale150() =
+        shoot("main_fontScale150", themes = listOf(false)) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f)) {
+                Main(mainState(home(), work()))
+            }
+        }
+
+    @Test
+    fun main_firstRun() = shoot("main_firstRun") { Main(mainState()) }
+
+    @Test
+    fun place() = shoot("place") { PlaceScreen(home(), onBack = {}, onEdit = {}) }
+
+    @Test
+    fun region() = shoot("region") { RegionScreen(regions, onBack = {}, onRegion = {}) }
+
+    @Test
+    fun group() =
+        shoot("group") {
+            GroupScreen(flowState(newDraft.copy(groupId = "3.1")), onBack = {}, onGroup = {}, onNext = {})
+        }
+
+    @Test
+    fun editor_new() = shoot("editor_new") { Editor(flowState(newDraft.copy(groupId = "3.1"))) }
+
+    @Test
+    fun editor_edit() = shoot("editor_edit") { Editor(flowState(newDraft.copy(placeId = 1, groupId = "3.1"))) }
+
+    @Test
+    fun settings() = shoot("settings") { Settings(settingsState()) }
+
+    @Test
+    fun settings_permissionsMissing() =
+        shoot("settings_permissionsMissing") {
+            Settings(settingsState().copy(exactAlarmsAllowed = false, notificationsAllowed = false))
+        }
+
+    private fun home(
+        today: List<TimeRange>? = HOME_TODAY,
+        tomorrow: List<TimeRange>? = null,
+    ) = card(1, "Дім", "3.1", today, tomorrow)
+
+    private fun work(
+        today: List<TimeRange>? = WORK_TODAY,
+        tomorrow: List<TimeRange>? = null,
+    ) = card(2, "Робота", "2.1", today, tomorrow)
+
+    /** A card as the app builds it, from a source that was checked three minutes ago. */
+    private fun card(
+        id: Long,
+        name: String,
+        group: String,
+        today: List<TimeRange>?,
+        tomorrow: List<TimeRange>?,
+    ): PlaceCard = cards.card(PlaceDays(place(id, name, group), today, tomorrow), SourceSync(loe.id, checkedAt = now - 3.minutes), now)
+
+    private fun mainState(vararg places: PlaceCard) =
+        MainUiState(
+            dateHeader = resources.dateHeader(LocalDate(2026, 12, 16)),
+            sourceLines = places.map { it.sourceLine }.distinct(),
+            places = places.toList(),
+            loaded = true,
+            nowMinute = 845,
+            nowLabel = "14:05",
+        )
+
+    private val regions = listOf(RegionOption(loe.id, loe.region, loe.name))
+
+    private val newDraft =
+        PlaceDraft(placeId = null, name = "Дім", sourceId = loe.id, groupId = null, changeAlerts = true, headsUpMinutes = 30)
+
+    /** The flow's state as the view model derives it from [draft], with group 3.1's schedule stored. */
+    private fun flowState(draft: PlaceDraft) =
+        PlaceFlowState(
+            regions = regions,
+            draft = draft,
+            groups = loe.groups,
+            regionLine = "${loe.region} · ${loe.name}",
+            groupPreview = draft.groupId?.let { cards.dayView(DayLabel.TODAY, HOME_TODAY, now) },
+            groupLine = draft.groupId?.let { "$it · ${loe.name}" }.orEmpty(),
+            headsUpText = "${draft.headsUpMinutes} хв",
+            canDecrease = true,
+            canIncrease = true,
+            canSave = draft.groupId != null,
+            isNew = draft.placeId == null,
+        )
+
+    private fun settingsState() =
+        SettingsUiState(
+            quietHoursEnabled = true,
+            quietStart = LocalTime(23, 0),
+            quietEnd = LocalTime(7, 0),
+            quietStartText = "23:00",
+            quietEndText = "07:00",
+            summaryEnabled = true,
+            summaryTitle = "Ранкове зведення о 07:00",
+            theme = ThemeMode.SYSTEM,
+            exactAlarmsAllowed = true,
+            notificationsAllowed = true,
+            versionName = "0.1.0",
+            repositoryUrl = "https://example.org/outages",
+        )
+
+    @Composable
+    private fun Main(state: MainUiState) = MainScreen(state, onPlace = {}, onAddPlace = {}, onSettings = {})
+
+    @Composable
+    private fun Editor(state: PlaceFlowState) =
+        PlaceEditorScreen(
+            state,
+            onBack = {},
+            onDone = {},
+            onName = {},
+            onGroupClick = {},
+            onChangeAlerts = {},
+            onDecrease = {},
+            onIncrease = {},
+            onDelete = {},
+        )
+
+    @Composable
+    private fun Settings(state: SettingsUiState) =
+        SettingsScreen(
+            state,
+            onBack = {},
+            onQuietHours = {},
+            onQuietStart = {},
+            onQuietEnd = {},
+            onSummary = {},
+            onTheme = {},
+            onNotificationCategories = {},
+            onAllowExactAlarms = {},
+            onAllowNotifications = {},
+            onRepository = {},
+        )
+
+    /**
+     * Records or verifies `<name>_light.png` and `<name>_dark.png`, the whole screen in each theme;
+     * [themes] lists the themes to shoot as "is it dark".
+     */
+    private fun shoot(
+        name: String,
+        themes: List<Boolean> = listOf(false, true),
+        screen: @Composable () -> Unit,
+    ) {
+        var dark by mutableStateOf(themes.first())
+        compose.setContent { OutagesTheme(dark = dark) { screen() } }
+        for (theme in themes) {
+            dark = theme
+            compose.waitForIdle()
+            compose.onRoot().captureRoboImage("src/test/screenshots/${name}_${if (theme) "dark" else "light"}.png")
+        }
+    }
+}

@@ -1,0 +1,69 @@
+package party.orlyk.outages.ui.screens
+
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import party.orlyk.outages.R
+import party.orlyk.outages.ui.components.AppBar
+import party.orlyk.outages.ui.components.DayBar
+import party.orlyk.outages.ui.components.GroupPill
+import party.orlyk.outages.ui.components.PlaceCardSurface
+import party.orlyk.outages.ui.components.RoundIconButton
+import party.orlyk.outages.ui.state.PlaceCard
+import party.orlyk.outages.ui.theme.OutagesIcons
+import party.orlyk.outages.ui.theme.OutagesTheme
+
+/**
+ * One place: its power state and today's scale on a card, then tomorrow, on a card of its own once it is published
+ * and as a line of text until then, and last how fresh the place's source is.
+ */
+@Composable
+fun PlaceScreen(
+    card: PlaceCard,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    val colors = OutagesTheme.colors
+    val type = OutagesTheme.type
+    ScreenFrame(
+        bar = {
+            AppBar(card.name, onBack) {
+                GroupPill(stringResource(R.string.group_pill, card.group))
+                Spacer(Modifier.weight(1f))
+                RoundIconButton(OutagesIcons.Edit, stringResource(R.string.edit), onEdit)
+            }
+        },
+    ) {
+        PlaceCardSurface(onClick = null, Modifier.padding(top = 16.dp).fillMaxWidth()) {
+            StatusBlock(card)
+            TodayBlock(card.today)
+        }
+        val tomorrow = card.tomorrow.ranges
+        if (tomorrow == null) {
+            TomorrowLine(card.tomorrow.text)
+        } else {
+            PlaceCardSurface(onClick = null, Modifier.padding(top = 16.dp).fillMaxWidth()) {
+                BasicText(
+                    stringResource(R.string.day_tomorrow),
+                    style = type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                    color = { colors.ink },
+                )
+                DayBar(tomorrow, nowMinute = null, card.tomorrow.description, Modifier.padding(top = 18.dp))
+                RangesInWords(label = null, card.tomorrow.text, Modifier.padding(top = 8.dp), fontSize = 13.sp)
+            }
+        }
+        BasicText(
+            card.sourceLine,
+            Modifier.padding(start = TextInset, top = 14.dp, end = TextInset),
+            style = type.caption,
+            color = { colors.ink2 },
+        )
+    }
+}

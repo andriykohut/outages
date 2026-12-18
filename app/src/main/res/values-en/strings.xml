@@ -60,4 +60,61 @@
     <string name="summary_title">Morning summary at %1$s</string>
     <string name="region_line">%1$s · %2$s</string>
     <string name="group_line">%1$s · %2$s</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="add_place">Add place</string>
+    <string name="today_off_label">No power today</string>
+    <string name="off_label">No power</string>
+    <string name="first_run_scale">Your schedule will appear here</string>
+    <string name="first_run_title">Add your first place</string>
+    <string name="first_run_lead">Choose your region and your group, and the outage schedule is always in front of you.</string>
+    <string name="first_run_foot">No sign-up, ads or tracking.\nData from official sources only.</string>
+
+    <string name="edit">Edit</string>
+    <string name="new_place_title">New place</string>
+    <string name="step_of">Step %1$d of %2$d</string>
+    <string name="region_heading">Choose a region</string>
+    <string name="group_heading">Choose a group</string>
+    <string name="group_preview_title">Group %1$s today</string>
+    <string name="next">Next</string>
+
+    <string name="place_title">Place</string>
+    <string name="field_name">Name</string>
+    <string name="field_group">Group</string>
+    <string name="place_alerts_label">Alerts for this place</string>
+    <string name="change_alerts_title">Notify about schedule changes</string>
+    <string name="change_alerts_description">Only when your hours change</string>
+    <string name="heads_up_title">Warn me</string>
+    <string name="heads_up_description">before an outage</string>
+    <string name="less">less</string>
+    <string name="more">more</string>
+    <string name="delete_place">Delete place</string>
+    <string name="delete_place_title">Delete “%1$s”?</string>
+    <string name="delete_place_text">You will no longer get alerts for this place.</string>
+    <string name="delete_confirm">Delete</string>
+
+    <string name="notifications_off_title">Notifications are off</string>
+    <string name="notifications_off_description">Turn them on to get schedule changes</string>
+    <string name="exact_alarms_title">Exact warnings</string>
+    <string name="exact_alarms_description">Allow alarms and reminders so that warnings arrive on time</string>
+    <string name="quiet_hours_title">Quiet hours</string>
+    <string name="quiet_hours_description">Notifications arrive silently during these hours</string>
+    <string name="quiet_from">from</string>
+    <string name="quiet_to">to</string>
+    <string name="quiet_start_title">Quiet hours start</string>
+    <string name="quiet_end_title">Quiet hours end</string>
+    <string name="summary_description">One notification with today\'s outages for all places</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_note">Light and dark follow the system. The app does not take colours from your wallpaper.</string>
+    <string name="notification_categories_title">Notification categories</string>
+    <string name="notification_categories_description">The sound and look of each type are set in Android</string>
+    <string name="about_label">About</string>
+    <string name="fact_official">Official sources only</string>
+    <string name="fact_open_source">Open source, GPL-3.0 licence</string>
+    <string name="fact_private">No ads, tracking or sign-up</string>
+    <string name="repository_link">Code on GitHub</string>
+    <string name="version">Version %1$s</string>
 </resources>

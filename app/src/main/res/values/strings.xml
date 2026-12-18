@@ -60,4 +60,61 @@
     <string name="summary_title">Ранкове зведення о %1$s</string>
     <string name="region_line">%1$s · %2$s</string>
     <string name="group_line">%1$s · %2$s</string>
+
+    <string name="settings_title">Налаштування</string>
+    <string name="add_place">Додати місце</string>
+    <string name="today_off_label">Сьогодні без світла</string>
+    <string name="off_label">Без світла</string>
+    <string name="first_run_scale">Тут з’явиться ваш графік</string>
+    <string name="first_run_title">Додайте перше місце</string>
+    <string name="first_run_lead">Оберіть область і свою групу — і графік відключень завжди буде перед очима.</string>
+    <string name="first_run_foot">Без реєстрації, реклами й стеження.\nДані лише з офіційних джерел.</string>
+
+    <string name="edit">Редагувати</string>
+    <string name="new_place_title">Нове місце</string>
+    <string name="step_of">Крок %1$d з %2$d</string>
+    <string name="region_heading">Оберіть область</string>
+    <string name="group_heading">Оберіть групу</string>
+    <string name="group_preview_title">Група %1$s сьогодні</string>
+    <string name="next">Далі</string>
+
+    <string name="place_title">Місце</string>
+    <string name="field_name">Назва</string>
+    <string name="field_group">Група</string>
+    <string name="place_alerts_label">Сповіщення для цього місця</string>
+    <string name="change_alerts_title">Сповіщати про зміни графіка</string>
+    <string name="change_alerts_description">Лише коли змінюється ваш час</string>
+    <string name="heads_up_title">Попереджати за</string>
+    <string name="heads_up_description">до відключення</string>
+    <string name="less">менше</string>
+    <string name="more">більше</string>
+    <string name="delete_place">Видалити місце</string>
+    <string name="delete_place_title">Видалити «%1$s»?</string>
+    <string name="delete_place_text">Сповіщення для цього місця більше не надходитимуть.</string>
+    <string name="delete_confirm">Видалити</string>
+
+    <string name="notifications_off_title">Сповіщення вимкнено</string>
+    <string name="notifications_off_description">Увімкніть, щоб отримувати зміни графіка</string>
+    <string name="exact_alarms_title">Точні попередження</string>
+    <string name="exact_alarms_description">Дозвольте будильники й нагадування, щоб попередження приходили вчасно</string>
+    <string name="quiet_hours_title">Тихі години</string>
+    <string name="quiet_hours_description">У цей час сповіщення приходять беззвучно</string>
+    <string name="quiet_from">з</string>
+    <string name="quiet_to">до</string>
+    <string name="quiet_start_title">Початок тихих годин</string>
+    <string name="quiet_end_title">Кінець тихих годин</string>
+    <string name="summary_description">Одне сповіщення з відключеннями на сьогодні для всіх місць</string>
+    <string name="theme_label">Тема</string>
+    <string name="theme_system">Як у системі</string>
+    <string name="theme_light">Світла</string>
+    <string name="theme_dark">Темна</string>
+    <string name="theme_note">Світла й темна перемикаються разом із системою. Кольорів шпалер застосунок не переймає.</string>
+    <string name="notification_categories_title">Категорії сповіщень</string>
+    <string name="notification_categories_description">Звук і вигляд кожного типу — в Android</string>
+    <string name="about_label">Про застосунок</string>
+    <string name="fact_official">Лише офіційні джерела</string>
+    <string name="fact_open_source">Відкритий код, ліцензія GPL-3.0</string>
+    <string name="fact_private">Без реклами, стеження й реєстрації</string>
+    <string name="repository_link">Код на GitHub</string>
+    <string name="version">Версія %1$s</string>
 </resources>
