@@ -8,7 +8,10 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.WorkManagerTestInitHelper
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -79,12 +82,12 @@ class PlaceFlowViewModelTest {
     }
 
     /** A view model whose state is being collected, so that its state flow runs. */
-    private fun TestScope.viewModel(): PlaceFlowViewModel {
+    private fun TestScope.viewModel(listener: ChangeListener = ChangeListener { received += it }): PlaceFlowViewModel {
         val viewModel =
             PlaceFlowViewModel(
                 places,
                 store,
-                ChangeDispatcher(setOf(ChangeListener { received += it })),
+                ChangeDispatcher(setOf(listener)),
                 RefreshScheduler(context, PushAvailability { false }),
                 PlaceCardFactory(res),
                 res,
@@ -94,8 +97,8 @@ class PlaceFlowViewModelTest {
         return viewModel
     }
 
-    private fun TestScope.newPlace(): PlaceFlowViewModel {
-        val viewModel = viewModel()
+    private fun TestScope.newPlace(listener: ChangeListener = ChangeListener { received += it }): PlaceFlowViewModel {
+        val viewModel = viewModel(listener)
         viewModel.startNew()
         runCurrent()
         return viewModel
@@ -156,6 +159,70 @@ class PlaceFlowViewModelTest {
                     .get()
                     .single()
             assertEquals(WorkInfo.State.ENQUEUED, queued.state)
+        }
+
+    @Test
+    fun doubleSaveInsertsOnePlace() =
+        runTest {
+            val viewModel = newPlace()
+            viewModel.chooseRegion("loe")
+            viewModel.chooseGroup("3.1")
+
+            val ids = listOf(async { viewModel.save() }, async { viewModel.save() }).awaitAll()
+            runCurrent()
+
+            assertEquals(listOf(places.places().single().id), ids.distinct())
+            assertEquals(
+                ids.first(),
+                viewModel.state.value.draft
+                    ?.placeId,
+            )
+            assertFalse(viewModel.state.value.isNew)
+            assertEquals(1, received.size)
+            assertEquals(
+                WorkInfo.State.ENQUEUED,
+                WorkManager
+                    .getInstance(context)
+                    .getWorkInfosForUniqueWork("refresh-now")
+                    .get()
+                    .single()
+                    .state,
+            )
+        }
+
+    @Test
+    fun cancelledSaveStillDispatchesAndRefreshes() =
+        runTest {
+            val listenerReached = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val viewModel =
+                newPlace(
+                    ChangeListener {
+                        listenerReached.complete(Unit)
+                        release.await()
+                        received += it
+                    },
+                )
+            viewModel.chooseRegion("loe")
+            viewModel.chooseGroup("3.1")
+            val saving = launch { viewModel.save() }
+            listenerReached.await()
+
+            saving.cancel()
+            release.complete(Unit)
+            runCurrent()
+
+            assertEquals(1, places.places().size)
+            assertEquals(1, received.size)
+            assertEquals(
+                WorkInfo.State.ENQUEUED,
+                WorkManager
+                    .getInstance(context)
+                    .getWorkInfosForUniqueWork("refresh-now")
+                    .get()
+                    .single()
+                    .state,
+            )
         }
 
     @Test

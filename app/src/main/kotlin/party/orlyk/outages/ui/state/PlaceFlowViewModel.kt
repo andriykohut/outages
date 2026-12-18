@@ -8,12 +8,16 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import party.orlyk.outages.R
 import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.data.PlaceRepository
@@ -91,6 +95,7 @@ class PlaceFlowViewModel(
     private val regions = Sources.all.map { RegionOption(it.id, it.region, it.name) }
     private val draft = MutableStateFlow<PlaceDraft?>(null)
     private var loading: Job? = null
+    private val saving = Mutex()
 
     val state: StateFlow<PlaceFlowState> =
         combine(draft, minuteTicksWithDay(clock, store::observeFrom)) { draft, (now, days) -> flowState(draft, days, now) }
@@ -145,34 +150,43 @@ class PlaceFlowViewModel(
      * Saves the draft as a new place or over the place it was started from, and returns the place's id. The change
      * listeners hear about it, and a refresh is queued because the place's group may have no stored schedule yet.
      *
+     * Calls take turns, and the draft takes the id of a place it inserted, so a repeated call saves the same place again
+     * instead of inserting a second one. A call that changes nothing in a stored place writes, dispatches and
+     * refreshes nothing. Once the place is stored, cancelling the call does not stop the dispatch and the refresh.
+     *
      * @throws IllegalStateException if the draft cannot be saved: see [PlaceFlowState.canSave].
      */
-    suspend fun save(): Long {
-        val current = draft.value
-        check(current != null && current.canSave) { "A place needs a group and a name of 1 to $MaxNameLength characters." }
-        val sourceId = checkNotNull(current.sourceId)
-        val groupId = checkNotNull(current.groupId)
-        val name = current.name.trim()
-        val id =
+    suspend fun save(): Long =
+        saving.withLock {
+            val current = draft.value
+            check(current != null && current.canSave) { "A place needs a group and a name of 1 to $MaxNameLength characters." }
+            val sourceId = checkNotNull(current.sourceId)
+            val groupId = checkNotNull(current.groupId)
+            val name = current.name.trim()
+            val id: Long
             if (current.placeId == null) {
-                places.add(name, sourceId, groupId, current.changeAlerts, current.headsUpMinutes)
+                id = places.add(name, sourceId, groupId, current.changeAlerts, current.headsUpMinutes)
+                draft.update { it?.copy(placeId = id) }
             } else {
-                val saved = checkNotNull(places.place(current.placeId)) { "The place was deleted while it was being edited." }
-                places.update(
+                id = current.placeId
+                val saved = checkNotNull(places.place(id)) { "The place was deleted while it was being edited." }
+                val edited =
                     saved.copy(
                         name = name,
                         sourceId = sourceId,
                         groupId = groupId,
                         changeAlerts = current.changeAlerts,
                         headsUpMinutes = current.headsUpMinutes,
-                    ),
-                )
-                current.placeId
+                    )
+                if (edited == saved) return@withLock id
+                places.update(edited)
             }
-        dispatcher.dispatch()
-        refresh.refreshNow()
-        return id
-    }
+            withContext(NonCancellable) {
+                dispatcher.dispatch()
+                refresh.refreshNow()
+            }
+            id
+        }
 
     /** Deletes the place the draft was started from and tells the change listeners; a draft of a new place has nothing to delete. */
     suspend fun delete() {
