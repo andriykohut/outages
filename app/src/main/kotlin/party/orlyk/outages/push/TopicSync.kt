@@ -15,19 +15,25 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import party.orlyk.outages.core.api.topicFor
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.sync.PushAvailability
+import java.io.IOException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
-/** Joins and leaves the FCM topics that the server sends pushes to. */
+/**
+ * Joins and leaves the FCM topics that the server sends pushes to. FCM may keep a call pending for as long as the
+ * device is offline or Play services are missing, because it retries by itself, so callers bound each call.
+ */
 interface TopicSubscriber {
-    /** Subscribes this install to [topic]; subscribing to a topic it already has is harmless. Throws if FCM cannot be reached. */
+    /** Subscribes this install to [topic]; subscribing to a topic it already has is harmless. Throws if FCM reports a failure. */
     suspend fun subscribe(topic: String)
 
-    /** Unsubscribes this install from [topic]. Throws if FCM cannot be reached. */
+    /** Unsubscribes this install from [topic]. Throws if FCM reports a failure. */
     suspend fun unsubscribe(topic: String)
 }
 
@@ -66,14 +72,20 @@ class TopicSync(
     /** The topics of the saved places' groups. */
     suspend fun desired(): Set<String> = places.places().mapTo(linkedSetOf()) { topicFor(it.sourceId, it.groupId) }
 
-    /** The topics that the last successful [sync] subscribed to; empty before the first one. */
+    /**
+     * The topics this install may be subscribed to; empty before the first [sync]. After a sync that failed or was
+     * cancelled it also holds the topics that sync tried, because FCM may have accepted them.
+     */
     suspend fun subscribed(): Set<String> = state.data.first()[Topics].orEmpty()
 
     /**
      * Subscribes to every [desired] topic and unsubscribes from the [subscribed] ones that are no longer desired.
-     * The new set and the time are stored only after every call has succeeded, so a failure leaves the stored set
-     * as it was and the next sync redoes the work.
      *
+     * The desired topics join the stored set before any call is made, so an attempt that fails or is cancelled still
+     * leaves its topics to be unsubscribed by a later sync once they are no longer desired. Only after every call has
+     * succeeded is the stored set narrowed to exactly the desired topics and the time of the full sync recorded.
+     *
+     * @throws IOException if a [TopicSubscriber] call does not complete within 30 seconds.
      * @throws Exception whatever the first failing [TopicSubscriber] call threw.
      */
     suspend fun sync() {
@@ -96,18 +108,31 @@ class TopicSync(
     private suspend fun syncAll() {
         val desired = desired()
         val stale = subscribed() - desired
+        state.edit { it[Topics] = it[Topics].orEmpty() + desired }
         val topics = subscriber.value
-        desired.forEach { topics.subscribe(it) }
-        stale.forEach { topics.unsubscribe(it) }
+        desired.forEach { bounded(it) { topics.subscribe(it) } }
+        stale.forEach { bounded(it) { topics.unsubscribe(it) } }
         state.edit {
             it[Topics] = desired
             it[LastFullSyncMillis] = clock.now().toEpochMilliseconds()
         }
     }
 
+    /**
+     * Runs [call] for [topic], giving up after [CallTimeout] with an [IOException]. It is not `withTimeout`, whose
+     * exception is a `CancellationException` that the workers rethrow instead of retrying.
+     */
+    private suspend fun bounded(
+        topic: String,
+        call: suspend () -> Unit,
+    ) {
+        withTimeoutOrNull(CallTimeout) { call() } ?: throw IOException("FCM did not answer for $topic within $CallTimeout")
+    }
+
     private companion object {
         val Topics = stringSetPreferencesKey("topics")
         val LastFullSyncMillis = longPreferencesKey("last_full_sync_millis")
         val ResubscribeAfter = 24.hours
+        val CallTimeout = 30.seconds
     }
 }

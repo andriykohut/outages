@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package party.orlyk.outages.push
 
 import android.app.Application
@@ -5,6 +7,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
@@ -15,6 +18,9 @@ import androidx.work.WorkerParameters
 import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -132,20 +138,55 @@ class TopicSyncTest {
         }
 
     @Test
-    fun failureKeepsStoredSet() =
+    fun failureRemembersAttemptedTopics() =
         runTest {
             addPlace("3.1")
+            val removed = addPlace("2.1")
             val topicSync = topicSync()
             topicSync.sync()
-            addPlace("2.1")
+            clock.now = start + 1.hours
+            places.delete(removed)
             addPlace("1.1")
             subscriber.failOn = "loe-1.1"
 
             assertFailsWith<IOException> { topicSync.sync() }
 
-            assertEquals(listOf("loe-3.1", "loe-3.1", "loe-2.1", "loe-1.1"), subscriber.subscribeCalls)
-            assertEquals(setOf("loe-3.1"), topicSync.subscribed())
+            assertEquals(listOf("loe-3.1", "loe-2.1", "loe-3.1", "loe-1.1"), subscriber.subscribeCalls)
+            assertEquals(setOf("loe-3.1", "loe-2.1", "loe-1.1"), topicSync.subscribed())
+            assertEquals(start.toEpochMilliseconds(), state.data.first()[longPreferencesKey("last_full_sync_millis")])
             assertEquals(ListenableWorker.Result.retry(), worker(topicSync).doWork())
+        }
+
+    @Test
+    fun hangingSubscriberTimesOut() =
+        runTest {
+            addPlace("3.1")
+            addPlace("2.1")
+            subscriber.hangOn = "loe-2.1"
+            val topicSync = topicSync()
+            val begun = currentTime
+
+            assertFailsWith<IOException> { topicSync.sync() }
+
+            assertEquals(30_000, currentTime - begun)
+            assertEquals(setOf("loe-3.1", "loe-2.1"), topicSync.subscribed())
+        }
+
+    @Test
+    fun abandonedTopicIsUnsubscribedLater() =
+        runTest {
+            addPlace("3.1")
+            val abandoned = addPlace("2.1")
+            val topicSync = topicSync()
+            subscriber.failOn = "loe-2.1"
+            assertFailsWith<IOException> { topicSync.sync() }
+            subscriber.failOn = null
+            places.delete(abandoned)
+
+            topicSync.sync()
+
+            assertEquals(listOf("loe-2.1"), subscriber.unsubscribeCalls)
+            assertEquals(setOf("loe-3.1"), topicSync.subscribed())
         }
 
     @Test

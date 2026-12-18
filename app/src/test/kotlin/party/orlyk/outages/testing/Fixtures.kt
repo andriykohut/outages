@@ -7,6 +7,7 @@ import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestDispatcher
@@ -117,23 +118,28 @@ fun pushPayload(
     sourceId: String = LoeScheduleParser.SOURCE_ID,
 ): PushPayload = PushPayload(type, sourceId, group, date, publishedAt, ranges, previous)
 
-/** A [TopicSubscriber] that records every call, in order, and throws an [IOException] on calls for [failOn]. */
+/**
+ * A [TopicSubscriber] that records every call, in order. A call for [failOn] throws an [IOException]; a call for
+ * [hangOn] never returns, as FCM's own retrying can leave a call.
+ */
 class FakeTopicSubscriber : TopicSubscriber {
     var failOn: String? = null
+    var hangOn: String? = null
     val subscribeCalls = mutableListOf<String>()
     val unsubscribeCalls = mutableListOf<String>()
 
     override suspend fun subscribe(topic: String) {
         subscribeCalls += topic
-        failIfAsked(topic)
+        failOrHangIfAsked(topic)
     }
 
     override suspend fun unsubscribe(topic: String) {
         unsubscribeCalls += topic
-        failIfAsked(topic)
+        failOrHangIfAsked(topic)
     }
 
-    private fun failIfAsked(topic: String) {
+    private suspend fun failOrHangIfAsked(topic: String) {
         if (topic == failOn) throw IOException("cannot reach FCM for $topic")
+        if (topic == hangOn) awaitCancellation()
     }
 }

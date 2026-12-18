@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package party.orlyk.outages.sync
 
 import android.app.Application
@@ -20,7 +22,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -197,6 +201,33 @@ class RefreshWorkerTest {
             assertEquals(listOf("loe-3.1"), subscriber.subscribeCalls)
             val change = AppliedChange.Changed(GroupSchedule("loe", "3.1", today, republishedAt, moved), old = HOME_TODAY)
             assertEquals(listOf<List<AppliedChange>>(listOf(change)), received)
+        }
+
+    @Test
+    fun hangingTopicSyncDoesNotHoldTheRefresh() =
+        runTest {
+            val store = ScheduleStore(db, clock)
+            val places = PlaceRepository(db, clock)
+            db.placeDao().insert(place(1, "Дім", "3.1"))
+            val http =
+                HttpClient(
+                    MockEngine {
+                        respond(
+                            scheduleBody(now - 1.minutes),
+                            HttpStatusCode.OK,
+                            headersOf(HttpHeaders.ContentType, "application/json"),
+                        )
+                    },
+                )
+            val sync =
+                SyncEngine(ServerApi(http, "https://server.test", "outages-android/test"), FallbackReaders { null }, store, places, clock)
+            val subscriber = FakeTopicSubscriber().apply { hangOn = "loe-3.1" }
+            val begun = currentTime
+
+            val result = refreshWorker(sync, ChangeDispatcher(emptySet()), topicSync(places, subscriber, pushEnabled = true)).doWork()
+
+            assertEquals(ListenableWorker.Result.success(), result)
+            assertEquals(30_000, currentTime - begun)
         }
 
     @Test
