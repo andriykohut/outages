@@ -24,8 +24,11 @@
     <string name="compact_off">Світла немає до %1$s</string>
 
     <string name="no_outages">без відключень</string>
+    <string name="change_added">додано %1$s</string>
+    <string name="change_cancelled">скасовано %1$s</string>
     <string name="day_today">Сьогодні</string>
     <string name="day_tomorrow">Завтра</string>
+    <string name="date_locale">uk</string>
     <string name="bar_off">%1$s без світла %2$s</string>
     <string name="bar_span">з %1$s до %2$s</string>
     <string name="bar_and">і</string>

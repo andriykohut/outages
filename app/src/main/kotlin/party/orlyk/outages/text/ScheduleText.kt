@@ -27,13 +27,25 @@ fun Resources.rangesText(ranges: List<TimeRange>): String =
     if (ranges.isEmpty()) getString(R.string.no_outages) else ranges.joinToString(", ") { it.format() }
 
 /**
- * What moved between [old] and [new] as "old ranges → new ranges", leaving out the ranges both lists share.
- * A side with no ranges reads as "no outages", so a change that only adds or only removes ranges still has two sides.
+ * What moved between [old] and [new], leaving out the ranges both lists share.
+ *
+ * Ranges that were only added read "додано 21:00–23:00" and ranges that were only cancelled read "скасовано 16:30–20:00",
+ * so long as the other list still has ranges. Otherwise both sides are shown as "old ranges → new ranges", and a side with
+ * no ranges reads as "no outages": "без відключень → 21:00–23:00" for the first outage of a day, and
+ * "16:30–20:00 → без відключень" for the last one cancelled.
  */
 fun Resources.changeText(
     old: List<TimeRange>,
     new: List<TimeRange>,
-): String = "${rangesText(old.filter { it !in new })} → ${rangesText(new.filter { it !in old })}"
+): String {
+    val removed = old.filter { it !in new }
+    val added = new.filter { it !in old }
+    return when {
+        removed.isEmpty() && old.isNotEmpty() -> getString(R.string.change_added, rangesText(added))
+        added.isEmpty() && new.isNotEmpty() -> getString(R.string.change_cancelled, rangesText(removed))
+        else -> "${rangesText(removed)} → ${rangesText(added)}"
+    }
+}
 
 /**
  * The spoken description of a day bar, such as "Сьогодні без світла з 06:00 до 09:30 і з 16:30 до 20:00".
@@ -55,9 +67,13 @@ fun Resources.dayBarDescription(
     return getString(R.string.bar_off, label, joined)
 }
 
-/** The date as "Середа, 16 грудня" in the language of the configuration, with the first letter upper-cased. */
+/**
+ * The date as "Середа, 16 грудня", with the first letter upper-cased.
+ * The language is the one the app's strings resolve to ([R.string.date_locale]), not the device's, so the header
+ * never reads in a language the rest of the screen does not.
+ */
 fun Resources.dateHeader(date: LocalDate): String {
-    val locale = configuration.locales[0]
+    val locale = Locale.forLanguageTag(getString(R.string.date_locale))
     return DateTimeFormatter
         .ofPattern("EEEE, d MMMM", locale)
         .format(date.toJavaLocalDate())

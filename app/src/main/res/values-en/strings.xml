@@ -24,8 +24,11 @@
     <string name="compact_off">No power until %1$s</string>
 
     <string name="no_outages">no outages</string>
+    <string name="change_added">added %1$s</string>
+    <string name="change_cancelled">cancelled %1$s</string>
     <string name="day_today">Today</string>
     <string name="day_tomorrow">Tomorrow</string>
+    <string name="date_locale">en</string>
     <string name="bar_off">%1$s no power %2$s</string>
     <string name="bar_span">from %1$s to %2$s</string>
     <string name="bar_and">and</string>

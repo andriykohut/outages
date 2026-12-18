@@ -42,6 +42,30 @@ class ScheduleTextTest {
     }
 
     @Test
+    fun changeAddsRange() {
+        val evening = TimeRange(1260, 1380)
+
+        assertEquals("додано 21:00–23:00", res.changeText(HOME_TODAY, HOME_TODAY + evening))
+        assertEquals("added 21:00–23:00", english.changeText(HOME_TODAY, HOME_TODAY + evening))
+    }
+
+    @Test
+    fun changeCancelsRange() {
+        val morning = listOf(TimeRange(360, 570))
+
+        assertEquals("скасовано 16:30–20:00", res.changeText(HOME_TODAY, morning))
+        assertEquals("cancelled 16:30–20:00", english.changeText(HOME_TODAY, morning))
+    }
+
+    @Test
+    fun changeFromOrToNoOutagesKeepsBothSides() {
+        val evening = listOf(TimeRange(1260, 1380))
+
+        assertEquals("без відключень → 21:00–23:00", res.changeText(emptyList(), evening))
+        assertEquals("21:00–23:00 → без відключень", res.changeText(evening, emptyList()))
+    }
+
+    @Test
     fun barDescriptionTwo() {
         assertEquals("Сьогодні без світла з 06:00 до 09:30 і з 16:30 до 20:00", res.dayBarDescription(DayLabel.TODAY, HOME_TODAY))
     }
@@ -67,6 +91,12 @@ class ScheduleTextTest {
 
         assertEquals("Середа, 16 грудня", res.dateHeader(date))
         assertEquals("Wednesday, 16 December", english.dateHeader(date))
+    }
+
+    @Test
+    @Config(qualifiers = "ru")
+    fun dateHeaderFollowsTheLanguageOfTheStrings() {
+        assertEquals("Середа, 16 грудня", res.dateHeader(LocalDate(2026, 12, 16)))
     }
 
     @Test
