@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -17,7 +18,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -86,8 +86,9 @@ private class RowTops : Arrangement.Vertical {
  * A row of a [LineCard]: [title] with an optional [description] under it, and an optional
  * control or glyph in [trailing]. With [label] the row shows a named value instead: the small
  * [label] above and [title] as the value. With [onClick] the whole row is one button.
- * Without it, a row with [trailing] is one node to a screen reader: a [ToggleSwitch] there is
- * read with the row's text and toggled from the row, while buttons there stay nodes of their own.
+ *
+ * A control in [trailing] is a stop of its own for a screen reader, read without the row's
+ * text. A row that is a switch is a [SwitchLine].
  */
 @Composable
 fun Line(
@@ -97,16 +98,52 @@ fun Line(
     onClick: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
+    val press =
+        if (onClick != null) {
+            Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+        } else {
+            Modifier
+        }
+    LineRow(press, title, description, label, trailing)
+}
+
+/**
+ * A [Line] that is a switch: [title], an optional [description] and a [ToggleSwitch] showing
+ * [checked]. A tap anywhere on the row calls [onCheckedChange] with the opposite of [checked].
+ * To a screen reader the row is one toggle, read with its text and its state; the drawn switch
+ * is no stop of its own.
+ */
+@Composable
+fun SwitchLine(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+) {
+    LineRow(
+        modifier.toggleable(checked, interactionSource = null, indication = null, role = Role.Switch, onValueChange = onCheckedChange),
+        title,
+        description,
+        label = null,
+    ) {
+        ToggleSwitch(checked, onCheckedChange = null)
+    }
+}
+
+/** The layout that [Line] and [SwitchLine] share: at least 58 dp tall, its 10 dp of padding above and below included. */
+@Composable
+private fun LineRow(
+    modifier: Modifier,
+    title: String,
+    description: String?,
+    label: String?,
+    trailing: @Composable (() -> Unit)?,
+) {
     val colors = OutagesTheme.colors
     val type = OutagesTheme.type
-    val oneNode =
-        when {
-            onClick != null -> Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
-            trailing != null -> Modifier.semantics(mergeDescendants = true) {}
-            else -> Modifier
-        }
     Row(
-        oneNode.heightIn(min = 58.dp).padding(vertical = 10.dp),
+        modifier.heightIn(min = 58.dp).padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

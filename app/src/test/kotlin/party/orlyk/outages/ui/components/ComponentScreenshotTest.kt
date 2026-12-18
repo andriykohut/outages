@@ -186,10 +186,11 @@ class ComponentScreenshotTest {
     fun lineCard() =
         shoot("lineCard", width = CONTENT) {
             LineCard(Modifier.fillMaxWidth()) {
-                Line(
+                SwitchLine(
                     "Сповіщати про зміни графіка",
+                    checked = true,
+                    onCheckedChange = {},
                     description = "Лише коли змінюється ваш час",
-                    trailing = { ToggleSwitch(checked = true, onCheckedChange = {}) },
                 )
                 Line(
                     "3.1 · Львівобленерго",

@@ -16,11 +16,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import party.orlyk.outages.ui.theme.OutagesTheme
@@ -29,19 +24,27 @@ import party.orlyk.outages.ui.theme.raised
 
 /**
  * An on/off switch that reads without colour: the thumb's side, an I mark on the vacated side
- * when on and an O mark when off. The lamp in the thumb only reinforces it. On its own, a
- * screen reader hears a switch and its state. Inside a node that merges its descendants, such
- * as a [Line] with the switch in its trailing slot, the switch has no node of its own: its
- * state and its toggle action become that node's.
+ * when on and an O mark when off. The lamp in the thumb only reinforces it.
+ *
+ * With [onCheckedChange] the switch is a control: a tap calls it with the opposite of [checked],
+ * and a screen reader stops at it and hears its state, on or off, without a name. With `null`
+ * the switch is only drawn: it takes no taps and a screen reader passes over it. That is for a
+ * parent that is the toggle itself, as [SwitchLine] is.
  */
 @Composable
 fun ToggleSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colors = OutagesTheme.colors
     val thumbStart by animateDpAsState(if (checked) 29.dp else 3.dp, label = "thumb")
+    val toggle =
+        if (onCheckedChange != null) {
+            Modifier.toggleable(checked, interactionSource = null, indication = null, role = Role.Switch, onValueChange = onCheckedChange)
+        } else {
+            Modifier
+        }
     Box(
         modifier
             .size(width = 56.dp, height = 30.dp)
@@ -63,16 +66,7 @@ fun ToggleSwitch(
                         style = Stroke(stroke),
                     )
                 }
-            }.clearAndSetSemantics {
-                // These stand in for the semantics toggleable sets, which no parent can merge: a
-                // Line folds the switch into its row, so a screen reader hears the row's title with it.
-                role = Role.Switch
-                toggleableState = ToggleableState(checked)
-                onClick {
-                    onCheckedChange(!checked)
-                    true
-                }
-            }.toggleable(checked, interactionSource = null, indication = null, onValueChange = onCheckedChange),
+            }.then(toggle),
     ) {
         Box(
             Modifier

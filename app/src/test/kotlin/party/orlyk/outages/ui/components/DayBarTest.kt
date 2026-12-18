@@ -1,6 +1,8 @@
 package party.orlyk.outages.ui.components
 
 import android.content.Context
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -11,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -27,6 +30,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -34,7 +38,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -107,6 +110,7 @@ class DayBarTest {
         compose
             .onNode(isToggleable())
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.RequestFocus))
             .assertIsOn()
             .performClick()
 
@@ -251,12 +255,14 @@ class DayBarTest {
                 Column {
                     Column(Modifier.testTag("short")) { Line("Group") }
                     Column(Modifier.testTag("tall")) { Line("Group", trailing = { Spacer(Modifier.size(60.dp)) }) }
+                    SwitchLine("Notify", checked = false, onCheckedChange = {}, Modifier.testTag("switch"))
                 }
             }
         }
 
         compose.onNodeWithTag("short").assertHeightIsEqualTo(58.dp)
         compose.onNodeWithTag("tall").assertHeightIsEqualTo(80.dp)
+        compose.onNodeWithTag("switch").assertHeightIsEqualTo(58.dp)
     }
 
     @Test
@@ -271,20 +277,63 @@ class DayBarTest {
     }
 
     @Test
-    fun lineWithASwitchIsOneNodeNamedByItsTitle() {
+    fun switchLineIsOneSwitchToAccessibilityServices() {
         var changedTo: Boolean? = null
+        lateinit var view: View
         compose.setContent {
-            OutagesTheme {
-                Line("Notify about changes", trailing = { ToggleSwitch(checked = true, onCheckedChange = { changedTo = it }) })
-            }
+            view = LocalView.current
+            OutagesTheme { SwitchLine("Notify about changes", checked = true, onCheckedChange = { changedTo = it }) }
         }
 
-        compose
-            .onNode(isToggleable())
-            .assertTextContains("Notify about changes")
-            .assertIsOn()
-            .performSemanticsAction(SemanticsActions.OnClick)
+        val infos = accessibilityInfos(view)
+        val stops = infos.filterValues { it.isScreenReaderFocusable || it.isFocusable || it.isClickable || it.isCheckable }
+        assertEquals(1, stops.size, "a screen reader stops at ${stops.values.map { "${it.className} checkable=${it.isCheckable}" }}")
+        val (rowId, row) = stops.entries.single()
+        assertTrue(
+            row.isCheckable && row.checked == AccessibilityNodeInfo.CHECKED_STATE_TRUE && row.isClickable,
+            "the row is not a toggle that is on",
+        )
+        val title = compose.onNodeWithText("Notify about changes", useUnmergedTree = true).fetchSemanticsNode()
+        assertEquals("Notify about changes", infos[title.id]?.text?.toString())
+        assertEquals(rowId, title.parent?.id, "the title is not read with the row")
+
+        view.accessibilityNodeProvider.performAction(rowId, AccessibilityNodeInfo.ACTION_CLICK, null)
+
+        compose.runOnIdle { assertEquals(false, changedTo) }
+    }
+
+    @Test
+    fun switchLineTogglesWhenItsTitleIsTapped() {
+        var changedTo: Boolean? = null
+        compose.setContent {
+            OutagesTheme { SwitchLine("Notify about changes", checked = true, onCheckedChange = { changedTo = it }) }
+        }
+
+        compose.onNodeWithText("Notify about changes", useUnmergedTree = true).performClick()
 
         assertEquals(false, changedTo)
+    }
+
+    @Test
+    fun switchWithoutACallbackIsOnlyDrawn() {
+        lateinit var view: View
+        compose.setContent {
+            view = LocalView.current
+            OutagesTheme { ToggleSwitch(checked = true, onCheckedChange = null) }
+        }
+
+        compose.onAllNodes(isToggleable() or hasClickAction(), useUnmergedTree = true).assertCountEquals(0)
+        assertEquals(emptySet(), accessibilityInfos(view).filterValues { it.isImportantForAccessibility }.keys)
+    }
+
+    /** What accessibility services are given for each semantics node, by node id. */
+    private fun accessibilityInfos(view: View): Map<Int, AccessibilityNodeInfo> {
+        compose.waitForIdle()
+        val provider = view.accessibilityNodeProvider
+        return compose
+            .onAllNodes(SemanticsMatcher("any node") { true }, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .mapNotNull { node -> provider.createAccessibilityNodeInfo(node.id)?.let { node.id to it } }
+            .toMap()
     }
 }
