@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The solid bolt of direction A on its own 14 × 20 grid: power is on. The widget tints it with the ink of its theme. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="14dp"
+    android:height="20dp"
+    android:viewportWidth="14"
+    android:viewportHeight="20">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M8.5,0 0,11.5h5L3.5,20 14,7.5H8.2z" />
+</vector>

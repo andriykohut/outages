@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The bolt struck through: power is off. The stroke differs from ic_widget_bolt in shape, so the state never rests on
+    colour. The clip path is everything but a band along the stroke, which leaves a gap between the stroke and the bolt.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="14dp"
+    android:height="20dp"
+    android:viewportWidth="14"
+    android:viewportHeight="20">
+    <group>
+        <clip-path android:pathData="M-6.54,-4.04 L18.14,27.44 L-10,30z M-3.4,-6.5 L21.28,24.98 L30,-10z" />
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M8.5,0 0,11.5h5L3.5,20 14,7.5H8.2z" />
+    </group>
+    <path
+        android:pathData="M1.2,2.6 L12.8,17.4"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8" />
+</vector>

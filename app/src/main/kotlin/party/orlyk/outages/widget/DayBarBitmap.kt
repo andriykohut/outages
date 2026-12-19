@@ -1,7 +1,6 @@
 package party.orlyk.outages.widget
 
 import android.graphics.Bitmap
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -11,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.ui.components.DayScale
 import party.orlyk.outages.ui.theme.OutagesColors
@@ -62,7 +62,7 @@ object DayBarBitmap {
         colors: OutagesColors,
         density: Float,
     ): Bitmap {
-        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(widthPx, heightPx)
         val canvas = Canvas(bitmap)
         val scale = DayScale.Full
         val width = widthPx.toFloat()
@@ -112,13 +112,6 @@ object DayBarBitmap {
             )
         }
 
-        val shade =
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = CapsuleShade.toArgb()
-                // Android's blur mask has a standard deviation of 0.57735 × radius + 0.5 px; CSS blurs with half its radius.
-                val radius = (ShadeBlur.px() / 2 - 0.5f) / 0.57735f
-                if (radius > 0f) maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
-            }
         for (range in ranges) {
             val left = minuteX(range.start)
             val wellWidth = minuteX(range.end) - left
@@ -134,19 +127,8 @@ object DayBarBitmap {
             canvas.drawRoundRect(left, 0f, left + wellWidth, wellHeight, radius, radius, paint)
             paint.shader = null
 
-            // An inner shadow: everything outside the well, moved down and blurred, shows only inside the well.
             val well = Path().apply { addRoundRect(left, 0f, left + wellWidth, wellHeight, radius, radius, Path.Direction.CW) }
-            val reach = ShadeOffset.px() + 2 * ShadeBlur.px()
-            val outside =
-                Path().apply {
-                    fillType = Path.FillType.EVEN_ODD
-                    addRect(left - reach, -reach, left + wellWidth + reach, wellHeight + reach, Path.Direction.CW)
-                    addRoundRect(left, ShadeOffset.px(), left + wellWidth, wellHeight + ShadeOffset.px(), radius, radius, Path.Direction.CW)
-                }
-            canvas.save()
-            canvas.clipPath(well)
-            canvas.drawPath(outside, shade)
-            canvas.restore()
+            canvas.drawInnerShadow(well, CapsuleShade, dx = 0f, dy = ShadeOffset.px(), blur = ShadeBlur.px())
         }
 
         if (nowMinute != null) {
