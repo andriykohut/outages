@@ -19,13 +19,15 @@ import kotlin.time.Instant
  * The status of a place as shown on a card, a widget or a notification.
  *
  * [until] is null only when the schedule is unknown; [remaining] is null when no next change is known; [compact] is the headline
- * with the time of the next change on one line.
+ * with the time of the next change on one line. [next] is that time alone as [formatTime] writes it, such as "16:30" or
+ * "03:30 завтра", and null when no next change is known.
  */
 data class StatusLines(
     val headline: String,
     val until: String?,
     val remaining: String?,
     val compact: String,
+    val next: String?,
 )
 
 /**
@@ -54,7 +56,7 @@ fun Resources.statusLines(
             val until = status.until
             if (until == null) {
                 val headline = getString(R.string.status_on)
-                StatusLines(headline, getString(R.string.on_no_more), remaining = null, compact = headline)
+                StatusLines(headline, getString(R.string.on_no_more), remaining = null, compact = headline, next = null)
             } else {
                 val time = formatTime(until, today, this)
                 StatusLines(
@@ -62,6 +64,7 @@ fun Resources.statusLines(
                     until = getString(R.string.until_on, time),
                     remaining = remainingText(until, now),
                     compact = getString(R.string.compact_on, time),
+                    next = time,
                 )
             }
         }
@@ -73,12 +76,13 @@ fun Resources.statusLines(
                 until = getString(R.string.until_off, time),
                 remaining = remainingText(status.until, now),
                 compact = getString(R.string.compact_off, time),
+                next = time,
             )
         }
 
         PowerStatus.Unknown -> {
             val headline = getString(R.string.status_unknown)
-            StatusLines(headline, until = null, remaining = null, compact = headline)
+            StatusLines(headline, until = null, remaining = null, compact = headline, next = null)
         }
     }
 }

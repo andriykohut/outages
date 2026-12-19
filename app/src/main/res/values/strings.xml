@@ -121,4 +121,10 @@
     <string name="fact_private">Без реклами, стеження й реєстрації</string>
     <string name="repository_link">Код на GitHub</string>
     <string name="version">Версія %1$s</string>
+
+    <string name="widget_description">Світло зараз і графік відключень</string>
+    <string name="widget_until">до %1$s</string>
+    <string name="widget_place_deleted">Місце видалено</string>
+    <string name="widget_preview_place">Дім · 3.1</string>
+    <string name="widget_preview_until">до 16:30</string>
 </resources>

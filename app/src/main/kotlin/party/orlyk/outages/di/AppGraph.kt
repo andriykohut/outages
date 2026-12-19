@@ -51,6 +51,7 @@ import party.orlyk.outages.sync.FallbackReaders
 import party.orlyk.outages.sync.PushAvailability
 import party.orlyk.outages.sync.RefreshScheduler
 import party.orlyk.outages.ui.state.AndroidSystemPermissions
+import party.orlyk.outages.ui.state.PlaceCardFactory
 import party.orlyk.outages.ui.state.SystemPermissions
 import kotlin.reflect.KClass
 import kotlin.time.Clock
@@ -81,6 +82,8 @@ interface AppGraph : ViewModelGraph {
     val scheduleStore: ScheduleStore
 
     val placeRepository: PlaceRepository
+
+    val placeCardFactory: PlaceCardFactory
 
     val settingsStore: SettingsStore
 

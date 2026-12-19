@@ -26,8 +26,10 @@ import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MutableClock
 import party.orlyk.outages.testing.alarmOf
 import party.orlyk.outages.ui.state.MainViewModel
+import party.orlyk.outages.ui.state.PlaceCardFactory
 import party.orlyk.outages.ui.state.PlaceFlowViewModel
 import party.orlyk.outages.ui.state.SettingsViewModel
+import party.orlyk.outages.widget.WidgetUpdater
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -120,5 +122,15 @@ class AppGraphTest {
     fun topicSyncIsASingletonAndListensForChanges() {
         assertSame(graph.topicSync, graph.topicSync)
         assertTrue(graph.changeListeners.any { it is TopicSyncListener })
+    }
+
+    @Test
+    fun widgetUpdaterListensForChanges() {
+        assertTrue(graph.changeListeners.any { it is WidgetUpdater })
+    }
+
+    @Test
+    fun placeCardFactoryIsAnEntryPoint() {
+        assertIs<PlaceCardFactory>(graph.placeCardFactory)
     }
 }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tokens of DarkColors that the widget picker's preview draws with. -->
+<resources>
+    <color name="widget_preview_ink">#E9EDF3</color>
+    <color name="widget_preview_hair">#0E1014</color>
+    <color name="widget_preview_hair_lip">#474D5A</color>
+    <color name="widget_preview_tick">#7E8898</color>
+    <color name="widget_preview_cap">#030405</color>
+    <color name="widget_preview_cap_rim">#828C9B</color>
+</resources>

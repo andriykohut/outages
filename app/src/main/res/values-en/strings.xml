@@ -121,4 +121,10 @@
     <string name="fact_private">No ads, tracking or sign-up</string>
     <string name="repository_link">Code on GitHub</string>
     <string name="version">Version %1$s</string>
+
+    <string name="widget_description">Power now and the outage schedule</string>
+    <string name="widget_until">until %1$s</string>
+    <string name="widget_place_deleted">Place deleted</string>
+    <string name="widget_preview_place">Home · 3.1</string>
+    <string name="widget_preview_until">until 16:30</string>
 </resources>

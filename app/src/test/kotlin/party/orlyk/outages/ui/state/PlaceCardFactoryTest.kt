@@ -39,7 +39,7 @@ class PlaceCardFactoryTest {
         assertEquals("3.1", card.group)
         assertEquals("Львівобленерго · оновлено 3 хв тому", card.sourceLine)
         assertEquals(PowerStatus.On(LocalDateTime(2026, 12, 16, 16, 30)), card.status)
-        assertEquals(StatusLines("Світло є", "до 16:30", "(ще 2 год 25 хв)", "Світло є до 16:30"), card.lines)
+        assertEquals(StatusLines("Світло є", "до 16:30", "(ще 2 год 25 хв)", "Світло є до 16:30", "16:30"), card.lines)
         assertEquals(HOME_TODAY, card.today.ranges)
         assertEquals("06:00–09:30, 16:30–20:00", card.today.text)
         assertEquals("Сьогодні без світла з 06:00 до 09:30 і з 16:30 до 20:00", card.today.description)

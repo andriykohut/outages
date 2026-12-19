@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tokens of LightColors that the widget picker's preview draws with; values-night has DarkColors'. -->
+<resources>
+    <color name="widget_preview_ink">#1B2430</color>
+    <color name="widget_preview_hair">#9DA8B8</color>
+    <color name="widget_preview_hair_lip">#FFFFFF</color>
+    <color name="widget_preview_tick">#7B8697</color>
+    <color name="widget_preview_cap">#263040</color>
+    <color name="widget_preview_cap_rim">#00000000</color>
+</resources>

@@ -23,14 +23,14 @@ class StatusTextTest {
     fun onLines() {
         val lines = res.statusLines(PowerStatus.On(LocalDateTime(2026, 12, 16, 16, 30)), at1405)
 
-        assertEquals(StatusLines("Світло є", "до 16:30", "(ще 2 год 25 хв)", "Світло є до 16:30"), lines)
+        assertEquals(StatusLines("Світло є", "до 16:30", "(ще 2 год 25 хв)", "Світло є до 16:30", "16:30"), lines)
     }
 
     @Test
     fun offLines() {
         val lines = res.statusLines(PowerStatus.Off(LocalDateTime(2026, 12, 16, 20, 0)), Instant.parse("2026-12-16T16:20:00Z"))
 
-        assertEquals(StatusLines("Світла немає", "повернеться о 20:00", "(ще 1 год 40 хв)", "Світла немає до 20:00"), lines)
+        assertEquals(StatusLines("Світла немає", "повернеться о 20:00", "(ще 1 год 40 хв)", "Світла немає до 20:00", "20:00"), lines)
     }
 
     @Test
@@ -38,6 +38,7 @@ class StatusTextTest {
         val lines = res.statusLines(PowerStatus.On(LocalDateTime(2026, 12, 17, 3, 30)), Instant.parse("2026-12-16T20:00:00Z"))
 
         assertEquals("до 03:30 завтра", lines.until)
+        assertEquals("03:30 завтра", lines.next)
     }
 
     @Test
@@ -59,14 +60,14 @@ class StatusTextTest {
     fun noMoreOutages() {
         val lines = res.statusLines(PowerStatus.On(until = null), at1405)
 
-        assertEquals(StatusLines("Світло є", "відключень за графіком більше немає", null, "Світло є"), lines)
+        assertEquals(StatusLines("Світло є", "відключень за графіком більше немає", null, "Світло є", null), lines)
     }
 
     @Test
     fun unknownLines() {
         val lines = res.statusLines(PowerStatus.Unknown, at1405)
 
-        assertEquals(StatusLines("Графік невідомий", null, null, "Графік невідомий"), lines)
+        assertEquals(StatusLines("Графік невідомий", null, null, "Графік невідомий", null), lines)
     }
 
     @Test
@@ -90,6 +91,6 @@ class StatusTextTest {
     fun onLinesEnglish() {
         val lines = res.statusLines(PowerStatus.On(LocalDateTime(2026, 12, 16, 16, 30)), at1405)
 
-        assertEquals(StatusLines("Power on", "until 16:30", "(2 h 25 min left)", "Power on until 16:30"), lines)
+        assertEquals(StatusLines("Power on", "until 16:30", "(2 h 25 min left)", "Power on until 16:30", "16:30"), lines)
     }
 }

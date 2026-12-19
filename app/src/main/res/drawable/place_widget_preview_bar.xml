@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The A2 scale of the widget picker's preview, as wide as the bar of a 4 x 2 widget: group 3.1 on the mockups' day,
+    without the hour labels, the needle or the relief of the capsules, which only the live widget draws.
+-->
+<!-- Wider than lint's 200 dp for icons: the picker draws it once, at the width of the bar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:width="292dp"
+    android:height="24dp"
+    android:viewportWidth="292"
+    android:viewportHeight="24"
+    tools:ignore="VectorRaster">
+    <path
+        android:fillColor="@color/widget_preview_hair"
+        android:pathData="M0,5h292v1h-292z" />
+    <path
+        android:fillColor="@color/widget_preview_hair_lip"
+        android:pathData="M0,6h292v1h-292z" />
+    <path
+        android:fillColor="@color/widget_preview_tick"
+        android:pathData="M12,16h1v4h-1zM24,16h1v4h-1zM36,16h1v4h-1zM48,16h1v4h-1zM61,16h1v4h-1zM85,16h1v4h-1zM97,16h1v4h-1zM109,16h1v4h-1zM121,16h1v4h-1zM133,16h1v4h-1zM158,16h1v4h-1zM170,16h1v4h-1zM182,16h1v4h-1zM194,16h1v4h-1zM206,16h1v4h-1zM230,16h1v4h-1zM242,16h1v4h-1zM255,16h1v4h-1zM267,16h1v4h-1zM279,16h1v4h-1z" />
+    <path
+        android:fillColor="@color/widget_preview_ink"
+        android:pathData="M0,16h1v8h-1zM73,16h1v8h-1zM146,16h1v8h-1zM218,16h1v8h-1zM291,16h1v8h-1z" />
+    <path
+        android:fillColor="@color/widget_preview_cap"
+        android:pathData="M78.75,0h30.44a6,6 0 0,1 0,12h-30.44a6,6 0 0,1 0,-12zM206.06,0h30.44a6,6 0 0,1 0,12h-30.44a6,6 0 0,1 0,-12z"
+        android:strokeWidth="1"
+        android:strokeColor="@color/widget_preview_cap_rim" />
+</vector>

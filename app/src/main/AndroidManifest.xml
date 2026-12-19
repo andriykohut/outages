@@ -56,6 +56,18 @@
             </intent-filter>
         </receiver>
 
+        <!-- The place widget. The system sends its broadcasts as itself, which a receiver that is not exported still accepts. -->
+        <receiver
+            android:name=".widget.PlaceWidgetReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/place_widget_info" />
+        </receiver>
+
         <!-- WorkManager starts on demand through OutagesApp, with the worker factory of the object graph. -->
         <provider
             android:name="androidx.startup.InitializationProvider"
