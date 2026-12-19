@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.androidx.room3)
     alias(libs.plugins.roborazzi)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.androidx.baselineprofile)
     alias(libs.plugins.ktlint)
 }
 
@@ -52,6 +53,17 @@ android {
 
         buildConfigField("String", "SERVER_URL", "\"https://outages.orlyk.party\"")
         buildConfigField("String", "REPOSITORY_URL", "\"https://github.com/andriykohut/outages\"")
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Sideloaded until milestone 3 adds the Play signing key. Sharing the debug key lets a release build install
+            // over a debug build and back with `adb install -r`.
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     buildFeatures {
@@ -98,7 +110,9 @@ dependencies {
     implementation(libs.androidx.room3.runtime)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.ktor.client.okhttp)
+    implementation(libs.androidx.profileinstaller)
     ksp(libs.androidx.room3.compiler)
+    baselineProfile(project(":baselineprofile"))
 
     debugImplementation(libs.compose.ui.test.manifest)
 
