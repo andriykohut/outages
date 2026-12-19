@@ -125,6 +125,9 @@
     <string name="widget_description">Світло зараз і графік відключень</string>
     <string name="widget_until">до %1$s</string>
     <string name="widget_place_deleted">Місце видалено</string>
+    <string name="widget_config_title">Місце для віджета</string>
+    <string name="widget_no_places">Спочатку додайте місце в застосунку</string>
+    <string name="widget_chosen">обрано</string>
     <string name="widget_preview_place">Дім · 3.1</string>
     <string name="widget_preview_until">до 16:30</string>
 </resources>

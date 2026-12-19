@@ -68,6 +68,15 @@
                 android:resource="@xml/place_widget_info" />
         </receiver>
 
+        <!-- The home screen, which is another app, starts it when a place widget is added or reconfigured. -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- WorkManager starts on demand through OutagesApp, with the worker factory of the object graph. -->
         <provider
             android:name="androidx.startup.InitializationProvider"

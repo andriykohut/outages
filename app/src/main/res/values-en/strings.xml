@@ -125,6 +125,9 @@
     <string name="widget_description">Power now and the outage schedule</string>
     <string name="widget_until">until %1$s</string>
     <string name="widget_place_deleted">Place deleted</string>
+    <string name="widget_config_title">Place for the widget</string>
+    <string name="widget_no_places">Add a place in the app first</string>
+    <string name="widget_chosen">chosen</string>
     <string name="widget_preview_place">Home · 3.1</string>
     <string name="widget_preview_until">until 16:30</string>
 </resources>
