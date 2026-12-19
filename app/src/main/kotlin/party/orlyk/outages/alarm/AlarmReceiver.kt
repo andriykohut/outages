@@ -24,10 +24,10 @@ private val BroadcastBudget = 8.seconds
  *
  * An alarm that goes off before the instant it is for is a stage of the approach that [AlarmPlanner.inexactTrigger]
  * plans: nothing is announced, and the alarms are planned again. Otherwise a heads-up alarm warns of the outages
- * that have come due and have not started, a power-back alarm tells of the outages that have ended, a summary alarm lists today's outages unless it is more than two hours
- * late, and a transition alarm tells the change listeners to redraw what shows the present. Each of them plans the
- * next alarms afterwards, even when it fails to post, and records what it handled in [AlarmState] first so that the
- * plan does not set the same alarm again.
+ * that have come due and have not started, a power-back alarm tells of the outages that have ended, a summary alarm
+ * lists today's outages unless it is more than two hours late, and a transition alarm tells the change listeners to
+ * redraw what shows the present. Each of them plans the next alarms afterwards, even when it fails to post, and
+ * records what it handled in [AlarmState] first so that the plan does not set the same alarm again.
  */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(
@@ -46,12 +46,15 @@ class AlarmReceiver : BroadcastReceiver() {
         dueAt: Instant,
     ) {
         val now = clock.now()
-        when {
-            now < dueAt -> alarmScheduler.reschedule()
-            kind == AlarmKind.TRANSITION -> changeDispatcher.dispatch()
-            kind == AlarmKind.HEADS_UP -> handleHeadsUps(dueAt, now)
-            kind == AlarmKind.POWER_BACK -> handlePowerBacks(dueAt, now)
-            else -> handleSummary(dueAt, now)
+        if (now < dueAt) {
+            alarmScheduler.reschedule()
+            return
+        }
+        when (kind) {
+            AlarmKind.TRANSITION -> changeDispatcher.dispatch()
+            AlarmKind.HEADS_UP -> handleHeadsUps(dueAt, now)
+            AlarmKind.POWER_BACK -> handlePowerBacks(dueAt, now)
+            AlarmKind.SUMMARY -> handleSummary(dueAt, now)
         }
     }
 

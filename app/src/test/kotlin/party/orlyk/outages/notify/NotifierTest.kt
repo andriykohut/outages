@@ -223,6 +223,19 @@ class NotifierTest {
         }
 
     @Test
+    fun powerBackUsesItsChannelAndReplacesEarlierOneOnTheSameDay() =
+        runTest {
+            notifier.postPowerBack(home, LocalDateTime(2026, 12, 16, 9, 30))
+            notifier.postPowerBack(home, LocalDateTime(2026, 12, 16, 20, 0))
+
+            val n = posted.single()
+            assertEquals("Дім · 3.1: за графіком світло вже є", n.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals("Відключення закінчилося о 20:00", n.extras.getString(Notification.EXTRA_TEXT))
+            assertEquals(Channels.POWER_BACK, n.channelId)
+            assertEquals(home.id, shadowOf(n.contentIntent).savedIntent.getLongExtra(MainActivity.EXTRA_PLACE_ID, -1))
+        }
+
+    @Test
     fun summaryHasNoPlaceAndTheFixedId() =
         runTest {
             val work = place(8, "Робота", "2.1")

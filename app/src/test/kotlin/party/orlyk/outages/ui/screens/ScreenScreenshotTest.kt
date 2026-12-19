@@ -197,8 +197,8 @@ class ScreenScreenshotTest {
             onGroupClick = {},
             onChangeAlerts = {},
             onDecrease = {},
-            onPowerBackAlerts = {},
             onIncrease = {},
+            onPowerBackAlerts = {},
             onDelete = {},
         )
 

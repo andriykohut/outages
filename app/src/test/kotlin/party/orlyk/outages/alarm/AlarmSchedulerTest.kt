@@ -214,6 +214,10 @@ class AlarmSchedulerTest {
             assertEquals(ShadowAlarmManager.WINDOW_EXACT, powerBack.windowLengthMs)
             assertEquals(AlarmManager.RTC_WAKEUP, powerBack.getType())
             assertTrue(powerBack.isAllowWhileIdle)
+
+            places.update(places.places().single().copy(powerBackAlerts = false))
+            scheduler.reschedule()
+            assertNull(alarm(AlarmKind.POWER_BACK))
         }
 
     @Test
