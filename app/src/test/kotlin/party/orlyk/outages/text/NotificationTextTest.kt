@@ -67,6 +67,18 @@ class NotificationTextTest {
     }
 
     @Test
+    fun powerBack() {
+        assertEquals(
+            NotificationText("Дім · 3.1: за графіком світло вже є", "Відключення закінчилося о 20:00"),
+            res.powerBackNotification(label, LocalDateTime(2026, 12, 16, 20, 0), today),
+        )
+        assertEquals(
+            "Відключення закінчилося о 00:00",
+            res.powerBackNotification(label, LocalDateTime(2026, 12, 17, 0, 0), LocalDate(2026, 12, 17)).text,
+        )
+    }
+
+    @Test
     fun summary() {
         val entries =
             listOf(

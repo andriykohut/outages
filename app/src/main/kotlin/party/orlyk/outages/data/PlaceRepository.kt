@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.data.db.GroupDay
@@ -15,13 +16,15 @@ import party.orlyk.outages.data.db.Place
 import kotlin.time.Clock
 
 /**
- * A [place] with the outage ranges stored for its group today and tomorrow. A null list means no schedule is stored
- * for that day (not fetched yet, or not published yet); an empty list means a published day without outages.
+ * A [place] with the outage ranges stored for its group today, tomorrow and yesterday. A null list means no schedule is
+ * stored for that day (not fetched yet, not published yet, or pruned); an empty list means a published day without
+ * outages.
  */
 data class PlaceDays(
     val place: Place,
     val today: List<TimeRange>?,
     val tomorrow: List<TimeRange>?,
+    val yesterday: List<TimeRange>? = null,
 )
 
 /**
@@ -46,12 +49,16 @@ class PlaceRepository(
     /** The place with [id], or null if there is none. */
     suspend fun place(id: Long): Place? = placeDao.find(id)
 
-    /** Emits every place with its ranges for [today] and the day after, again after every change to either. */
+    /** Emits every place with its ranges for [today], the day after and the day before, again after every change to them. */
     fun observePlaceDays(today: LocalDate): Flow<List<PlaceDays>> =
-        combine(placeDao.observeAll(), dayDao.observeFrom(today)) { places, days -> placeDays(places, days, today) }
+        combine(
+            placeDao.observeAll(),
+            dayDao.observeFrom(today.minus(1, DateTimeUnit.DAY)),
+        ) { places, days -> placeDays(places, days, today) }
 
-    /** Every place with its ranges for [today] and the day after. */
-    suspend fun placeDays(today: LocalDate): List<PlaceDays> = placeDays(placeDao.all(), dayDao.from(today), today)
+    /** Every place with its ranges for [today], the day after and the day before. */
+    suspend fun placeDays(today: LocalDate): List<PlaceDays> =
+        placeDays(placeDao.all(), dayDao.from(today.minus(1, DateTimeUnit.DAY)), today)
 
     /** Saves a new place created now and returns its id. */
     suspend fun add(
@@ -60,6 +67,7 @@ class PlaceRepository(
         groupId: String,
         changeAlerts: Boolean,
         headsUpMinutes: Int,
+        powerBackAlerts: Boolean = false,
     ): Long =
         placeDao.insert(
             Place(
@@ -69,6 +77,7 @@ class PlaceRepository(
                 changeAlerts = changeAlerts,
                 headsUpMinutes = headsUpMinutes,
                 createdAt = clock.now(),
+                powerBackAlerts = powerBackAlerts,
             ),
         )
 
@@ -90,6 +99,7 @@ class PlaceRepository(
                 place = place,
                 today = rangesByDay[Triple(place.sourceId, place.groupId, today)],
                 tomorrow = rangesByDay[Triple(place.sourceId, place.groupId, tomorrow)],
+                yesterday = rangesByDay[Triple(place.sourceId, place.groupId, today.minus(1, DateTimeUnit.DAY))],
             )
         }
     }

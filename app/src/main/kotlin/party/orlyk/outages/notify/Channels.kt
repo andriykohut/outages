@@ -12,9 +12,10 @@ object Channels {
     const val PUBLISHED = "published"
     const val HEADS_UP = "heads_up"
     const val SUMMARY = "summary"
+    const val POWER_BACK = "power_back"
 
     /**
-     * Creates the four channels. Calling it again leaves the importance the user chose and renames the channels in the
+     * Creates the five channels. Calling it again leaves the importance the user chose and renames the channels in the
      * current language, so the app calls it on every start.
      */
     fun create(context: Context) {
@@ -30,6 +31,7 @@ object Channels {
                 channel(PUBLISHED, NotificationManagerCompat.IMPORTANCE_DEFAULT, R.string.channel_published),
                 channel(HEADS_UP, NotificationManagerCompat.IMPORTANCE_HIGH, R.string.channel_heads_up),
                 channel(SUMMARY, NotificationManagerCompat.IMPORTANCE_LOW, R.string.channel_summary),
+                channel(POWER_BACK, NotificationManagerCompat.IMPORTANCE_DEFAULT, R.string.channel_power_back),
             ),
         )
     }

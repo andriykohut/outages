@@ -52,6 +52,7 @@ data class PlaceDraft(
     val groupId: String?,
     val changeAlerts: Boolean,
     val headsUpMinutes: Int,
+    val powerBackAlerts: Boolean,
 )
 
 /**
@@ -110,7 +111,16 @@ class PlaceFlowViewModel(
                     1 -> resources.getString(R.string.default_place_first)
                     else -> resources.getString(R.string.default_place_n, number)
                 }
-            draft.value = PlaceDraft(placeId = null, name, sourceId = null, groupId = null, changeAlerts = true, headsUpMinutes = 30)
+            draft.value =
+                PlaceDraft(
+                    placeId = null,
+                    name,
+                    sourceId = null,
+                    groupId = null,
+                    changeAlerts = true,
+                    headsUpMinutes = 30,
+                    powerBackAlerts = false,
+                )
         }
 
     /** Starts a draft from the saved place [placeId]; the draft stays null if there is no such place. */
@@ -118,7 +128,7 @@ class PlaceFlowViewModel(
         load {
             draft.value =
                 places.place(placeId)?.let {
-                    PlaceDraft(it.id, it.name, it.sourceId, it.groupId, it.changeAlerts, it.headsUpMinutes)
+                    PlaceDraft(it.id, it.name, it.sourceId, it.groupId, it.changeAlerts, it.headsUpMinutes, it.powerBackAlerts)
                 }
         }
 
@@ -131,6 +141,8 @@ class PlaceFlowViewModel(
     fun setName(name: String) = edit { it.copy(name = name) }
 
     fun setChangeAlerts(on: Boolean) = edit { it.copy(changeAlerts = on) }
+
+    fun setPowerBackAlerts(on: Boolean) = edit { it.copy(powerBackAlerts = on) }
 
     /** Moves the heads-up to the next longer step of [HEADS_UP_STEPS]; the longest step stays. */
     fun increaseLead() =
@@ -165,7 +177,7 @@ class PlaceFlowViewModel(
             val name = current.name.trim()
             val id: Long
             if (current.placeId == null) {
-                id = places.add(name, sourceId, groupId, current.changeAlerts, current.headsUpMinutes)
+                id = places.add(name, sourceId, groupId, current.changeAlerts, current.headsUpMinutes, current.powerBackAlerts)
                 draft.update { it?.copy(placeId = id) }
             } else {
                 id = current.placeId
@@ -177,6 +189,7 @@ class PlaceFlowViewModel(
                         groupId = groupId,
                         changeAlerts = current.changeAlerts,
                         headsUpMinutes = current.headsUpMinutes,
+                        powerBackAlerts = current.powerBackAlerts,
                     )
                 if (edited == saved) return@withLock id
                 places.update(edited)

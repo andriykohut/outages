@@ -49,6 +49,7 @@ fun PlaceEditorScreen(
     onChangeAlerts: (Boolean) -> Unit,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
+    onPowerBackAlerts: (Boolean) -> Unit,
     onDelete: () -> Unit,
 ) {
     val ink2 = OutagesTheme.colors.ink2
@@ -88,6 +89,7 @@ fun PlaceEditorScreen(
                     increaseLabel = stringResource(R.string.more),
                 )
             }
+            SwitchLine(stringResource(R.string.power_back_alerts_title), draft.powerBackAlerts, onPowerBackAlerts)
         }
         Spacer(Modifier.weight(1f))
         if (!state.isNew) {

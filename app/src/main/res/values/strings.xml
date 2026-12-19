@@ -50,6 +50,8 @@
     <string name="notif_published_tomorrow_title">%1$s: графік на завтра</string>
     <string name="notif_heads_up_title">%1$s: світло вимкнуть о %2$s</string>
     <string name="notif_heads_up_text">Без світла з %1$s до %2$s</string>
+    <string name="notif_power_back_title">%1$s: за графіком світло вже є</string>
+    <string name="notif_power_back_text">Відключення закінчилося о %1$s</string>
     <string name="notif_summary_title">Сьогодні без світла</string>
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">графік ще не отримано</string>
@@ -57,6 +59,7 @@
     <string name="channel_published">Опублікований графік</string>
     <string name="channel_heads_up">Попередження про відключення</string>
     <string name="channel_summary">Ранкове зведення</string>
+    <string name="channel_power_back">Світло повернулося</string>
 
     <string name="default_place_first">Дім</string>
     <string name="default_place_n">Місце %1$d</string>
@@ -90,6 +93,7 @@
     <string name="change_alerts_description">Лише коли змінюється ваш час</string>
     <string name="heads_up_title">Попереджати за</string>
     <string name="heads_up_description">до відключення</string>
+    <string name="power_back_alerts_title">Коли світло повернеться</string>
     <string name="less">менше</string>
     <string name="more">більше</string>
     <string name="delete_place">Видалити місце</string>

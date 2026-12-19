@@ -24,7 +24,7 @@ private val BroadcastBudget = 8.seconds
  *
  * An alarm that goes off before the instant it is for is a stage of the approach that [AlarmPlanner.inexactTrigger]
  * plans: nothing is announced, and the alarms are planned again. Otherwise a heads-up alarm warns of the outages
- * that have come due and have not started, a summary alarm lists today's outages unless it is more than two hours
+ * that have come due and have not started, a power-back alarm tells of the outages that have ended, a summary alarm lists today's outages unless it is more than two hours
  * late, and a transition alarm tells the change listeners to redraw what shows the present. Each of them plans the
  * next alarms afterwards, even when it fails to post, and records what it handled in [AlarmState] first so that the
  * plan does not set the same alarm again.
@@ -50,6 +50,7 @@ class AlarmReceiver : BroadcastReceiver() {
             now < dueAt -> alarmScheduler.reschedule()
             kind == AlarmKind.TRANSITION -> changeDispatcher.dispatch()
             kind == AlarmKind.HEADS_UP -> handleHeadsUps(dueAt, now)
+            kind == AlarmKind.POWER_BACK -> handlePowerBacks(dueAt, now)
             else -> handleSummary(dueAt, now)
         }
     }
@@ -73,6 +74,28 @@ class AlarmReceiver : BroadcastReceiver() {
                 .headsUps(now, days, handledUntil)
                 .filter { it.at <= now }
                 .forEach { notifier.postHeadsUp(placesById.getValue(it.placeId), it.outage) }
+        } finally {
+            alarmScheduler.reschedule()
+        }
+    }
+
+    /**
+     * Tells of every outage whose power-back alert came due after the last one that was handled, up to [now], and that
+     * [AlarmPlanner.powerBacks] still keeps. It records what it handled and plans the next alarms as [handleHeadsUps]
+     * does, for the same reasons.
+     */
+    private suspend fun AppGraph.handlePowerBacks(
+        dueAt: Instant,
+        now: Instant,
+    ) {
+        val handledUntil = alarmState.advancePowerBacks(now) ?: (dueAt - 1.milliseconds)
+        try {
+            val days = placeRepository.placeDays(kyivDate(now))
+            val placesById = days.associate { it.place.id to it.place }
+            AlarmPlanner
+                .powerBacks(now, days, handledUntil)
+                .filter { it.at <= now }
+                .forEach { notifier.postPowerBack(placesById.getValue(it.placeId), it.end) }
         } finally {
             alarmScheduler.reschedule()
         }

@@ -19,7 +19,7 @@ class AlarmStateTest {
     @Test
     fun nothingIsHandledToStartWith() =
         runTest {
-            assertEquals(HandledAlarms(headsUpsHandledUntil = null, lastSummaryDate = null), state().read())
+            assertEquals(HandledAlarms(headsUpsHandledUntil = null, lastSummaryDate = null, powerBacksHandledUntil = null), state().read())
         }
 
     @Test
@@ -33,6 +33,18 @@ class AlarmStateTest {
 
             assertEquals(Instant.parse("2026-12-16T14:00:00Z"), state.advanceHeadsUps(Instant.parse("2026-12-16T14:00:00.001Z")))
             assertEquals(Instant.parse("2026-12-16T14:00:00.001Z"), state.read().headsUpsHandledUntil)
+        }
+
+    @Test
+    fun handledPowerBacksOnlyMoveForwardAndApartFromHeadsUps() =
+        runTest {
+            val state = state()
+            state.advanceHeadsUps(Instant.parse("2026-12-16T19:00:00Z"))
+
+            assertNull(state.advancePowerBacks(Instant.parse("2026-12-16T18:00:00Z")))
+            assertEquals(Instant.parse("2026-12-16T18:00:00Z"), state.advancePowerBacks(Instant.parse("2026-12-16T17:00:00Z")))
+            assertEquals(Instant.parse("2026-12-16T18:00:00Z"), state.read().powerBacksHandledUntil)
+            assertEquals(Instant.parse("2026-12-16T19:00:00Z"), state.read().headsUpsHandledUntil)
         }
 
     @Test

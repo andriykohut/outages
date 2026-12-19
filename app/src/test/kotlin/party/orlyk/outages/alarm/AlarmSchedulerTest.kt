@@ -199,6 +199,24 @@ class AlarmSchedulerTest {
         }
 
     @Test
+    fun powerBackIsArmedAtTheEndOnlyWhenSwitchedOn() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            homeWithTodaysSchedule()
+            scheduler.reschedule()
+            assertNull(alarm(AlarmKind.POWER_BACK))
+
+            places.update(places.places().single().copy(powerBackAlerts = true))
+            scheduler.reschedule()
+
+            val powerBack = alarm(AlarmKind.POWER_BACK)!!
+            assertEquals(Instant.parse("2026-12-16T18:00:00Z").toEpochMilliseconds(), powerBack.triggerAtMs)
+            assertEquals(ShadowAlarmManager.WINDOW_EXACT, powerBack.windowLengthMs)
+            assertEquals(AlarmManager.RTC_WAKEUP, powerBack.getType())
+            assertTrue(powerBack.isAllowWhileIdle)
+        }
+
+    @Test
     fun dueAtExtraIsTarget() =
         runTest {
             ShadowAlarmManager.setCanScheduleExactAlarms(false)

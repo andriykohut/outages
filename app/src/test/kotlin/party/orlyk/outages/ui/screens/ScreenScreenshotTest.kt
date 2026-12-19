@@ -142,7 +142,15 @@ class ScreenScreenshotTest {
     private val regions = listOf(RegionOption(loe.id, loe.region, loe.name))
 
     private val newDraft =
-        PlaceDraft(placeId = null, name = "Дім", sourceId = loe.id, groupId = null, changeAlerts = true, headsUpMinutes = 30)
+        PlaceDraft(
+            placeId = null,
+            name = "Дім",
+            sourceId = loe.id,
+            groupId = null,
+            changeAlerts = true,
+            headsUpMinutes = 30,
+            powerBackAlerts = false,
+        )
 
     /** The flow's state as the view model derives it from [draft], with group 3.1's schedule stored. */
     private fun flowState(draft: PlaceDraft) =
@@ -189,6 +197,7 @@ class ScreenScreenshotTest {
             onGroupClick = {},
             onChangeAlerts = {},
             onDecrease = {},
+            onPowerBackAlerts = {},
             onIncrease = {},
             onDelete = {},
         )

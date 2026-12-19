@@ -1,0 +1,84 @@
+package party.orlyk.outages.data.db
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room3.Room
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.time.Instant
+
+/**
+ * Opens a database of an earlier version, made from its exported schema, the way the app opens its own. Room's
+ * MigrationTestHelper cannot be used here: under Robolectric it reads the schemas from the debug build's assets.
+ */
+@RunWith(RobolectricTestRunner::class)
+class MigrationTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val file = context.getDatabasePath("migration-test.db")
+
+    @Test
+    fun placesKeepTheirSettingsAndGetPowerBackAlertsOff() =
+        runTest {
+            createVersion(1) {
+                it.execSQL(
+                    "INSERT INTO places (id, name, sourceId, groupId, changeAlerts, headsUpMinutes, createdAt) " +
+                        "VALUES (7, 'Дім', 'loe', '3.1', 0, 45, 0)",
+                )
+            }
+
+            val db = Room.databaseBuilder<OutagesDatabase>(context, file.path).build()
+            try {
+                val expected =
+                    Place(
+                        id = 7,
+                        name = "Дім",
+                        sourceId = "loe",
+                        groupId = "3.1",
+                        changeAlerts = false,
+                        headsUpMinutes = 45,
+                        powerBackAlerts = false,
+                        createdAt = Instant.fromEpochMilliseconds(0),
+                    )
+                assertEquals(listOf(expected), db.placeDao().all())
+            } finally {
+                db.close()
+            }
+        }
+
+    /** Creates the database of [version] from the schema that Room exported for it, then runs [fill] on it. */
+    private fun createVersion(
+        version: Int,
+        fill: (SQLiteDatabase) -> Unit,
+    ) {
+        val schema =
+            Json
+                .parseToJsonElement(File("schemas/${OutagesDatabase::class.qualifiedName}/$version.json").readText())
+                .jsonObject
+                .getValue("database")
+                .jsonObject
+        file.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            schema.getValue("entities").jsonArray.map { it.jsonObject }.forEach { entity ->
+                val table = entity.getValue("tableName").jsonPrimitive.content
+                db.execSQL(
+                    entity
+                        .getValue("createSql")
+                        .jsonPrimitive.content
+                        .replace("\${TABLE_NAME}", table),
+                )
+            }
+            schema.getValue("setupQueries").jsonArray.forEach { db.execSQL(it.jsonPrimitive.content) }
+            fill(db)
+            db.version = version
+        }
+    }
+}

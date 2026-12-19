@@ -30,6 +30,7 @@ import org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm
 import org.robolectric.shadows.ShadowNotificationManager
 import party.orlyk.outages.OutagesApp
 import party.orlyk.outages.core.model.Kyiv
+import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.data.groupSchedules
 import party.orlyk.outages.di.AppGraph
 import party.orlyk.outages.notify.Channels
@@ -161,6 +162,36 @@ class AlarmReceiverTest {
         )
         assertEquals(setOf(Channels.HEADS_UP), posted.map { it.channelId }.toSet())
         assertEquals(2, posted.size)
+    }
+
+    @Test
+    fun powerBackPostsForThePlacesThatHaveItOn() {
+        seed(Triple("Батьки", "3.1", 30))
+        runBlocking { app.graph.placeRepository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30, powerBackAlerts = true) }
+        val end = Instant.parse("2026-12-16T18:00:00Z")
+
+        fireAlarm(AlarmKind.POWER_BACK, end, at = end + 3.seconds)
+
+        assertEquals(listOf("Дім · 3.1: за графіком світло вже є"), posted.map(::title))
+        assertEquals(listOf(Channels.POWER_BACK), posted.map { it.channelId })
+        assertNull(alarm(AlarmKind.POWER_BACK), "no outage ends later")
+    }
+
+    @Test
+    fun powerBackAtMidnightPostsAfterTheDateChanged() {
+        runBlocking {
+            val published = LocalDateTime(2026, 12, 16, 8, 0)
+            app.graph.scheduleStore.apply(version(today, published, "3.1" to listOf(TimeRange(1290, 1440))).groupSchedules())
+            app.graph.scheduleStore.apply(version(LocalDate(2026, 12, 17), published, "3.1" to emptyList()).groupSchedules())
+            app.graph.placeRepository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30, powerBackAlerts = true)
+        }
+        reschedule()
+        val midnight = Instant.parse("2026-12-16T22:00:00Z")
+        assertEquals(midnight, dueAtOf(alarm(AlarmKind.POWER_BACK)!!))
+
+        fireAlarm(AlarmKind.POWER_BACK, midnight, at = midnight + 2.seconds)
+
+        assertEquals(listOf("Дім · 3.1: за графіком світло вже є"), posted.map(::title))
     }
 
     @Test

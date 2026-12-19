@@ -71,7 +71,7 @@ class NotifierTest {
         Channels.create(application)
 
         val channels = manager.notificationChannels.associateBy { it.id }
-        assertEquals(setOf("changes", "published", "heads_up", "summary"), channels.keys)
+        assertEquals(setOf("changes", "published", "heads_up", "summary", "power_back"), channels.keys)
         assertEquals(
             "Зміни графіка" to NotificationManager.IMPORTANCE_DEFAULT,
             channels.getValue(Channels.CHANGES).let {
@@ -88,6 +88,10 @@ class NotifierTest {
             channels.getValue(Channels.HEADS_UP).let { it.name to it.importance },
         )
         assertEquals(
+            "Світло повернулося" to NotificationManager.IMPORTANCE_DEFAULT,
+            channels.getValue(Channels.POWER_BACK).let { it.name to it.importance },
+        )
+        assertEquals(
             "Ранкове зведення" to NotificationManager.IMPORTANCE_LOW,
             channels.getValue(Channels.SUMMARY).let {
                 it.name to
@@ -102,12 +106,13 @@ class NotifierTest {
         Channels.create(application)
 
         assertEquals(
-            listOf("Schedule changes", "Published schedule", "Outage heads-ups", "Morning summary"),
+            listOf("Schedule changes", "Published schedule", "Outage heads-ups", "Morning summary", "Power back"),
             listOf(
                 Channels.CHANGES,
                 Channels.PUBLISHED,
                 Channels.HEADS_UP,
                 Channels.SUMMARY,
+                Channels.POWER_BACK,
             ).map { manager.getNotificationChannel(it).name },
         )
     }
@@ -117,7 +122,7 @@ class NotifierTest {
     fun theApplicationCreatesChannelsOnStart() {
         val manager = ApplicationProvider.getApplicationContext<OutagesApp>().getSystemService(NotificationManager::class.java)
 
-        assertEquals(4, manager.notificationChannels.size)
+        assertEquals(5, manager.notificationChannels.size)
     }
 
     @Test

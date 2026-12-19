@@ -50,6 +50,8 @@
     <string name="notif_published_tomorrow_title">%1$s: tomorrow\'s schedule</string>
     <string name="notif_heads_up_title">%1$s: power off at %2$s</string>
     <string name="notif_heads_up_text">No power from %1$s to %2$s</string>
+    <string name="notif_power_back_title">%1$s: power due back</string>
+    <string name="notif_power_back_text">The scheduled outage ended at %1$s</string>
     <string name="notif_summary_title">Outages today</string>
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">schedule not received yet</string>
@@ -57,6 +59,7 @@
     <string name="channel_published">Published schedule</string>
     <string name="channel_heads_up">Outage heads-ups</string>
     <string name="channel_summary">Morning summary</string>
+    <string name="channel_power_back">Power back</string>
 
     <string name="default_place_first">Home</string>
     <string name="default_place_n">Place %1$d</string>
@@ -90,6 +93,7 @@
     <string name="change_alerts_description">Only when your hours change</string>
     <string name="heads_up_title">Warn me</string>
     <string name="heads_up_description">before an outage</string>
+    <string name="power_back_alerts_title">When power returns</string>
     <string name="less">less</string>
     <string name="more">more</string>
     <string name="delete_place">Delete place</string>

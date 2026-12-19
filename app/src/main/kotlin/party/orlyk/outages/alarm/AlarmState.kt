@@ -15,12 +15,14 @@ import kotlin.time.Instant
 
 /**
  * What the alarms have already announced. [headsUpsHandledUntil] is the instant up to which the heads-ups that came
- * due have been posted or passed over, and is null until the first plan. [lastSummaryDate] is the date, in the device
- * zone, of the last morning summary that was posted or passed over, and is null until one was.
+ * due have been posted or passed over, and [powerBacksHandledUntil] the same for the power-back alerts; each is null
+ * until the first plan. [lastSummaryDate] is the date, in the device zone, of the last morning summary that was posted
+ * or passed over, and is null until one was.
  */
 data class HandledAlarms(
     val headsUpsHandledUntil: Instant?,
     val lastSummaryDate: LocalDate?,
+    val powerBacksHandledUntil: Instant?,
 )
 
 /**
@@ -39,6 +41,7 @@ class AlarmState(
         return HandledAlarms(
             headsUpsHandledUntil = preferences[HeadsUpsHandledUntil]?.let(Instant::fromEpochMilliseconds),
             lastSummaryDate = preferences[LastSummaryDate]?.let(LocalDate::parse),
+            powerBacksHandledUntil = preferences[PowerBacksHandledUntil]?.let(Instant::fromEpochMilliseconds),
         )
     }
 
@@ -47,11 +50,19 @@ class AlarmState(
      * was. It never moves the record back, and two callers never get the same answer for a moving record, so only one
      * of them posts a heads-up that both would find due.
      */
-    suspend fun advanceHeadsUps(until: Instant): Instant? {
+    suspend fun advanceHeadsUps(until: Instant): Instant? = advance(HeadsUpsHandledUntil, until)
+
+    /** Records that the power-back alerts due up to [until] are handled, as [advanceHeadsUps] does for heads-ups. */
+    suspend fun advancePowerBacks(until: Instant): Instant? = advance(PowerBacksHandledUntil, until)
+
+    private suspend fun advance(
+        key: Preferences.Key<Long>,
+        until: Instant,
+    ): Instant? {
         var before: Long? = null
         dataStore.edit { preferences ->
-            before = preferences[HeadsUpsHandledUntil]
-            preferences[HeadsUpsHandledUntil] = maxOf(before ?: Long.MIN_VALUE, until.toEpochMilliseconds())
+            before = preferences[key]
+            preferences[key] = maxOf(before ?: Long.MIN_VALUE, until.toEpochMilliseconds())
         }
         return before?.let(Instant::fromEpochMilliseconds)
     }
@@ -64,5 +75,6 @@ class AlarmState(
     private companion object {
         val HeadsUpsHandledUntil = longPreferencesKey("headsUpsHandledUntil")
         val LastSummaryDate = stringPreferencesKey("lastSummaryDate")
+        val PowerBacksHandledUntil = longPreferencesKey("powerBacksHandledUntil")
     }
 }

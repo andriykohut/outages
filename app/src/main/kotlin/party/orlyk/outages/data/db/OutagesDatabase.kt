@@ -1,5 +1,6 @@
 package party.orlyk.outages.data.db
 
+import androidx.room3.AutoMigration
 import androidx.room3.ColumnTypeConverters
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
@@ -7,8 +8,9 @@ import androidx.room3.RoomDatabase
 /** The app's local store: the saved places, the schedules fetched for their groups and the freshness of each source. */
 @Database(
     entities = [Place::class, GroupDay::class, SourceSync::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 @ColumnTypeConverters(Converters::class)
 abstract class OutagesDatabase : RoomDatabase() {

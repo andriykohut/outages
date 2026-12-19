@@ -110,7 +110,10 @@ class PlaceFlowViewModelTest {
             val viewModel = newPlace()
 
             val state = viewModel.state.value
-            assertEquals(PlaceDraft(null, "Дім", null, null, changeAlerts = true, headsUpMinutes = 30), state.draft)
+            assertEquals(
+                PlaceDraft(null, "Дім", null, null, changeAlerts = true, headsUpMinutes = 30, powerBackAlerts = false),
+                state.draft,
+            )
             assertEquals("30 хв", state.headsUpText)
             assertTrue(state.isNew)
             assertFalse(state.canSave)
@@ -233,13 +236,40 @@ class PlaceFlowViewModelTest {
             val viewModel = viewModel()
             viewModel.startEdit(id)
             runCurrent()
-            assertEquals(PlaceDraft(id, "Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30), viewModel.state.value.draft)
+            assertEquals(
+                PlaceDraft(id, "Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30, powerBackAlerts = false),
+                viewModel.state.value.draft,
+            )
             assertFalse(viewModel.state.value.isNew)
 
             viewModel.setName("Квартира")
             assertEquals(id, viewModel.save())
 
             assertEquals(listOf(original.copy(id = id, name = "Квартира")), places.places())
+        }
+
+    @Test
+    fun powerBackAlertsAreSavedAndLoadedBack() =
+        runTest {
+            val viewModel = newPlace()
+            viewModel.chooseRegion("loe")
+            viewModel.chooseGroup("3.1")
+            viewModel.setPowerBackAlerts(true)
+            val id = viewModel.save()
+            assertEquals(true, places.place(id)?.powerBackAlerts)
+
+            val editor = viewModel()
+            editor.startEdit(id)
+            runCurrent()
+            assertEquals(
+                true,
+                editor.state.value.draft
+                    ?.powerBackAlerts,
+            )
+            editor.setPowerBackAlerts(false)
+            editor.save()
+
+            assertEquals(false, places.place(id)?.powerBackAlerts)
         }
 
     @Test

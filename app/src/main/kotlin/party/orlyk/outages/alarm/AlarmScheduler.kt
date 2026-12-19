@@ -36,6 +36,9 @@ enum class AlarmKind(
 
     /** Marks an instant at which what widgets and the status line show changes; it never wakes the device. */
     TRANSITION(3),
+
+    /** Tells that an outage has ended by the schedule. */
+    POWER_BACK(4),
     ;
 
     companion object {
@@ -61,9 +64,9 @@ internal fun alarmIntent(
 
 /**
  * Keeps the system's alarms in step with the stored schedules, settings and [AlarmState]: the next heads-up, the next
- * morning summary and the next transition.
+ * power-back alert, the next morning summary and the next transition.
  *
- * Heads-ups and summaries are set exact and allowed in Doze when the user has granted the permission for exact alarms.
+ * Heads-ups, power-back alerts and summaries are set exact and allowed in Doze when the user has granted the permission for exact alarms.
  * Without it they are set by [AlarmPlanner.inexactTrigger] in stages, which are re-planned by [AlarmReceiver] until the
  * alarm goes off at most about 4.5 minutes late. The transition is never exact and never wakes the device: a
  * widget that changes a few minutes late is no reason to run the battery down.
@@ -91,9 +94,10 @@ class AlarmScheduler(
      * Sets the alarm of each kind for the first instant ahead of it, and cancels the alarm of a kind that has none.
      * Setting an alarm replaces the one of the same kind.
      *
-     * A heads-up or summary that came due but was not delivered yet is not ahead of [now] and is still set, for [now]:
-     * [AlarmState] tells which ones the receivers have handled. The first plan on a device records [now] as the instant
-     * up to which heads-ups are handled, so that the ones that are past by then are not posted late.
+     * A heads-up, power-back alert or summary that came due but was not delivered yet is not ahead of [now] and is still
+     * set, for [now]: [AlarmState] tells which ones the receivers have handled. The first plan on a device records [now]
+     * as the instant up to which heads-ups and power-back alerts are handled, so that the ones that are past by then are
+     * not posted late.
      *
      * It reads the places once, the settings once and the state once and makes no network call, so it is short
      * enough to run where the caller cannot be cancelled.
@@ -106,6 +110,8 @@ class AlarmScheduler(
             val handled = state.read()
             val handledUntil = handled.headsUpsHandledUntil ?: now.also { state.advanceHeadsUps(it) }
             arm(AlarmKind.HEADS_UP, AlarmPlanner.headsUps(now, days, handledUntil).firstOrNull()?.at, now, exactAllowed)
+            val powerBacksHandledUntil = handled.powerBacksHandledUntil ?: now.also { state.advancePowerBacks(it) }
+            arm(AlarmKind.POWER_BACK, AlarmPlanner.powerBacks(now, days, powerBacksHandledUntil).firstOrNull()?.at, now, exactAllowed)
             val summary = AlarmPlanner.nextSummary(now, settings.current(), zone.current(), handled.lastSummaryDate)
             arm(AlarmKind.SUMMARY, summary, now, exactAllowed)
             arm(AlarmKind.TRANSITION, AlarmPlanner.nextTransition(now, days), now, exactAllowed)

@@ -2,6 +2,7 @@ package party.orlyk.outages.text
 
 import android.content.res.Resources
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import party.orlyk.outages.R
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.status.Outage
@@ -39,6 +40,17 @@ fun Resources.headsUpNotification(
     val end = formatTime(outage.end, today, this)
     return NotificationText(getString(R.string.notif_heads_up_title, label, start), getString(R.string.notif_heads_up_text, start, end))
 }
+
+/** The alert at the scheduled [end] of an outage at the place [label]; the time is relative to [today], as in [formatTime]. */
+fun Resources.powerBackNotification(
+    label: String,
+    end: LocalDateTime,
+    today: LocalDate,
+): NotificationText =
+    NotificationText(
+        getString(R.string.notif_power_back_title, label),
+        getString(R.string.notif_power_back_text, formatTime(end, today, this)),
+    )
 
 /** The morning summary with one line per place; a null list of ranges is a place whose schedule is not known. */
 fun Resources.summaryNotification(entries: List<Pair<String, List<TimeRange>?>>): NotificationText =

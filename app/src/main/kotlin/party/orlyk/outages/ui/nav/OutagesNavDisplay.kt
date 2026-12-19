@@ -164,6 +164,7 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
                         onChangeAlerts = flow::setChangeAlerts,
                         onDecrease = flow::decreaseLead,
                         onIncrease = flow::increaseLead,
+                        onPowerBackAlerts = flow::setPowerBackAlerts,
                         onDelete = {
                             scope.launch {
                                 flow.delete()

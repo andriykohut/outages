@@ -132,7 +132,8 @@ fun place(
     changeAlerts: Boolean = true,
     headsUpMinutes: Int = 30,
     createdAt: Instant = Instant.parse("2026-12-16T12:05:00Z"),
-): Place = Place(id, name, sourceId, group, changeAlerts, headsUpMinutes, createdAt)
+    powerBackAlerts: Boolean = false,
+): Place = Place(id, name, sourceId, group, changeAlerts, headsUpMinutes, createdAt, powerBackAlerts)
 
 /** The schedule of [date] as published at [publishedAt], with one entry of [groups] per group. */
 fun version(

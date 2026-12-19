@@ -25,7 +25,7 @@ roborazzi {
     outputDir.set(file("src/test/screenshots"))
 }
 
-// The exported schema JSON is committed: milestone 2 builds its AutoMigration from it.
+// The exported schema JSON is committed: the AutoMigrations of OutagesDatabase are built from it.
 room3 {
     schemaDirectory("$projectDir/schemas")
 }

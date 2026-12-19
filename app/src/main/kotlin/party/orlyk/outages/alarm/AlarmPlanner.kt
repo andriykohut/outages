@@ -5,14 +5,19 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.Settings
+import party.orlyk.outages.status.MinutesPerDay
 import party.orlyk.outages.status.Outage
+import party.orlyk.outages.status.PowerStatus
 import party.orlyk.outages.status.mergedOutages
+import party.orlyk.outages.status.minuteToDateTime
+import party.orlyk.outages.status.powerStatus
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -24,11 +29,21 @@ data class HeadsUp(
     val outage: Outage,
 )
 
+/** The alert that power is back at the place [placeId], due at the instant [at]: the [end] of an outage on the Kyiv clock. */
+data class PowerBack(
+    val placeId: Long,
+    val at: Instant,
+    val end: LocalDateTime,
+)
+
 /** The date in Kyiv at [instant]; the planner reads the days of [PlaceDays] as relative to it. */
 internal fun kyivDate(instant: Instant): LocalDate = instant.toLocalDateTime(Kyiv.zone).date
 
 /** How long after the end of quiet hours the morning summary is still worth posting. */
 internal val SummaryWindow = 2.hours
+
+/** How late a power-back alert is still worth posting: past it, the user has most likely noticed the power. */
+internal val PowerBackWindow = 30.minutes
 
 /** What the alarms are set for, computed from the stored schedules. Nothing here reads the clock or the system. */
 object AlarmPlanner {
@@ -53,6 +68,32 @@ object AlarmPlanner {
                 outagesOf(now, days).map { HeadsUp(days.place.id, it.start.toInstant(Kyiv.zone) - days.place.headsUpMinutes.minutes, it) }
             }.filter { it.at > handledUntil && it.outage.start.toInstant(Kyiv.zone) > now }
             .sortedWith(compareBy({ it.at }, { it.placeId }))
+
+    /**
+     * The power-back alerts that have not been handled, earliest first and by place id among equal instants: one at the
+     * end of each outage of yesterday, today and tomorrow, for each place whose
+     * [powerBackAlerts][party.orlyk.outages.data.db.Place.powerBackAlerts] are on. An outage that ends at 24:00 ends
+     * only when the next day is known and has no outage from 00:00; while that day is unknown it has no alert.
+     *
+     * An alert is unhandled when it comes due after [handledUntil], which is [now] by default. One that came due by
+     * [now] is kept only while it is at most [PowerBackWindow] late and the place's power is not off again at [now], so
+     * that an alarm delivered late is not lost, and turning the alerts on never announces an outage that ended long
+     * ago. [places] hold the days of Kyiv's date at [now]; yesterday's are what let an alarm for 00:00 find its outage
+     * once the date has changed.
+     */
+    fun powerBacks(
+        now: Instant,
+        places: List<PlaceDays>,
+        handledUntil: Instant = now,
+    ): List<PowerBack> =
+        places
+            .filter { it.place.powerBackAlerts }
+            .flatMap { days ->
+                val offNow = powerStatus(now, days.today, days.tomorrow) is PowerStatus.Off
+                endsOf(kyivDate(now), days)
+                    .map { PowerBack(days.place.id, it.toInstant(Kyiv.zone), it) }
+                    .filter { it.at > handledUntil && (it.at > now || (now - it.at <= PowerBackWindow && !offNow)) }
+            }.sortedWith(compareBy({ it.at }, { it.placeId }))
 
     /**
      * The instant to ring the morning summary for: today's end of quiet hours on the clock in [zone] while it is at
@@ -106,6 +147,31 @@ object AlarmPlanner {
         val byRatio = now + (remaining - Margin) / 1.75
         val byCap = target - Margin - 1.hours
         return maxOf(byRatio, byCap)
+    }
+
+    /**
+     * The instants on the Kyiv clock at which an outage of [days] ends, from the day before [today] to the day after: the
+     * end of each range that no range of the same day goes on from. An end at 24:00 is 00:00 of the next day and
+     * counts only when that day is known and has no range from 00:00.
+     */
+    private fun endsOf(
+        today: LocalDate,
+        days: PlaceDays,
+    ): List<LocalDateTime> {
+        val known = listOf(days.yesterday, days.today, days.tomorrow)
+        val first = today.minus(1, DateTimeUnit.DAY)
+        return known
+            .flatMapIndexed { index, ranges ->
+                val day = ranges.orEmpty()
+                day
+                    .filter { range ->
+                        if (range.end == MinutesPerDay) {
+                            known.getOrNull(index + 1)?.none { it.start == 0 } ?: false
+                        } else {
+                            day.none { range.end in it.start until it.end }
+                        }
+                    }.map { minuteToDateTime(first.plus(index, DateTimeUnit.DAY), it.end) }
+            }.distinct()
     }
 
     /** The merged outages of [days] as seen from [now]; none when its today is unknown. */

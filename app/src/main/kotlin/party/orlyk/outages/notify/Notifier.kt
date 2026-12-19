@@ -15,6 +15,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import party.orlyk.outages.MainActivity
 import party.orlyk.outages.R
 import party.orlyk.outages.core.model.Kyiv
@@ -29,6 +30,7 @@ import party.orlyk.outages.text.NotificationText
 import party.orlyk.outages.text.changeNotification
 import party.orlyk.outages.text.headsUpNotification
 import party.orlyk.outages.text.placeLabel
+import party.orlyk.outages.text.powerBackNotification
 import party.orlyk.outages.text.publishedNotification
 import party.orlyk.outages.text.summaryNotification
 import kotlin.time.Clock
@@ -37,6 +39,7 @@ private const val Tag = "Notifier"
 private const val KindChange = "change"
 private const val KindPublished = "published"
 private const val KindHeadsUp = "heads_up"
+private const val KindPowerBack = "power_back"
 private const val SummaryId = 1
 
 /**
@@ -97,6 +100,20 @@ class Notifier(
         notificationId(KindHeadsUp, place.id, outage.start.date),
         place.id,
         resources.headsUpNotification(label(place), outage, Kyiv.today(clock)),
+    )
+
+    /**
+     * Tells the user that, by the schedule, power has been back at [place] since [end]. A later one for the same place
+     * and date replaces it.
+     */
+    suspend fun postPowerBack(
+        place: Place,
+        end: LocalDateTime,
+    ) = post(
+        Channels.POWER_BACK,
+        notificationId(KindPowerBack, place.id, end.date),
+        place.id,
+        resources.powerBackNotification(label(place), end, Kyiv.today(clock)),
     )
 
     /** Lists today's outages of every place in [places] in one notification. */

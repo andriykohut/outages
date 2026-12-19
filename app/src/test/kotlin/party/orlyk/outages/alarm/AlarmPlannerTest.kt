@@ -118,6 +118,114 @@ class AlarmPlannerTest {
         assertEquals(Instant.parse("2027-03-28T00:40:00Z"), acrossTheGap)
     }
 
+    private val lit = place(7, "Дім", "3.1", powerBackAlerts = true)
+
+    private fun lit(
+        today: List<TimeRange>?,
+        tomorrow: List<TimeRange>? = null,
+        yesterday: List<TimeRange>? = null,
+    ) = listOf(PlaceDays(lit, today, tomorrow, yesterday))
+
+    @Test
+    fun powerBackAtTheEndOfEachOutage() {
+        assertEquals(
+            listOf(PowerBack(7, Instant.parse("2026-12-16T18:00:00Z"), LocalDateTime(2026, 12, 16, 20, 0))),
+            AlarmPlanner.powerBacks(now, lit(HOME_TODAY)),
+        )
+        assertEquals(
+            listOf("2026-12-16T18:00:00Z", "2026-12-17T05:00:00Z", "2026-12-17T15:30:00Z").map(Instant::parse),
+            AlarmPlanner.powerBacks(now, lit(HOME_TODAY, HOME_TOMORROW)).map { it.at },
+        )
+    }
+
+    @Test
+    fun noPowerBackWhereTheSwitchIsOff() {
+        assertEquals(emptyList(), AlarmPlanner.powerBacks(now, days(HOME_TODAY, HOME_TOMORROW)))
+    }
+
+    @Test
+    fun rangesThatTouchOrOverlapEndOnce() {
+        val early = Instant.parse("2026-12-16T03:00:00Z")
+        val tenOClock = listOf(Instant.parse("2026-12-16T08:00:00Z"))
+
+        assertEquals(tenOClock, AlarmPlanner.powerBacks(early, lit(listOf(TimeRange(360, 540), TimeRange(540, 600)))).map { it.at })
+        assertEquals(tenOClock, AlarmPlanner.powerBacks(early, lit(listOf(TimeRange(360, 570), TimeRange(540, 600)))).map { it.at })
+    }
+
+    @Test
+    fun endAtMidnightCountsOnlyWhenTheNextDayIsKnown() {
+        val evening = listOf(TimeRange(1290, 1440))
+
+        assertEquals(emptyList(), AlarmPlanner.powerBacks(now, lit(evening, tomorrow = null)))
+        assertEquals(
+            listOf(PowerBack(7, Instant.parse("2026-12-16T22:00:00Z"), LocalDateTime(2026, 12, 17, 0, 0))),
+            AlarmPlanner.powerBacks(now, lit(evening, tomorrow = emptyList())),
+        )
+        assertEquals(
+            listOf(PowerBack(7, Instant.parse("2026-12-17T00:00:00Z"), LocalDateTime(2026, 12, 17, 2, 0))),
+            AlarmPlanner.powerBacks(now, lit(evening, tomorrow = listOf(TimeRange(0, 120)))),
+        )
+    }
+
+    @Test
+    fun endAtMidnightIsDueAfterTheDateChanged() {
+        val justAfterMidnight = Instant.parse("2026-12-16T22:00:05Z")
+
+        assertEquals(
+            listOf(PowerBack(7, Instant.parse("2026-12-16T22:00:00Z"), LocalDateTime(2026, 12, 17, 0, 0))),
+            AlarmPlanner.powerBacks(
+                justAfterMidnight,
+                lit(today = emptyList(), yesterday = listOf(TimeRange(1290, 1440))),
+                handledUntil = Instant.parse("2026-12-16T21:00:00Z"),
+            ),
+        )
+    }
+
+    @Test
+    fun lateAlertIsKeptForHalfAnHourUntilHandled() {
+        val handledBefore = Instant.parse("2026-12-16T17:00:00Z")
+        val end = Instant.parse("2026-12-16T18:00:00Z")
+
+        assertEquals(
+            listOf(end),
+            AlarmPlanner.powerBacks(Instant.parse("2026-12-16T18:30:00Z"), lit(HOME_TODAY), handledBefore).map { it.at },
+        )
+        assertEquals(emptyList(), AlarmPlanner.powerBacks(Instant.parse("2026-12-16T18:30:01Z"), lit(HOME_TODAY), handledBefore))
+        assertEquals(emptyList(), AlarmPlanner.powerBacks(Instant.parse("2026-12-16T18:05:00Z"), lit(HOME_TODAY), handledUntil = end))
+    }
+
+    @Test
+    fun lateAlertIsDroppedWhenThePowerIsOffAgain() {
+        val offAgainAt0945 = listOf(TimeRange(360, 570), TimeRange(585, 660))
+
+        val powerBacks =
+            AlarmPlanner.powerBacks(
+                Instant.parse("2026-12-16T07:50:00Z"),
+                lit(offAgainAt0945),
+                handledUntil = Instant.parse("2026-12-16T07:00:00Z"),
+            )
+
+        assertEquals(listOf(Instant.parse("2026-12-16T09:00:00Z")), powerBacks.map { it.at })
+    }
+
+    @Test
+    fun powerBacksOrderedByInstantThenPlace() {
+        val places =
+            listOf(
+                PlaceDays(lit, HOME_TODAY, null),
+                PlaceDays(place(5, "Робота", "2.1", powerBackAlerts = true), listOf(TimeRange(1110, 1230)), null),
+                PlaceDays(place(3, "Батьки", "2.2", powerBackAlerts = true), listOf(TimeRange(1020, 1200)), null),
+            )
+
+        val powerBacks = AlarmPlanner.powerBacks(now, places)
+
+        assertEquals(listOf(3L, 7L, 5L), powerBacks.map { it.placeId })
+        assertEquals(
+            listOf("2026-12-16T18:00:00Z", "2026-12-16T18:00:00Z", "2026-12-16T18:30:00Z").map(Instant::parse),
+            powerBacks.map { it.at },
+        )
+    }
+
     @Test
     fun summaryAtNextQuietEnd() {
         val settings = Settings()

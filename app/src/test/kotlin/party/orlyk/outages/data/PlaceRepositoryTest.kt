@@ -81,6 +81,28 @@ class PlaceRepositoryTest {
         }
 
     @Test
+    fun placeDaysKeepYesterday() =
+        runTest {
+            val store = ScheduleStore(db, clock)
+            store.apply(version(today, published, "3.1" to HOME_TODAY).groupSchedules())
+            store.apply(version(today.plus(1, DateTimeUnit.DAY), published, "3.1" to HOME_TOMORROW).groupSchedules())
+            repository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30)
+
+            val tomorrow = today.plus(1, DateTimeUnit.DAY)
+
+            assertEquals(HOME_TODAY, repository.placeDays(tomorrow).single().yesterday)
+            assertEquals(
+                HOME_TODAY,
+                repository
+                    .observePlaceDays(tomorrow)
+                    .first()
+                    .single()
+                    .yesterday,
+            )
+            assertNull(repository.placeDays(today).single().yesterday)
+        }
+
+    @Test
     fun placesInCreationOrder() =
         runTest {
             val first = repository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30)
