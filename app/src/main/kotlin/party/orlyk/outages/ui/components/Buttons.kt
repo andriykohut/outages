@@ -43,6 +43,9 @@ import party.orlyk.outages.ui.theme.relief
 private val PrimaryKeyRadius = 20.dp
 private val PrimaryKeyShape = RoundedCornerShape(PrimaryKeyRadius)
 private val KeyButtonShape = RoundedCornerShape(17.dp)
+private val PrimaryKeyFocus = FocusRingIndication(PrimaryKeyShape, outset = 2.dp)
+private val KeyButtonFocus = FocusRingIndication(KeyButtonShape)
+private val RoundFocus = FocusRingIndication(CircleShape)
 
 /** The line of light along the top edge of the primary key. */
 private val PrimaryKeyLip = Color(0x29FFFFFF)
@@ -88,7 +91,7 @@ fun PrimaryKey(
         modifier =
             modifier
                 .then(face)
-                .clickable(interactions, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+                .clickable(interactions, indication = PrimaryKeyFocus, enabled = enabled, role = Role.Button, onClick = onClick)
                 .heightIn(min = 54.dp),
     )
 }
@@ -111,7 +114,7 @@ fun KeyButton(
         modifier =
             modifier
                 .relief(if (held) Relief.PressedM else Relief.RaisedM, KeyButtonShape)
-                .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+                .clickable(interactions, indication = KeyButtonFocus, role = Role.Button, onClick = onClick)
                 .heightIn(min = 46.dp),
     )
 }
@@ -133,7 +136,7 @@ fun PillButton(
     Box(
         modifier
             .then(if (enabled) Modifier.relief(if (held) Relief.PressedS else Relief.RaisedS, CircleShape) else Modifier)
-            .clickable(interactions, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interactions, indication = RoundFocus, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 9.dp),
     ) {
         BasicText(
@@ -176,7 +179,7 @@ internal fun RoundKey(
         modifier
             .size(size)
             .then(if (enabled) Modifier.relief(if (held) Relief.PressedS else Relief.RaisedS, CircleShape) else Modifier)
-            .clickable(interactions, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interactions, indication = RoundFocus, enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {

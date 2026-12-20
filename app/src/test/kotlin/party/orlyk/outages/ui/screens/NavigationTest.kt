@@ -136,6 +136,18 @@ class NavigationTest {
     }
 
     @Test
+    fun relaunchFromHistoryIgnoresDeepLink() {
+        val id = addHome()
+        compose.activityRule.scenario.close()
+
+        val fromHistory = placeIntent(id).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        ActivityScenario.launch<MainActivity>(fromHistory).use {
+            waitFor("Налаштування", description = true)
+            compose.onNodeWithContentDescription("Редагувати").assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun newIntentOpensPlaceOverMain() {
         val id = addHome()
         click("Додати місце")
@@ -161,6 +173,19 @@ class NavigationTest {
 
         waitFor("Додайте перше місце")
         compose.onAllNodesWithText("Дім").assertCountEquals(0)
+    }
+
+    @Test
+    fun editorPopsWhenEditedPlaceIsDeleted() {
+        val id = addHome()
+        openHome()
+        compose.onNodeWithContentDescription("Редагувати").performClick()
+        waitFor("Сповіщати про зміни графіка")
+
+        runBlocking { app.graph.placeRepository.delete(id) }
+
+        waitFor("Додайте перше місце")
+        compose.onAllNodesWithText("Сповіщати про зміни графіка").assertCountEquals(0)
     }
 
     @Test
@@ -204,6 +229,19 @@ class NavigationTest {
 
         val request = shadowOf(compose.activity).lastRequestedPermission
         assertContentEquals(arrayOf(Manifest.permission.POST_NOTIFICATIONS), request?.requestedPermissions)
+    }
+
+    @Test
+    fun settingsQuietHoursChipsHaveAccessibleLabels() {
+        waitFor("Налаштування", description = true)
+        compose.onNodeWithContentDescription("Налаштування").performClick()
+        waitFor("з 23:00", description = true)
+
+        compose.onNode(hasContentDescription("з 23:00") and hasClickAction()).assertExists()
+        compose.onNode(hasContentDescription("до 07:00") and hasClickAction()).assertExists()
+
+        compose.onNodeWithContentDescription("з 23:00").performClick()
+        waitFor("Початок тихих годин")
     }
 
     @Test

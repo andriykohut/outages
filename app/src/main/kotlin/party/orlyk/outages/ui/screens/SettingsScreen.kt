@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -27,6 +29,7 @@ import kotlinx.datetime.LocalTime
 import party.orlyk.outages.R
 import party.orlyk.outages.data.ThemeMode
 import party.orlyk.outages.ui.components.AppBar
+import party.orlyk.outages.ui.components.FocusRingIndication
 import party.orlyk.outages.ui.components.InsetRow
 import party.orlyk.outages.ui.components.LineCard
 import party.orlyk.outages.ui.components.SegmentedTabs
@@ -40,6 +43,8 @@ import party.orlyk.outages.ui.theme.OutagesTheme
 
 /** Which end of the quiet hours the time picker is open for. */
 private enum class QuietEnd { START, END }
+
+private val LinkFocus = FocusRingIndication(RoundedCornerShape(12.dp))
 
 /**
  * The settings: quiet hours, the morning summary, the theme, and what the app is. A permission the alerts need and
@@ -146,15 +151,25 @@ private fun QuietTimes(
 ) {
     val ink2 = OutagesTheme.colors.ink2
     val body = OutagesTheme.type.body
+    val from = stringResource(R.string.quiet_from)
+    val to = stringResource(R.string.quiet_to)
     Row(
         Modifier.heightIn(min = 50.dp).padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BasicText(stringResource(R.string.quiet_from), style = body, color = { ink2 })
-        TimeChip(state.quietStartText, onClick = { onPick(QuietEnd.START) })
-        BasicText(stringResource(R.string.quiet_to), style = body, color = { ink2 })
-        TimeChip(state.quietEndText, onClick = { onPick(QuietEnd.END) })
+        BasicText(from, Modifier.clearAndSetSemantics {}, style = body, color = { ink2 })
+        TimeChip(
+            state.quietStartText,
+            onClick = { onPick(QuietEnd.START) },
+            contentDescription = "$from ${state.quietStartText}",
+        )
+        BasicText(to, Modifier.clearAndSetSemantics {}, style = body, color = { ink2 })
+        TimeChip(
+            state.quietEndText,
+            onClick = { onPick(QuietEnd.END) },
+            contentDescription = "$to ${state.quietEndText}",
+        )
     }
 }
 
@@ -185,7 +200,7 @@ private fun About(
             Row(
                 // The padding is part of the link, which makes it tall enough to tap.
                 Modifier
-                    .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onRepository)
+                    .clickable(interactionSource = null, indication = LinkFocus, role = Role.Button, onClick = onRepository)
                     .padding(top = 14.dp, end = 12.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                 verticalAlignment = Alignment.CenterVertically,

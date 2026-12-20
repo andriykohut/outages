@@ -76,6 +76,7 @@ class AlarmReceiver : BroadcastReceiver() {
             AlarmPlanner
                 .headsUps(now, days, handledUntil)
                 .filter { it.at <= now }
+                .distinctBy { it.placeId to it.outage.start.date }
                 .forEach { notifier.postHeadsUp(placesById.getValue(it.placeId), it.outage) }
         } finally {
             alarmScheduler.reschedule()

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import party.orlyk.outages.R
 import party.orlyk.outages.ui.components.AppBar
 import party.orlyk.outages.ui.components.ConfirmDialog
+import party.orlyk.outages.ui.components.FocusRingIndication
 import party.orlyk.outages.ui.components.InsetField
 import party.orlyk.outages.ui.components.Line
 import party.orlyk.outages.ui.components.LineCard
@@ -33,6 +35,8 @@ import party.orlyk.outages.ui.state.PlaceFlowState
 import party.orlyk.outages.ui.theme.Glyph
 import party.orlyk.outages.ui.theme.OutagesIcons
 import party.orlyk.outages.ui.theme.OutagesTheme
+
+private val DeleteFocus = FocusRingIndication(RoundedCornerShape(12.dp))
 
 /**
  * The editor of the place flow's draft: its name, its group and its alerts. «Готово» responds while
@@ -97,7 +101,7 @@ fun PlaceEditorScreen(
                 Modifier
                     .padding(top = 16.dp)
                     .align(Alignment.CenterHorizontally)
-                    .clickable(interactionSource = null, indication = null, role = Role.Button) { confirmingDelete = true }
+                    .clickable(interactionSource = null, indication = DeleteFocus, role = Role.Button) { confirmingDelete = true }
                     .padding(start = 10.dp, top = 10.dp, end = 10.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,

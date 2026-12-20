@@ -15,6 +15,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import party.orlyk.outages.ui.theme.OutagesTheme
@@ -22,7 +25,9 @@ import party.orlyk.outages.ui.theme.Relief
 import party.orlyk.outages.ui.theme.relief
 
 private val PlaceCardShape = RoundedCornerShape(28.dp)
+private val PlaceCardFocus = FocusRingIndication(PlaceCardShape)
 private val TimeChipShape = RoundedCornerShape(12.dp)
+private val TimeChipFocus = FocusRingIndication(TimeChipShape)
 
 /**
  * The raised card that holds one place. With [onClick] the whole card is one button, which sinks
@@ -41,7 +46,7 @@ fun PlaceCardSurface(
             .relief(if (held) Relief.RaisedS else Relief.RaisedL, PlaceCardShape)
             .then(
                 if (onClick != null) {
-                    Modifier.clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+                    Modifier.clickable(interactions, indication = PlaceCardFocus, role = Role.Button, onClick = onClick)
                 } else {
                     Modifier
                 },
@@ -68,14 +73,26 @@ fun TimeChip(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
 ) {
     val colors = OutagesTheme.colors
     Box(
         modifier
             .relief(Relief.PressedS, TimeChipShape)
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .clickable(interactionSource = null, indication = TimeChipFocus, role = Role.Button, onClick = onClick)
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier
+                },
+            ).padding(horizontal = 12.dp, vertical = 5.dp),
     ) {
-        BasicText(text, style = OutagesTheme.type.until.copy(fontWeight = FontWeight.SemiBold), color = { colors.ink })
+        BasicText(
+            text,
+            modifier = if (contentDescription != null) Modifier.clearAndSetSemantics {} else Modifier,
+            style = OutagesTheme.type.until.copy(fontWeight = FontWeight.SemiBold),
+            color = { colors.ink },
+        )
     }
 }

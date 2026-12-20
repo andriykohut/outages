@@ -127,6 +127,43 @@ class ChangeNotifierTest {
         }
 
     @Test
+    fun todayChangeIgnoresAlreadyEndedRanges() =
+        runTest {
+            addPlace()
+            val morning = TimeRange(360, 570)
+            val afternoon = TimeRange(990, 1200)
+            val evening = TimeRange(1260, 1380)
+
+            // Morning 06:00–09:30 has already ended by 14:05; dropping it alongside adding 21:00–23:00 must report an addition, not a move.
+            changeNotifier.onChange(listOf(changed(today, listOf(morning, afternoon), listOf(afternoon, evening))))
+            assertEquals("додано 21:00–23:00", posted.single().text())
+
+            manager.cancelAll()
+            changeNotifier.onChange(listOf(changed(today, listOf(morning), listOf(evening))))
+            assertEquals("без відключень → 21:00–23:00", posted.single().text())
+        }
+
+    @Test
+    fun todayChangeKeepsInProgressOutageUnclipped() =
+        runTest {
+            addPlace()
+            val morning = TimeRange(360, 570)
+
+            changeNotifier.onChange(
+                listOf(
+                    changed(
+                        today,
+                        listOf(morning, TimeRange(780, 900)),
+                        listOf(TimeRange(780, 960)),
+                    ),
+                ),
+            )
+
+            val n = posted.single()
+            assertEquals("13:00–15:00 → 13:00–16:00", n.text())
+        }
+
+    @Test
     fun tomorrowChangeNotifies() =
         runTest {
             addPlace()

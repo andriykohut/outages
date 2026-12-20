@@ -82,4 +82,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun Intent.placeId(): Long? = if (hasExtra(MainActivity.EXTRA_PLACE_ID)) getLongExtra(MainActivity.EXTRA_PLACE_ID, 0) else null
+internal fun Intent.placeId(): Long? =
+    if ((flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 || !hasExtra(MainActivity.EXTRA_PLACE_ID)) {
+        null
+    } else {
+        getLongExtra(MainActivity.EXTRA_PLACE_ID, 0)
+    }

@@ -40,7 +40,7 @@ class AlarmState(
         val preferences = dataStore.data.first()
         return HandledAlarms(
             headsUpsHandledUntil = preferences[HeadsUpsHandledUntil]?.let(Instant::fromEpochMilliseconds),
-            lastSummaryDate = preferences[LastSummaryDate]?.let(LocalDate::parse),
+            lastSummaryDate = preferences[LastSummaryDate]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             powerBacksHandledUntil = preferences[PowerBacksHandledUntil]?.let(Instant::fromEpochMilliseconds),
         )
     }

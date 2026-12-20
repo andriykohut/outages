@@ -72,7 +72,7 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
     val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     LaunchedEffect(flow) {
-        if (flow.state.value.draft == null) backStack.removeAll { it.isOfPlaceFlow() }
+        if (flow.state.value.draft == null && !flow.state.value.loading) backStack.removeAll { it.isOfPlaceFlow() }
     }
 
     // A key that is pressed twice before the screen has changed must not open a screen twice, or close two.
@@ -142,6 +142,16 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
                     // What the screen shows from the press of «Готово» on: the key does not respond again, and a new
                     // place that the save has just stored does not turn into a saved one that offers to be deleted.
                     var saving by remember { mutableStateOf<PlaceFlowState?>(null) }
+                    val editedId = flowState.draft?.placeId
+                    val placeGone =
+                        saving == null &&
+                            (
+                                (flowState.draft == null && !flowState.loading) ||
+                                    (editedId != null && mainState.loaded && mainState.places.none { it.placeId == editedId })
+                            )
+                    if (placeGone) {
+                        LaunchedEffect(key) { backStack.removeAll { it.isOfPlaceFlow() } }
+                    }
                     PlaceEditorScreen(
                         saving ?: flowState,
                         onBack = { close(key) },
@@ -166,6 +176,7 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
                         onIncrease = flow::increaseLead,
                         onPowerBackAlerts = flow::setPowerBackAlerts,
                         onDelete = {
+                            saving = flowState.copy(canSave = false)
                             scope.launch {
                                 flow.delete()
                                 backStack.removeAll { it != Key.Main }

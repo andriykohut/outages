@@ -26,6 +26,7 @@ import party.orlyk.outages.ui.theme.pressed
 import party.orlyk.outages.ui.theme.relief
 
 private val GroupKeyShape = RoundedCornerShape(19.dp)
+private val GroupKeyFocus = FocusRingIndication(GroupKeyShape)
 
 /**
  * One of the keys that choose an outage group. The chosen key stays pressed in, is set bold and
@@ -51,7 +52,7 @@ fun GroupKey(
                 } else {
                     Modifier.relief(Relief.RaisedM, GroupKeyShape)
                 },
-            ).selectable(selected, interactions, indication = null, role = Role.RadioButton, onClick = onClick),
+            ).selectable(selected, interactions, indication = GroupKeyFocus, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(

@@ -8,7 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 
-private val LocalColors = staticCompositionLocalOf { LightColors }
+internal val LocalColors = staticCompositionLocalOf { LightColors }
 
 /**
  * Provides direction A's tokens to [content]: porcelain, or graphite when [dark]. The palette is

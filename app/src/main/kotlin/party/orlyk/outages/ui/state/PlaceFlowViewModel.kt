@@ -72,6 +72,7 @@ data class PlaceFlowState(
     val canIncrease: Boolean,
     val canSave: Boolean,
     val isNew: Boolean,
+    val loading: Boolean = false,
 )
 
 private val PlaceDraft.canSave get() = groupId != null && sourceId != null && name.trim().length in 1..MaxNameLength
@@ -95,12 +96,15 @@ class PlaceFlowViewModel(
 ) : ViewModel() {
     private val regions = Sources.all.map { RegionOption(it.id, it.region, it.name) }
     private val draft = MutableStateFlow<PlaceDraft?>(null)
+    private val loadingDraft = MutableStateFlow(false)
     private var loading: Job? = null
+    private var loadGeneration = 0
     private val saving = Mutex()
 
     val state: StateFlow<PlaceFlowState> =
-        combine(draft, minuteTicksWithDay(clock, store::observeFrom)) { draft, (now, days) -> flowState(draft, days, now) }
-            .stateIn(viewModelScope, WhileScreenVisible, flowState(null, emptyList(), clock.now()))
+        combine(draft, loadingDraft, minuteTicksWithDay(clock, store::observeFrom)) { draft, isLoading, (now, days) ->
+            flowState(draft, isLoading, days, now)
+        }.stateIn(viewModelScope, WhileScreenVisible, flowState(null, false, emptyList(), clock.now()))
 
     /** Starts a draft for a new place, named "Дім" for the first place and "Місце N" for the Nth. */
     fun startNew() =
@@ -170,55 +174,73 @@ class PlaceFlowViewModel(
      */
     suspend fun save(): Long =
         saving.withLock {
-            val current = draft.value
-            check(current != null && current.canSave) { "A place needs a group and a name of 1 to $MaxNameLength characters." }
-            val sourceId = checkNotNull(current.sourceId)
-            val groupId = checkNotNull(current.groupId)
-            val name = current.name.trim()
-            val id: Long
-            if (current.placeId == null) {
-                id = places.add(name, sourceId, groupId, current.changeAlerts, current.headsUpMinutes, current.powerBackAlerts)
-                draft.update { it?.copy(placeId = id) }
-            } else {
-                id = current.placeId
-                val saved = checkNotNull(places.place(id)) { "The place was deleted while it was being edited." }
-                val edited =
-                    saved.copy(
-                        name = name,
-                        sourceId = sourceId,
-                        groupId = groupId,
-                        changeAlerts = current.changeAlerts,
-                        headsUpMinutes = current.headsUpMinutes,
-                        powerBackAlerts = current.powerBackAlerts,
-                    )
-                if (edited == saved) return@withLock id
-                places.update(edited)
-            }
             withContext(NonCancellable) {
+                val current = draft.value
+                check(current != null && current.canSave) { "A place needs a group and a name of 1 to $MaxNameLength characters." }
+                val sourceId = checkNotNull(current.sourceId)
+                val groupId = checkNotNull(current.groupId)
+                val name = current.name.trim()
+                val id: Long
+                if (current.placeId == null) {
+                    id = places.add(name, sourceId, groupId, current.changeAlerts, current.headsUpMinutes, current.powerBackAlerts)
+                    draft.update { it?.copy(placeId = id) }
+                } else {
+                    id = current.placeId
+                    val saved = places.place(id) ?: return@withContext id
+                    val edited =
+                        saved.copy(
+                            name = name,
+                            sourceId = sourceId,
+                            groupId = groupId,
+                            changeAlerts = current.changeAlerts,
+                            headsUpMinutes = current.headsUpMinutes,
+                            powerBackAlerts = current.powerBackAlerts,
+                        )
+                    if (edited == saved) return@withContext id
+                    places.update(edited)
+                }
                 dispatcher.dispatch()
                 refresh.refreshNow()
+                id
             }
-            id
         }
 
-    /** Deletes the place the draft was started from and tells the change listeners; a draft of a new place has nothing to delete. */
+    /**
+     * Deletes the place the draft was started from, clears the draft and tells the change listeners; a draft of a new
+     * place has nothing to delete. Once started, cancelling the caller does not tear apart the delete and dispatch.
+     */
     suspend fun delete() {
-        val id = draft.value?.placeId ?: return
-        places.delete(id)
-        dispatcher.dispatch()
+        saving.withLock {
+            withContext(NonCancellable) {
+                val id = draft.value?.placeId ?: return@withContext
+                places.delete(id)
+                draft.value = null
+                dispatcher.dispatch()
+            }
+        }
     }
 
     /** Clears the draft and runs [block], which sets it; an earlier [block] that is still running is dropped. */
     private fun load(block: suspend () -> Unit) {
         loading?.cancel()
         draft.value = null
-        loading = viewModelScope.launch { block() }
+        val generation = ++loadGeneration
+        loadingDraft.value = true
+        loading =
+            viewModelScope.launch {
+                try {
+                    block()
+                } finally {
+                    if (loadGeneration == generation) loadingDraft.value = false
+                }
+            }
     }
 
     private fun edit(change: (PlaceDraft) -> PlaceDraft) = draft.update { it?.let(change) }
 
     private fun flowState(
         draft: PlaceDraft?,
+        loading: Boolean,
         days: List<GroupDay>,
         now: Instant,
     ): PlaceFlowState {
@@ -245,6 +267,7 @@ class PlaceFlowViewModel(
             canIncrease = lead != null && lead < HEADS_UP_STEPS.last(),
             canSave = draft?.canSave == true,
             isNew = draft?.placeId == null,
+            loading = loading,
         )
     }
 }

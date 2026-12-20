@@ -25,6 +25,8 @@ import party.orlyk.outages.ui.theme.OutagesTheme
 import party.orlyk.outages.ui.theme.Relief
 import party.orlyk.outages.ui.theme.relief
 
+private val TabFocus = FocusRingIndication(CircleShape)
+
 /**
  * A choice of one of a few [options], side by side in a shallow track. The option at index
  * [selected] is a raised key with a tick and bold text, so it reads without colour. Each tab is
@@ -77,7 +79,7 @@ private fun Tab(
     Row(
         Modifier
             .then(if (selected) Modifier.relief(Relief.RaisedS, CircleShape) else Modifier)
-            .selectable(selected, interactionSource = null, indication = null, role = Role.Tab, onClick = onClick)
+            .selectable(selected, interactionSource = null, indication = TabFocus, role = Role.Tab, onClick = onClick)
             .height(34.dp)
             .padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),

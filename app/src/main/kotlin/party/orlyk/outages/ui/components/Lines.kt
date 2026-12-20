@@ -30,7 +30,9 @@ import party.orlyk.outages.ui.theme.Relief
 import party.orlyk.outages.ui.theme.relief
 
 private val LineCardShape = RoundedCornerShape(24.dp)
+private val LineFocus = FocusRingIndication(RoundedCornerShape(12.dp))
 private val InsetRowShape = RoundedCornerShape(22.dp)
+private val InsetRowFocus = FocusRingIndication(InsetRowShape)
 
 /**
  * A raised card of rows, usually [Line]s. Every row after the first gets an engraved groove
@@ -101,7 +103,7 @@ fun Line(
 ) {
     val press =
         if (onClick != null) {
-            Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+            Modifier.clickable(interactionSource = null, indication = LineFocus, role = Role.Button, onClick = onClick)
         } else {
             Modifier
         }
@@ -123,7 +125,7 @@ fun SwitchLine(
     description: String? = null,
 ) {
     LineRow(
-        modifier.toggleable(checked, interactionSource = null, indication = null, role = Role.Switch, onValueChange = onCheckedChange),
+        modifier.toggleable(checked, interactionSource = null, indication = LineFocus, role = Role.Switch, onValueChange = onCheckedChange),
         title,
         description,
         label = null,
@@ -181,7 +183,7 @@ fun InsetRow(
     Row(
         modifier
             .relief(Relief.PressedM, InsetRowShape)
-            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = null, indication = InsetRowFocus, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

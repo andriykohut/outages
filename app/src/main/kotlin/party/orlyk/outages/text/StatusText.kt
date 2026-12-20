@@ -12,6 +12,7 @@ import party.orlyk.outages.R
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.status.MinutesPerDay
 import party.orlyk.outages.status.PowerStatus
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -91,7 +92,7 @@ private fun Resources.remainingText(
     until: LocalDateTime,
     now: Instant,
 ): String {
-    val left = until.toInstant(Kyiv.zone) - now
+    val left = (until.toInstant(Kyiv.zone) - now).coerceAtLeast(Duration.ZERO)
     val wholeMinutes = left.inWholeMinutes
     val minutes = if (left > wholeMinutes.minutes) wholeMinutes + 1 else wholeMinutes
     val hours = (minutes / 60).toInt()

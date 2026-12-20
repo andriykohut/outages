@@ -45,7 +45,9 @@ class ChangeNotifier(
                 when (change) {
                     is AppliedChange.Changed -> {
                         if (change.movedUpcomingTime(now.date, nowMinute)) {
-                            notifier.postChange(place, schedule.date, change.old, schedule.ranges)
+                            val old = if (schedule.date == now.date) change.old.filter { it.end > nowMinute } else change.old
+                            val new = if (schedule.date == now.date) schedule.ranges.filter { it.end > nowMinute } else schedule.ranges
+                            notifier.postChange(place, schedule.date, old, new)
                         }
                     }
 

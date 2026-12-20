@@ -216,6 +216,11 @@ class PlaceFlowViewModelTest {
             runCurrent()
 
             assertEquals(1, places.places().size)
+            assertEquals(
+                places.places().single().id,
+                viewModel.state.value.draft
+                    ?.placeId,
+            )
             assertEquals(1, received.size)
             assertEquals(
                 WorkInfo.State.ENQUEUED,
@@ -376,8 +381,55 @@ class PlaceFlowViewModelTest {
             runCurrent()
 
             viewModel.delete()
+            runCurrent()
 
             assertEquals(emptyList(), places.places())
+            assertNull(viewModel.state.value.draft)
             assertEquals(1, received.size)
+        }
+
+    @Test
+    fun cancelledDeleteStillCompletesAndDispatches() =
+        runTest {
+            val id = db.placeDao().insert(place(0, "Дім", "3.1"))
+            val listenerReached = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val viewModel =
+                viewModel(
+                    ChangeListener {
+                        listenerReached.complete(Unit)
+                        release.await()
+                        received += it
+                    },
+                )
+            viewModel.startEdit(id)
+            runCurrent()
+
+            val deleting = launch { viewModel.delete() }
+            listenerReached.await()
+
+            deleting.cancel()
+            release.complete(Unit)
+            runCurrent()
+
+            assertEquals(emptyList(), places.places())
+            assertNull(viewModel.state.value.draft)
+            assertEquals(1, received.size)
+        }
+
+    @Test
+    fun saveOnDeletedPlaceIsANoOp() =
+        runTest {
+            val id = db.placeDao().insert(place(0, "Дім", "3.1"))
+            val viewModel = viewModel()
+            viewModel.startEdit(id)
+            runCurrent()
+            places.delete(id)
+            viewModel.setName("Квартира")
+
+            assertEquals(id, viewModel.save())
+
+            assertEquals(emptyList(), places.places())
+            assertEquals(0, received.size)
         }
 }

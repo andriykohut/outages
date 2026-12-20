@@ -4,12 +4,16 @@ import android.app.Application
 import android.content.Context
 import android.content.res.Resources
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.lifecycle.ViewModel
 import androidx.room3.Room
 import androidx.work.WorkerFactory
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
 import com.google.firebase.FirebaseApp
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
@@ -53,6 +57,7 @@ import party.orlyk.outages.sync.RefreshScheduler
 import party.orlyk.outages.ui.state.AndroidSystemPermissions
 import party.orlyk.outages.ui.state.PlaceCardFactory
 import party.orlyk.outages.ui.state.SystemPermissions
+import java.io.File
 import kotlin.reflect.KClass
 import kotlin.time.Clock
 
@@ -67,6 +72,19 @@ fun userAgent(
     versionName: String,
     repositoryUrl: String,
 ): String = "outages-android/$versionName (+$repositoryUrl)"
+
+/** Push can run only when Firebase is initialised and Google Play Services is available on this device. */
+internal fun isPushAvailable(
+    hasFirebaseApp: Boolean,
+    playServicesResult: Int,
+): Boolean = hasFirebaseApp && playServicesResult == ConnectionResult.SUCCESS
+
+/** Creates a preferences DataStore that resets to empty preferences if the file on disk is corrupted. */
+internal fun preferencesDataStore(produceFile: () -> File): DataStore<Preferences> =
+    PreferenceDataStoreFactory.create(
+        corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+        produceFile = produceFile,
+    )
 
 /**
  * The application-wide object graph. The clock comes in through [Factory] so that tests can build a graph on a
@@ -162,7 +180,13 @@ interface AppGraph : ViewModelGraph {
     fun systemPermissions(application: Application): SystemPermissions = AndroidSystemPermissions(application)
 
     @Provides
-    fun pushAvailability(application: Application): PushAvailability = PushAvailability { FirebaseApp.getApps(application).isNotEmpty() }
+    fun pushAvailability(application: Application): PushAvailability =
+        PushAvailability {
+            isPushAvailable(
+                hasFirebaseApp = FirebaseApp.getApps(application).isNotEmpty(),
+                playServicesResult = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(application),
+            )
+        }
 
     /** Everything that reacts to a change; empty until some feature contributes a listener. */
     @Multibinds(allowEmpty = true)
@@ -185,19 +209,19 @@ interface AppGraph : ViewModelGraph {
     @SingleIn(AppScope::class)
     @Named("settings")
     fun settingsDataStore(application: Application): DataStore<Preferences> =
-        PreferenceDataStoreFactory.create(produceFile = { application.preferencesDataStoreFile("settings") })
+        preferencesDataStore { application.preferencesDataStoreFile("settings") }
 
     @Provides
     @SingleIn(AppScope::class)
     @Named("pushState")
     fun pushStateDataStore(application: Application): DataStore<Preferences> =
-        PreferenceDataStoreFactory.create(produceFile = { application.preferencesDataStoreFile("push_state") })
+        preferencesDataStore { application.preferencesDataStoreFile("push_state") }
 
     @Provides
     @SingleIn(AppScope::class)
     @Named("alarmState")
     fun alarmStateDataStore(application: Application): DataStore<Preferences> =
-        PreferenceDataStoreFactory.create(produceFile = { application.preferencesDataStoreFile("alarm_state") })
+        preferencesDataStore { application.preferencesDataStoreFile("alarm_state") }
 
     @DependencyGraph.Factory
     fun interface Factory {

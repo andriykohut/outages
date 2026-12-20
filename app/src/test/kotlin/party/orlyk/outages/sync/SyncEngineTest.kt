@@ -232,6 +232,25 @@ class SyncEngineTest {
         }
 
     @Test
+    fun failedLoeAttemptRecordsTimeAndRateLimitsRetry() =
+        runTest {
+            addHome()
+            loe.result = { throw SourceFetchException("LOE is down") }
+
+            val first = engine.refresh()
+
+            assertEquals(1, loe.calls)
+            assertEquals(start, store.sync("loe").loeAttemptAt)
+            assertEquals(setOf("loe"), first.failedSources)
+
+            clock.now = start + 5.minutes
+            val retry = engine.refresh()
+
+            assertEquals(1, loe.calls)
+            assertEquals(setOf("loe"), retry.failedSources)
+        }
+
+    @Test
     fun parseErrorFromLoeIsFailure() =
         runTest {
             addHome()

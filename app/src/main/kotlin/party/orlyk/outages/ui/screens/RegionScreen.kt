@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import party.orlyk.outages.R
 import party.orlyk.outages.ui.components.AppBar
+import party.orlyk.outages.ui.components.FocusRingIndication
 import party.orlyk.outages.ui.state.RegionOption
 import party.orlyk.outages.ui.theme.Glyph
 import party.orlyk.outages.ui.theme.OutagesIcons
@@ -33,6 +34,7 @@ import party.orlyk.outages.ui.theme.relief
 import party.orlyk.outages.ui.theme.tabular
 
 private val OptionShape = RoundedCornerShape(24.dp)
+private val OptionFocus = FocusRingIndication(OptionShape)
 
 /** Step 1 of adding a place: the regions whose schedules the app can show, each a raised key. */
 @Composable
@@ -63,7 +65,7 @@ private fun Option(
             .padding(top = 16.dp)
             .fillMaxWidth()
             .relief(if (held) Relief.RaisedS else Relief.RaisedL, OptionShape)
-            .clickable(interactions, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactions, indication = OptionFocus, role = Role.Button, onClick = onClick)
             .padding(start = 16.dp, top = 14.dp, end = 18.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,

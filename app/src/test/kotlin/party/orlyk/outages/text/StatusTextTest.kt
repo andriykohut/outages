@@ -87,6 +87,14 @@ class StatusTextTest {
     }
 
     @Test
+    fun remainingNeverNegativeDuringDstFallBack() {
+        // 25 October 2026 03:15 EET (second 03:xx hour, 01:15Z): LocalDateTime(03:30) resolves to the first 03:30 (00:30Z).
+        val lines = res.statusLines(PowerStatus.On(LocalDateTime(2026, 10, 25, 3, 30)), Instant.parse("2026-10-25T01:15:00Z"))
+
+        assertEquals("(ще 0 хв)", lines.remaining)
+    }
+
+    @Test
     @Config(qualifiers = "en")
     fun onLinesEnglish() {
         val lines = res.statusLines(PowerStatus.On(LocalDateTime(2026, 12, 16, 16, 30)), at1405)

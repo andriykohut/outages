@@ -107,6 +107,7 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.play.services.base)
     implementation(libs.androidx.room3.runtime)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.ktor.client.okhttp)

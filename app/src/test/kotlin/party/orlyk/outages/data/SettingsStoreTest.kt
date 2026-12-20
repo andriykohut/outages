@@ -1,12 +1,15 @@
 package party.orlyk.outages.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalTime
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import party.orlyk.outages.di.preferencesDataStore
 import kotlin.test.assertEquals
 
 class SettingsStoreTest {
@@ -31,5 +34,30 @@ class SettingsStoreTest {
             val expected = Settings(true, LocalTime(23, 0), LocalTime(8, 30), true, ThemeMode.DARK)
             assertEquals(expected, store.current())
             assertEquals(expected, store.settings.first())
+        }
+
+    @Test
+    fun malformedTimesFallBackToDefaults() =
+        runTest {
+            val dataStore = PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("bad.preferences_pb") })
+            dataStore.edit {
+                it[stringPreferencesKey("quiet_start")] = "not-a-time"
+                it[stringPreferencesKey("quiet_end")] = "99:99"
+            }
+
+            val settings = SettingsStore(dataStore).current()
+
+            assertEquals(LocalTime(23, 0), settings.quietStart)
+            assertEquals(LocalTime(7, 0), settings.quietEnd)
+        }
+
+    @Test
+    fun corruptedFileFallsBackToDefaults() =
+        runTest {
+            val file = tmp.newFile("corrupt.preferences_pb")
+            file.writeBytes(byteArrayOf(0xFF.toByte(), 0x00, 0x7F, 0x42))
+            val store = SettingsStore(preferencesDataStore { file })
+
+            assertEquals(Settings(), store.current())
         }
 }

@@ -228,6 +228,22 @@ class AlarmReceiverTest {
     }
 
     @Test
+    fun catchUpHeadsUpsKeepTheSoonerOutageForTheSamePlaceAndDate() {
+        runBlocking {
+            val published = LocalDateTime(2026, 12, 16, 8, 0)
+            // Two outages today: 16:30–17:00 and 17:30–18:00. With a 120-minute lead, both heads-ups are due by 16:00 Kyiv (14:00Z).
+            val ranges = listOf(TimeRange(990, 1020), TimeRange(1050, 1080))
+            app.graph.scheduleStore.apply(version(today, published, "3.1" to ranges).groupSchedules())
+            app.graph.placeRepository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 120)
+        }
+        val firstDue = Instant.parse("2026-12-16T12:30:00Z")
+
+        fireAlarm(AlarmKind.HEADS_UP, firstDue, at = Instant.parse("2026-12-16T14:00:00Z"))
+
+        assertEquals(listOf("Дім · 3.1: світло вимкнуть о 16:30"), posted.map(::title))
+    }
+
+    @Test
     fun summaryListsAllPlaces() {
         seed(Triple("Дім", "3.1", 30), Triple("Робота", "2.1", 30))
 

@@ -3,10 +3,16 @@ package party.orlyk.outages.di
 import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
+import android.content.Context
+import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.TestListenableWorkerBuilder
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import dev.zacsweers.metro.createGraphFactory
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -16,9 +22,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import party.orlyk.outages.alarm.AlarmKind
+import party.orlyk.outages.alarm.HandledAlarms
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.GroupSchedule
+import party.orlyk.outages.data.Settings
 import party.orlyk.outages.push.TopicSyncListener
 import party.orlyk.outages.push.TopicSyncWorker
 import party.orlyk.outages.sync.RefreshWorker
@@ -31,6 +42,7 @@ import party.orlyk.outages.ui.state.PlaceFlowViewModel
 import party.orlyk.outages.ui.state.SettingsViewModel
 import party.orlyk.outages.widget.WidgetUpdater
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
@@ -132,5 +144,60 @@ class AppGraphTest {
     @Test
     fun placeCardFactoryIsAnEntryPoint() {
         assertIs<PlaceCardFactory>(graph.placeCardFactory)
+    }
+
+    @Test
+    fun pushAvailabilityRequiresFirebaseAndPlayServices() {
+        assertTrue(isPushAvailable(hasFirebaseApp = true, playServicesResult = ConnectionResult.SUCCESS))
+        assertFalse(isPushAvailable(hasFirebaseApp = true, playServicesResult = ConnectionResult.SERVICE_MISSING))
+        assertFalse(isPushAvailable(hasFirebaseApp = true, playServicesResult = ConnectionResult.SERVICE_VERSION_UPDATE_REQUIRED))
+        assertFalse(isPushAvailable(hasFirebaseApp = false, playServicesResult = ConnectionResult.SUCCESS))
+
+        assertFalse(graph.pushAvailability(application).enabled())
+    }
+
+    @Test
+    @Config(shadows = [FakeGoogleApiAvailability::class])
+    fun pushAvailabilityHonoursGooglePlayServicesStatus() {
+        val options =
+            FirebaseOptions
+                .Builder()
+                .setApplicationId("1:1234567890:android:abcdef123456")
+                .setApiKey("test-api-key")
+                .setProjectId("test-project")
+                .build()
+        val firebaseApp = FirebaseApp.initializeApp(application, options)
+        try {
+            FakeGoogleApiAvailability.status = ConnectionResult.SERVICE_MISSING
+            assertFalse(graph.pushAvailability(application).enabled())
+
+            FakeGoogleApiAvailability.status = ConnectionResult.SUCCESS
+            assertTrue(graph.pushAvailability(application).enabled())
+        } finally {
+            firebaseApp.delete()
+        }
+    }
+
+    @Test
+    fun corruptedDataStoresRecoverToDefaults() =
+        runTest {
+            for (name in listOf("settings", "alarm_state")) {
+                val file = application.preferencesDataStoreFile(name)
+                file.parentFile?.mkdirs()
+                file.writeBytes(byteArrayOf(0xFF.toByte(), 0x00, 0x7F, 0x42))
+            }
+
+            assertEquals(Settings(), graph.settingsStore.current())
+            assertEquals(HandledAlarms(null, null, null), graph.alarmState.read())
+        }
+}
+
+@Implements(GoogleApiAvailability::class)
+class FakeGoogleApiAvailability {
+    @Implementation
+    fun isGooglePlayServicesAvailable(context: Context): Int = status
+
+    companion object {
+        var status: Int = ConnectionResult.SERVICE_MISSING
     }
 }

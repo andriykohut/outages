@@ -1,11 +1,14 @@
 package party.orlyk.outages.alarm
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import party.orlyk.outages.di.preferencesDataStore
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Instant
@@ -55,5 +58,24 @@ class AlarmStateTest {
             state.recordSummary(LocalDate(2026, 12, 16))
 
             assertEquals(LocalDate(2026, 12, 16), state.read().lastSummaryDate)
+        }
+
+    @Test
+    fun malformedSummaryDateReadsAsNull() =
+        runTest {
+            val dataStore = PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("bad.preferences_pb") })
+            dataStore.edit { it[stringPreferencesKey("lastSummaryDate")] = "not-a-date" }
+
+            assertNull(AlarmState(dataStore).read().lastSummaryDate)
+        }
+
+    @Test
+    fun corruptedFileReadsAsEmpty() =
+        runTest {
+            val file = tmp.newFile("corrupt.preferences_pb")
+            file.writeBytes(byteArrayOf(0xFF.toByte(), 0x00, 0x7F, 0x42))
+            val state = AlarmState(preferencesDataStore { file })
+
+            assertEquals(HandledAlarms(headsUpsHandledUntil = null, lastSummaryDate = null, powerBacksHandledUntil = null), state.read())
         }
 }

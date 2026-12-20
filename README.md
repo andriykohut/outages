@@ -14,7 +14,7 @@ Towards LOE the server identifies itself with its own User-Agent, sends one requ
 
 - `core/`: a Kotlin library shared by the server and the Android app. It holds the schedule model, the plug-in interface for schedule sources, the Lvivoblenergo source with its strict parser, the per-group comparison of two schedules, and the JSON models of the HTTP API and the push messages.
 - `server/`: a Ktor server, built as a GraalVM native image. It polls Lvivoblenergo, stores every published version for twelve months in SQLite, serves the current schedules over a small read-only HTTP API, and sends Firebase Cloud Messaging pushes.
-- `app/`: the Android app, built with Jetpack Compose and the Metro dependency injection framework. It will show the schedules of the places you add and notify you when they change; so far it holds the build setup and a placeholder screen.
+- `app/`: the Android app, built with Jetpack Compose and the Metro dependency injection framework. It shows the current power status and schedules of the places you add, notifies you of schedule changes, upcoming outages, power return and a morning summary, syncs in the background with push and an LOE fallback, and provides a home-screen widget.
 - `docs/design/`: the approved mockups of the app.
 
 ## Build and test

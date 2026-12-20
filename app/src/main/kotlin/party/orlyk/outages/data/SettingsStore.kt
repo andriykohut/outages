@@ -57,8 +57,8 @@ class SettingsStore(
         val defaults = Settings()
         return Settings(
             quietHoursEnabled = this[QUIET_HOURS_ENABLED] ?: defaults.quietHoursEnabled,
-            quietStart = this[QUIET_START]?.let(LocalTime::parse) ?: defaults.quietStart,
-            quietEnd = this[QUIET_END]?.let(LocalTime::parse) ?: defaults.quietEnd,
+            quietStart = this[QUIET_START]?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: defaults.quietStart,
+            quietEnd = this[QUIET_END]?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: defaults.quietEnd,
             morningSummary = this[MORNING_SUMMARY] ?: defaults.morningSummary,
             theme = ThemeMode.entries.firstOrNull { it.name == this[THEME] } ?: defaults.theme,
         )

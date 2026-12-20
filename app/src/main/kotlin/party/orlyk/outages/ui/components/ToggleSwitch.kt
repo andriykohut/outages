@@ -22,6 +22,8 @@ import party.orlyk.outages.ui.theme.OutagesTheme
 import party.orlyk.outages.ui.theme.pressed
 import party.orlyk.outages.ui.theme.raised
 
+private val SwitchFocus = FocusRingIndication(CircleShape)
+
 /**
  * An on/off switch that reads without colour: the thumb's side, an I mark on the vacated side
  * when on and an O mark when off. The lamp in the thumb only reinforces it.
@@ -41,7 +43,13 @@ fun ToggleSwitch(
     val thumbStart by animateDpAsState(if (checked) 29.dp else 3.dp, label = "thumb")
     val toggle =
         if (onCheckedChange != null) {
-            Modifier.toggleable(checked, interactionSource = null, indication = null, role = Role.Switch, onValueChange = onCheckedChange)
+            Modifier.toggleable(
+                checked,
+                interactionSource = null,
+                indication = SwitchFocus,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
         } else {
             Modifier
         }
