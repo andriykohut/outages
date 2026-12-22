@@ -12,6 +12,9 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.RemoteViews
 import android.widget.TextView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -32,6 +35,9 @@ import androidx.glance.testing.unit.hasTextEqualTo
 import androidx.glance.text.EmittableText
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -150,6 +156,41 @@ class PlaceWidgetTest {
             onNode(hasTextEqualTo("Оберіть місце")).assertExists()
             onNode(hasTextEqualTo("Місце видалено")).assertDoesNotExist()
         }
+
+    @Test
+    fun placeThatIsGoneIsCalledDeletedAndNotAskedFor() =
+        widgetOf({ 1 }, first = 1L to null, cards = { flowOf(null) }) {
+            onNode(hasTextEqualTo("Місце видалено")).assertExists()
+            onNode(hasTextEqualTo("Оберіть місце")).assertDoesNotExist()
+        }
+
+    @Test
+    fun newlyChosenPlaceIsNotCalledDeletedWhileItsCardLoads() {
+        var placeId by mutableStateOf<Long?>(null)
+        val loading = MutableSharedFlow<PlaceCard?>()
+        widgetOf({ placeId }, first = null to null, cards = { if (it == null) flowOf(null) else loading }) {
+            awaitIdle()
+            placeId = 1
+            awaitIdle()
+            onNode(hasTextEqualTo("Місце видалено")).assertDoesNotExist()
+            onNode(hasTextEqualTo("Оберіть місце")).assertExists()
+        }
+    }
+
+    @Test
+    fun newlyChosenPlaceIsShownOnceItsCardIsLoaded() {
+        var placeId by mutableStateOf<Long?>(null)
+        val loaded = MutableSharedFlow<PlaceCard?>(replay = 1)
+        widgetOf({ placeId }, first = null to null, cards = { if (it == null) flowOf(null) else loaded }) {
+            awaitIdle()
+            placeId = 1
+            awaitIdle()
+            loaded.tryEmit(card())
+            awaitIdle()
+            onNode(hasTextEqualTo("Дім · 3.1")).assertExists()
+            onNode(hasTextEqualTo("Оберіть місце")).assertDoesNotExist()
+        }
+    }
 
     @Test
     fun offHasItsOwnGlyphAndWords() =
@@ -420,6 +461,23 @@ class PlaceWidgetTest {
         setContext(context)
         setAppWidgetSize(size)
         provideComposable { PlaceWidgetContent(card, setup) }
+        assertions()
+    }
+
+    /**
+     * Composes a medium widget as a session does, for the id that [placeId] gives at each moment and with the cards
+     * that [cards] loads for an id, and runs [assertions] on what it emits. Glance's test reads what is emitted once,
+     * at the first assertion, so a test changes what it means to before it asserts anything.
+     */
+    private fun widgetOf(
+        placeId: () -> Long?,
+        first: Pair<Long?, PlaceCard?>,
+        cards: (Long?) -> Flow<PlaceCard?>,
+        assertions: GlanceAppWidgetUnitTest.() -> Unit,
+    ) = runGlanceAppWidgetUnitTest(timeout = 10.seconds) {
+        setContext(context)
+        setAppWidgetSize(MediumSize)
+        provideComposable { PlaceWidgetOf(placeId(), first, cards, setup = Intent()) }
         assertions()
     }
 

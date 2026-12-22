@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import party.orlyk.outages.MainActivity
 import party.orlyk.outages.OutagesApp
 import party.orlyk.outages.R
@@ -140,16 +141,33 @@ class PlaceWidget : GlanceAppWidget() {
     ) {
         val graph = (context.applicationContext as OutagesApp).graph
         val shownFirst = getAppWidgetState<Preferences>(context, id)[PlaceIdKey]
-        val firstCard = graph.widgetCard(shownFirst).first()
+        val first = shownFirst to graph.widgetCard(shownFirst).first()
         val setup = setupIntent(context, GlanceAppWidgetManager(context).getAppWidgetId(id))
         provideContent {
             // update() and updateAll() do not run this function again while the session lives, so the card is
             // observed here: a choice in the configuration activity changes the state, and an edit changes the data.
-            val placeId = currentState(PlaceIdKey)
-            val card by remember(placeId) { graph.widgetCard(placeId) }.collectAsState(firstCard)
-            PlaceWidgetContent(card, setup.takeIf { placeId == null })
+            PlaceWidgetOf(currentState(PlaceIdKey), first, graph::widgetCard, setup)
         }
     }
+}
+
+/**
+ * The widget of the place with [placeId], which shows each card that [cards] loads for that id. It starts with
+ * [first], an id and the card loaded for it. A widget with no id asks for a place, and a tap opens [setup].
+ *
+ * The card of a newly chosen place arrives a moment after its id, and until then the widget shows what it showed:
+ * a place is deleted when the card loaded for its own id is missing, not while that card is on its way.
+ */
+@Composable
+internal fun PlaceWidgetOf(
+    placeId: Long?,
+    first: Pair<Long?, PlaceCard?>,
+    cards: (Long?) -> Flow<PlaceCard?>,
+    setup: Intent,
+) {
+    val loaded by remember(placeId) { cards(placeId).map { placeId to it } }.collectAsState(first)
+    val (loadedFor, card) = loaded
+    PlaceWidgetContent(card, setup.takeIf { loadedFor == null })
 }
 
 /**

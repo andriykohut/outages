@@ -3,13 +3,20 @@ package party.orlyk.outages.widget
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.core.view.children
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
@@ -24,7 +31,9 @@ import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import party.orlyk.outages.MainActivity
 import party.orlyk.outages.OutagesApp
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.di.AppGraph
@@ -33,7 +42,10 @@ import party.orlyk.outages.testing.TestOutagesApp
 import kotlin.test.assertEquals
 import kotlin.time.Instant
 
-/** The screen a home screen opens to choose the place of a new widget, on the real graph and database. */
+/**
+ * The screen a home screen opens to choose the place of a new widget, and the widget's own tap that opens it, on the
+ * real graph and database.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = TestOutagesApp::class, qualifiers = "uk-w360dp-h780dp-xhdpi")
 class WidgetConfigActivityTest {
@@ -104,6 +116,37 @@ class WidgetConfigActivityTest {
             assertEquals(null, storedPlaceId(7))
         }
     }
+
+    @Test
+    fun widgetWithoutAPlaceOpensThisScreenForItself() {
+        tapWidget(7)
+
+        val started = shadowOf(app).nextStartedActivity
+        assertEquals(WidgetConfigActivity::class.java.name, started.component?.className)
+        assertEquals(7, started.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID))
+    }
+
+    @Test
+    fun widgetOfADeletedPlaceOpensTheApp() {
+        val home = addPlace("Дім", "3.1")
+        runBlocking {
+            updateAppWidgetState(app, glanceId(7)) { it[PlaceIdKey] = home }
+            app.graph.placeRepository.delete(home)
+        }
+
+        tapWidget(7)
+
+        assertEquals(MainActivity::class.java.name, shadowOf(app).nextStartedActivity.component?.className)
+    }
+
+    /** Taps the widget [appWidgetId] as a home screen shows it after an update. */
+    private fun tapWidget(appWidgetId: Int) {
+        val update = runBlocking { PlaceWidget().compose(app, glanceId(appWidgetId), size = DpSize(332.dp, 156.dp)) }
+        checkNotNull(update.apply(app, FrameLayout(app)).clickable()) { "the widget has nothing to tap" }.performClick()
+    }
+
+    private fun View.clickable(): View? =
+        if (hasOnClickListeners()) this else (this as? ViewGroup)?.children?.firstNotNullOfOrNull { it.clickable() }
 
     private fun addPlace(
         name: String,
