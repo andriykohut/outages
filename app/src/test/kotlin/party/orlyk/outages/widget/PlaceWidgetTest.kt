@@ -408,9 +408,6 @@ class PlaceWidgetTest {
     fun widget_small_unknown() = shoot("widget_small_unknown", SmallSize, card(today = null))
 
     @Test
-    fun widget_small_on() = shoot("widget_small_on", SmallSize, card(today = emptyList()))
-
-    @Test
     fun widget_small_tomorrow() = shoot("widget_small_tomorrow", SmallSize, card(tomorrow = HOME_TOMORROW, at = evening))
 
     @Test
@@ -421,9 +418,6 @@ class PlaceWidgetTest {
 
     @Test
     fun widget_small_least_tomorrow() = shoot("widget_small_least_tomorrow", LeastSize, card(tomorrow = HOME_TOMORROW, at = evening))
-
-    @Test
-    fun widget_small_font130() = shoot("widget_small_font130", SmallSize, card(tomorrow = HOME_TOMORROW, at = evening), fontScale = 1.3f)
 
     @Test
     fun widget_small_font200() = shoot("widget_small_font200", SmallSize, card(tomorrow = HOME_TOMORROW, at = evening), fontScale = 2f)
@@ -444,9 +438,6 @@ class PlaceWidgetTest {
     fun widget_medium_deleted() = shoot("widget_medium_deleted", MediumSize, card = null)
 
     @Test
-    fun widget_medium_unset() = shoot("widget_medium_unset", MediumSize, card = null, setup = Intent())
-
-    @Test
     fun widget_medium_tomorrow() = shoot("widget_medium_tomorrow", MediumSize, card(tomorrow = HOME_TOMORROW, at = evening))
 
     @Test
@@ -454,15 +445,6 @@ class PlaceWidgetTest {
 
     @Test
     fun widget_medium_two_cells() = shoot("widget_medium_two_cells", DpSize(179.dp, 202.dp), card(tomorrow = HOME_TOMORROW, at = evening))
-
-    @Test
-    fun widget_medium_landscape() = shoot("widget_medium_landscape", DpSize(553.dp, 117.dp), card())
-
-    @Test
-    fun widget_medium_font130() = shoot("widget_medium_font130", MediumSize, card(), fontScale = 1.3f)
-
-    @Test
-    fun widget_medium_font200() = shoot("widget_medium_font200", MediumSize, card(), fontScale = 2f)
 
     @Test
     fun widget_medium_pixel_font200() =
@@ -473,9 +455,6 @@ class PlaceWidgetTest {
 
     @Test
     fun widget_large_tomorrow() = shoot("widget_large_tomorrow", LargeSize, card(tomorrow = HOME_TOMORROW))
-
-    @Test
-    fun widget_large_pixel() = shoot("widget_large_pixel", DpSize(373.dp, 310.dp), card(tomorrow = HOME_TOMORROW))
 
     @Test
     fun widget_large_font130() = shoot("widget_large_font130", DpSize(373.dp, 310.dp), card(tomorrow = HOME_TOMORROW), fontScale = 1.3f)

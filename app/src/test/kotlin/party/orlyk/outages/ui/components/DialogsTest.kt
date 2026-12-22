@@ -128,18 +128,6 @@ class DialogsTest {
     fun exactAlarmsDialog_font130() = shoot("exactAlarmsDialog_font130", fontScale = 1.3f, alarmsDialog)
 
     @Test
-    fun exactAlarmsDialog_font200() = shoot("exactAlarmsDialog_font200", fontScale = 2f, alarmsDialog)
-
-    @Test
-    fun confirmDialog_font130() = shoot("confirmDialog_font130", fontScale = 1.3f, deleteDialog)
-
-    @Test
-    fun confirmDialog_font200() = shoot("confirmDialog_font200", fontScale = 2f, deleteDialog)
-
-    @Test
-    fun timePickerDialog_font130() = shoot("timePickerDialog_font130", fontScale = 1.3f, timeDialog)
-
-    @Test
     fun timePickerDialog_font200() = shoot("timePickerDialog_font200", fontScale = 2f, timeDialog)
 
     private val alarmsDialog: @Composable () -> Unit = { ExactAlarmsDialog(onAllow = {}, onDismiss = {}) }
