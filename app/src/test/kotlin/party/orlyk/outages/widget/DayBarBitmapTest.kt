@@ -34,6 +34,17 @@ class DayBarBitmapTest {
     }
 
     @Test
+    fun barWithoutANeedleFitsItsHeight() {
+        val above = 10
+        val height = px(DayBarBitmap.HeightWithRim)
+
+        val bar = DayBarBitmap.render(HOME_TODAY, nowMinute = null, px(BarWidth), above + height, DarkColors, PxPerDp)
+
+        val lost = (0 until above).filter { y -> (0 until bar.width).any { x -> bar.getPixel(x, y) != 0 } }
+        assertEquals(emptyList(), lost, "rows that a bitmap of the bar's height cuts off")
+    }
+
+    @Test
     fun home_now845() = shoot("home_now845", HOME_TODAY, nowMinute = 845)
 
     @Test

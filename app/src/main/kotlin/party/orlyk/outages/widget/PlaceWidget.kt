@@ -457,14 +457,14 @@ private fun Day(
     if (ranges != null) DayBar(day, ranges, width) else UnknownDay(day.text, width, type)
 }
 
-/** The A2 scale of [day], 13 dp under what stands above it; a needle, when the day has one, rises into that gap. */
+/** The A2 scale of [day], 13 dp under what stands above it; the rims and the needle, when there is one, rise into that gap. */
 @Composable
 private fun DayBar(
     day: DayView,
     ranges: List<TimeRange>,
     width: Dp,
 ) {
-    val height = if (day.nowMinute != null) DayBarBitmap.HeightWithNeedle else DayBarBitmap.Height
+    val height = if (day.nowMinute != null) DayBarBitmap.HeightWithNeedle else DayBarBitmap.HeightWithRim
     Spacer(GlanceModifier.height(BarGap - (height - DayBarBitmap.Height)))
     Drawn(GlanceModifier.fillMaxWidth().height(height), description = day.description) { colors, density ->
         DayBarBitmap.render(ranges, day.nowMinute, width.px(density), height.px(density), colors, density)

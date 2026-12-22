@@ -25,6 +25,9 @@ private const val HoursPerLabel = 6
 private val LabelGap = 4.dp
 private val LabelSize = 11.dp
 
+/** How far the rim of a capsule reaches past the capsule on every side. */
+private val Rim = 1.dp
+
 /** How far the surface-coloured halo of the needle reaches past the needle on every side. */
 private val Halo = 1.dp
 
@@ -38,8 +41,11 @@ private val ShadeBlur = 3.dp
  * `DayBar` at full size, drawn from the same [DayScale], with the hours 0 to 24 under it and no time above the needle.
  */
 object DayBarBitmap {
-    /** The height of the scale with its hour labels. */
+    /** The height of the scale with its hour labels, from the top of the capsules. */
     val Height: Dp = DayScale.Full.height + LabelGap + LabelSize
+
+    /** [Height] with the room above it that the rims of the capsules take. */
+    val HeightWithRim: Dp = Height + Rim
 
     /** [Height] with the room above it that a needle and its halo take. */
     val HeightWithNeedle: Dp = Height + DayScale.Full.needleRise + Halo
@@ -49,7 +55,7 @@ object DayBarBitmap {
      * [nowMinute], a wall-clock minute of the day, when there is one. An empty [ranges] is a day with power throughout;
      * a day whose schedule is unknown has no bar, so there is nothing to pass for it.
      *
-     * The scale spans the whole width and stands on the bottom edge: [Height] of it at [density] px per dp, or
+     * The scale spans the whole width and stands on the bottom edge: [HeightWithRim] of it at [density] px per dp, or
      * [HeightWithNeedle] with a needle. A bitmap lower than that cuts the top off, and a taller one stays transparent
      * above. The hour labels are in the system typeface at a fixed 11 dp, whatever the font scale, because the height
      * of a widget does not grow with it.
@@ -121,7 +127,8 @@ object DayBarBitmap {
             // covers both where the theme has one, then the well and the shade under its top edge.
             capsule(colors.hairLip, left, line, wellWidth, wellHeight)
             capsule(colors.hair.copy(alpha = 0.8f), left, -line, wellWidth, wellHeight)
-            capsule(colors.capRim, left - line, -line, wellWidth + 2 * line, wellHeight + 2 * line)
+            val rim = Rim.px()
+            capsule(colors.capRim, left - rim, -rim, wellWidth + 2 * rim, wellHeight + 2 * rim)
             paint.color = Color.Black.toArgb()
             paint.shader = LinearGradient(0f, 0f, 0f, wellHeight, colors.capTop.toArgb(), colors.capBottom.toArgb(), Shader.TileMode.CLAMP)
             canvas.drawRoundRect(left, 0f, left + wellWidth, wellHeight, radius, radius, paint)
