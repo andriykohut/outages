@@ -1,17 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Sizes follow Android's widget sizing guide: widths of cells in portrait and heights in landscape, the smaller of
-    each. The widget opens at 4 × 2 cells and resizes from 2 × 1 to 4 × 3; the largest height is three rows in portrait.
-    The update period moves the needle of the day bar at least every 30 minutes. Launchers before Android 12 ignore
-    the target cells, the largest size and the preview layout, and go by the smallest sizes alone.
+    each. The widget opens at 4 × 2 cells and resizes down to 2 × 1. It has no largest size: a home screen counts
+    such a size in its own cells, which are larger than the guide's on today's phones, and would cap the widget
+    below four of them. The update period moves the needle of the day bar at least every 30 minutes. Launchers
+    before Android 12 ignore the target cells and the preview layout, and go by the smallest sizes alone.
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:configure="party.orlyk.outages.widget.WidgetConfigActivity"
     android:description="@string/widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
-    android:maxResizeHeight="337dp"
-    android:maxResizeWidth="276dp"
     android:minHeight="117dp"
     android:minResizeHeight="51dp"
     android:minResizeWidth="130dp"
