@@ -455,24 +455,64 @@ class AlarmReceiverTest {
         assertEquals(listOf("Дім · 3.1: світло вимкнуть о 16:30"), posted.map(::title))
     }
 
-    /** The two outages share one notification, which shows the later of the two warnings. */
-    @Test
-    fun warningStaysWhileAnotherOutageOfItsPlaceAndDateIsStillToCome() {
+    /** Home with the outages 16:30–17:00 and 17:30–18:00, which share one notification, and a lead that warns of both early. */
+    private fun seedTwoCloseOutages() =
         runBlocking {
-            app.graph.scheduleStore.apply(
-                version(
-                    today,
-                    LocalDateTime(2026, 12, 16, 8, 0),
-                    "3.1" to listOf(TimeRange(990, 1020), TimeRange(1050, 1080)),
-                ).groupSchedules(),
-            )
+            val ranges = listOf(TimeRange(990, 1020), TimeRange(1050, 1080))
+            app.graph.scheduleStore.apply(version(today, LocalDateTime(2026, 12, 16, 8, 0), "3.1" to ranges).groupSchedules())
             app.graph.placeRepository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 120)
         }
+
+    private fun warnOfTheCloseOutagesInTurn() {
         for (due in listOf("2026-12-16T12:30:00Z", "2026-12-16T13:30:00Z").map(Instant::parse)) fireAlarm(AlarmKind.HEADS_UP, due, at = due)
+    }
+
+    @Test
+    fun warningStaysWhenAnotherOutageOfItsPlaceAndDateIsCancelled() {
+        seedTwoCloseOutages()
+        warnOfTheCloseOutagesInTurn()
 
         republish("3.1" to listOf(TimeRange(1050, 1080)))
 
         assertEquals(listOf("Дім · 3.1: світло вимкнуть о 17:30"), posted.map(::title))
+    }
+
+    @Test
+    fun cancelledWarningGivesWayToTheEarlierOutageOfItsPlaceAndDate() {
+        seedTwoCloseOutages()
+        warnOfTheCloseOutagesInTurn()
+
+        republish("3.1" to listOf(TimeRange(990, 1020)))
+
+        assertEquals(listOf("Дім · 3.1: світло вимкнуть о 16:30"), posted.map(::title))
+    }
+
+    @Test
+    fun cancelledWarningGivesWayToTheOutageThatCameDueWithIt() {
+        seedTwoCloseOutages()
+        fireAlarm(AlarmKind.HEADS_UP, Instant.parse("2026-12-16T12:30:00Z"), at = Instant.parse("2026-12-16T14:00:00Z"))
+
+        republish("3.1" to listOf(TimeRange(1050, 1080)))
+
+        assertEquals(listOf("Дім · 3.1: світло вимкнуть о 17:30"), posted.map(::title))
+    }
+
+    @Test
+    @Config(shadows = [InterruptedNotificationManager::class])
+    fun warningIsTakenDownWhenItsOutageIsCancelledWhileItIsPosted() {
+        seed(Triple("Дім", "3.1", 30))
+        reschedule()
+        val refresh = Thread { republish("3.1" to listOf(TimeRange(360, 570))) }
+        InterruptedNotificationManager.beforePost = {
+            refresh.start()
+            // Long enough for a refresh that does not have to wait for the post.
+            refresh.join(1.seconds.inWholeMilliseconds)
+        }
+
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = headsUpAt)
+        refresh.join()
+
+        assertEquals(emptyList(), posted.map(::title))
     }
 
     @Test
@@ -604,4 +644,22 @@ class FailingNotificationManager : ShadowNotificationManager() {
         id: Int,
         notification: Notification,
     ): Unit = throw IllegalStateException("The notification service is gone")
+}
+
+/** A notification manager that runs [beforePost] once, before the next notification is on screen. */
+@Implements(NotificationManager::class)
+class InterruptedNotificationManager : ShadowNotificationManager() {
+    @Implementation
+    protected override fun notify(
+        tag: String?,
+        id: Int,
+        notification: Notification,
+    ) {
+        beforePost?.also { beforePost = null }?.invoke()
+        super.notify(tag, id, notification)
+    }
+
+    companion object {
+        var beforePost: (() -> Unit)? = null
+    }
 }

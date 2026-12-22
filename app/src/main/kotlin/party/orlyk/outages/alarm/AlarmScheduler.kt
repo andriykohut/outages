@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.ChangeListener
+import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.SettingsStore
 import party.orlyk.outages.di.DeviceZone
@@ -91,7 +92,10 @@ class AlarmScheduler(
 ) : ChangeListener {
     private val alarms = application.getSystemService(AlarmManager::class.java)
 
-    /** Two plans made at once would race to set the alarms, and the one made from older data could win. */
+    /**
+     * Two plans made at once would race to set the alarms, and the one made from older data could win. A plan made while
+     * a heads-up is being posted could not take it down, because it would not be on screen yet.
+     */
     private val planning = Mutex()
 
     override suspend fun onChange(changes: List<AppliedChange>) = reschedule()
@@ -105,46 +109,75 @@ class AlarmScheduler(
      * heads-ups and power-back alerts that are past by [now] as handled, so that they are not posted late.
      *
      * A heads-up that was posted for an outage that is not to come any more, because the schedule or the place changed,
-     * is taken down.
+     * is taken down. If it shared its notification with another one that still holds, that one is posted again.
      *
      * It reads the places once, the settings once and the state once and makes no network call, so it is short
      * enough to run where the caller cannot be cancelled.
      */
-    suspend fun reschedule() =
+    suspend fun reschedule() = planning.withLock { plan() }
+
+    /**
+     * Warns of every outage that has not started and whose heads-up is not handled and has come due by [until], then
+     * plans as [reschedule] does, even when it fails to post. The alarm can go off late, and the heads-up of another
+     * place that came due in the meantime has no alarm of its own. Of the outages of a place that start on the same date
+     * it posts the first, as they share one notification.
+     */
+    suspend fun warn(until: Instant) =
         planning.withLock {
             val now = clock.now()
             val days = places.placeDays(kyivDate(now))
-            val exactAllowed = permissions.canScheduleExactAlarms()
-            val handled = state.read(now)
-            val headsUps = AlarmPlanner.headsUps(now, days)
-            val handledHeadsUps = handled.headsUps ?: state.claimHeadsUps(headsUps.filter { it.at <= now }, now).map { it.key }.toSet()
-            withdraw(handledHeadsUps, headsUps)
-            arm(AlarmKind.HEADS_UP, headsUps.firstOrNull { it.key !in handledHeadsUps }?.at, now, exactAllowed)
-            val powerBacksHandledUntil = handled.powerBacksHandledUntil ?: now.also { state.advancePowerBacks(it) }
-            arm(AlarmKind.POWER_BACK, AlarmPlanner.powerBacks(now, days, powerBacksHandledUntil).firstOrNull()?.at, now, exactAllowed)
-            val summary = AlarmPlanner.nextSummary(now, settings.current(), zone.current(), handled.lastSummaryDate)
-            arm(AlarmKind.SUMMARY, summary, now, exactAllowed)
-            arm(AlarmKind.TRANSITION, AlarmPlanner.nextTransition(now, days), now, exactAllowed)
+            // Recorded before anything is posted, and outside the `try`: a post that fails must not be tried again, and a
+            // record that cannot be written must not plan the same alarm for now again.
+            val due = state.claimHeadsUps(AlarmPlanner.headsUps(now, days).filter { it.at <= until }, now)
+            try {
+                due.distinctBy { it.placeId to it.outage.start.date }.forEach { post(it, days) }
+            } finally {
+                plan()
+            }
         }
+
+    /** What [reschedule] does, for a caller that holds [planning]. */
+    private suspend fun plan() {
+        val now = clock.now()
+        val days = places.placeDays(kyivDate(now))
+        val exactAllowed = permissions.canScheduleExactAlarms()
+        val handled = state.read(now)
+        val headsUps = AlarmPlanner.headsUps(now, days)
+        val handledHeadsUps = handled.headsUps ?: state.claimHeadsUps(headsUps.filter { it.at <= now }, now).map { it.key }.toSet()
+        arm(AlarmKind.HEADS_UP, headsUps.firstOrNull { it.key !in handledHeadsUps }?.at, now, exactAllowed)
+        val powerBacksHandledUntil = handled.powerBacksHandledUntil ?: now.also { state.advancePowerBacks(it) }
+        arm(AlarmKind.POWER_BACK, AlarmPlanner.powerBacks(now, days, powerBacksHandledUntil).firstOrNull()?.at, now, exactAllowed)
+        val summary = AlarmPlanner.nextSummary(now, settings.current(), zone.current(), handled.lastSummaryDate)
+        arm(AlarmKind.SUMMARY, summary, now, exactAllowed)
+        arm(AlarmKind.TRANSITION, AlarmPlanner.nextTransition(now, days), now, exactAllowed)
+        // Last, because it can post, and a post that fails must not keep the alarms from being set.
+        withdraw(handledHeadsUps, headsUps, days)
+    }
 
     /**
      * Takes down the notifications of the [handled] heads-ups that are not among [headsUps]. The outages of a place that
-     * start on the same date share one notification, which stays while any of them is still to come.
+     * start on the same date share one notification, so if another of them is handled and still to come, its warning is
+     * posted in place of the one that is gone. The heads-ups that are gone are forgotten only after that: if the process
+     * dies in between, the next plan does it all again.
      */
     private suspend fun withdraw(
         handled: Set<HeadsUpKey>,
         headsUps: List<HeadsUp>,
+        days: List<PlaceDays>,
     ) {
-        val toCome = headsUps.mapTo(mutableSetOf()) { it.key }
-        val (standing, gone) = handled.partition { it in toCome }
+        val (standing, gone) = handled.partition { key -> headsUps.any { it.key == key } }
         if (gone.isEmpty()) return
+        for ((placeId, date) in gone.map { it.placeId to it.start.date }.distinct()) {
+            val other = headsUps.firstOrNull { it.key in standing && it.placeId == placeId && it.outage.start.date == date }
+            if (other == null) notifier.cancelHeadsUp(placeId, date) else post(other, days)
+        }
         state.forgetHeadsUps(gone.toSet())
-        val shared = standing.map { it.placeId to it.start.date }
-        gone
-            .map { it.placeId to it.start.date }
-            .filter { it !in shared }
-            .forEach { (placeId, date) -> notifier.cancelHeadsUp(placeId, date) }
     }
+
+    private suspend fun post(
+        headsUp: HeadsUp,
+        days: List<PlaceDays>,
+    ) = notifier.postHeadsUp(days.first { it.place.id == headsUp.placeId }.place, headsUp.outage)
 
     /**
      * Sets the alarm of [kind] to go off at [dueAt], or at [now] when [dueAt] has passed. The intent keeps [dueAt]
