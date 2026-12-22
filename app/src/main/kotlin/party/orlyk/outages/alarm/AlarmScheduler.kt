@@ -3,8 +3,10 @@ package party.orlyk.outages.alarm
 import android.app.AlarmManager
 import android.app.Application
 import android.app.PendingIntent
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.Log
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoSet
@@ -68,8 +70,9 @@ internal fun alarmIntent(
  *
  * Heads-ups, power-back alerts and summaries are set exact and allowed in Doze when the user has granted the permission for exact alarms.
  * Without it they are set by [AlarmPlanner.inexactTrigger] in stages, which are re-planned by [AlarmReceiver] until the
- * alarm goes off at most about 4.5 minutes late. The transition is never exact and never wakes the device: a
- * widget that changes a few minutes late is no reason to run the battery down.
+ * alarm goes off at most about 4.5 minutes late. Where the system allows the app too few alarms for the stages, one is
+ * set for the instant itself and can be up to an hour late. The transition is never exact and never wakes the device:
+ * a widget that changes a few minutes late is no reason to run the battery down.
  */
 @Inject
 @ContributesIntoSet(AppScope::class)
@@ -107,7 +110,7 @@ class AlarmScheduler(
             val now = clock.now()
             val days = places.placeDays(kyivDate(now))
             val exactAllowed = permissions.canScheduleExactAlarms()
-            val handled = state.read()
+            val handled = state.read(now)
             val handledUntil = handled.headsUpsHandledUntil ?: now.also { state.advanceHeadsUps(it) }
             arm(AlarmKind.HEADS_UP, AlarmPlanner.headsUps(now, days, handledUntil).firstOrNull()?.at, now, exactAllowed)
             val powerBacksHandledUntil = handled.powerBacksHandledUntil ?: now.also { state.advancePowerBacks(it) }
@@ -133,11 +136,26 @@ class AlarmScheduler(
         }
         val operation = PendingIntent.getBroadcast(application, kind.requestCode, alarmIntent(application, kind, dueAt), UpdateFlags)
         val target = maxOf(dueAt, now)
-        val staged = AlarmPlanner.inexactTrigger(now, target).toEpochMilliseconds()
+        val staged = (if (hasAlarmsForStages(kind)) AlarmPlanner.inexactTrigger(now, target) else target).toEpochMilliseconds()
         when {
             kind == AlarmKind.TRANSITION -> alarms.set(AlarmManager.RTC, staged, operation)
             exactAllowed -> setExact(target, operation)
             else -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, staged, operation)
+        }
+    }
+
+    /**
+     * Whether the app may have the handful of alarms an hour that approaching one target in stages takes. Android limits
+     * the inexact alarms of an app by its standby bucket: 10 an hour in Working set, 2 in Frequent, 1 in Rare. The
+     * transition matters to widgets only, and an app with a widget is always in the Active bucket, so in the others it
+     * leaves the alarms to the kinds that post alerts.
+     */
+    private fun hasAlarmsForStages(kind: AlarmKind): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return true
+        val bucket = application.getSystemService(UsageStatsManager::class.java).appStandbyBucket
+        return when (kind) {
+            AlarmKind.TRANSITION -> bucket <= UsageStatsManager.STANDBY_BUCKET_ACTIVE
+            else -> bucket <= UsageStatsManager.STANDBY_BUCKET_WORKING_SET
         }
     }
 

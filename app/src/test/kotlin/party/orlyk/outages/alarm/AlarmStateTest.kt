@@ -11,9 +11,12 @@ import org.junit.rules.TemporaryFolder
 import party.orlyk.outages.di.preferencesDataStore
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 
 class AlarmStateTest {
+    private val now = Instant.parse("2026-12-16T20:00:00Z")
+
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -22,32 +25,43 @@ class AlarmStateTest {
     @Test
     fun nothingIsHandledToStartWith() =
         runTest {
-            assertEquals(HandledAlarms(headsUpsHandledUntil = null, lastSummaryDate = null, powerBacksHandledUntil = null), state().read())
+            assertEquals(
+                HandledAlarms(headsUpsHandledUntil = null, lastSummaryDate = null, powerBacksHandledUntil = null),
+                state().read(now),
+            )
         }
 
     @Test
-    fun handledHeadsUpsOnlyMoveForward() =
+    fun handledHeadsUpsDoNotMoveBackForACallerThatIsBehind() =
         runTest {
             val state = state()
 
-            assertNull(state.advanceHeadsUps(Instant.parse("2026-12-16T14:00:00Z")))
-            assertEquals(Instant.parse("2026-12-16T14:00:00Z"), state.advanceHeadsUps(Instant.parse("2026-12-16T13:00:00Z")))
-            assertEquals(Instant.parse("2026-12-16T14:00:00Z"), state.read().headsUpsHandledUntil)
-
-            assertEquals(Instant.parse("2026-12-16T14:00:00Z"), state.advanceHeadsUps(Instant.parse("2026-12-16T14:00:00.001Z")))
-            assertEquals(Instant.parse("2026-12-16T14:00:00.001Z"), state.read().headsUpsHandledUntil)
+            assertNull(state.advanceHeadsUps(Instant.parse("2026-12-16T14:00:08Z")))
+            assertEquals(Instant.parse("2026-12-16T14:00:08Z"), state.advanceHeadsUps(Instant.parse("2026-12-16T14:00:00Z")))
+            assertEquals(Instant.parse("2026-12-16T14:00:08Z"), state.read(now).headsUpsHandledUntil)
         }
 
     @Test
-    fun handledPowerBacksOnlyMoveForwardAndApartFromHeadsUps() =
+    fun aRecordFromAClockThatWasAheadCountsAsNone() =
+        runTest {
+            val state = state()
+            state.advanceHeadsUps(now + 7.days)
+
+            assertNull(state.read(now).headsUpsHandledUntil)
+            assertNull(state.advanceHeadsUps(now))
+            assertEquals(now, state.read(now).headsUpsHandledUntil)
+        }
+
+    @Test
+    fun powerBacksAreHandledApartFromHeadsUps() =
         runTest {
             val state = state()
             state.advanceHeadsUps(Instant.parse("2026-12-16T19:00:00Z"))
 
             assertNull(state.advancePowerBacks(Instant.parse("2026-12-16T18:00:00Z")))
-            assertEquals(Instant.parse("2026-12-16T18:00:00Z"), state.advancePowerBacks(Instant.parse("2026-12-16T17:00:00Z")))
-            assertEquals(Instant.parse("2026-12-16T18:00:00Z"), state.read().powerBacksHandledUntil)
-            assertEquals(Instant.parse("2026-12-16T19:00:00Z"), state.read().headsUpsHandledUntil)
+            assertEquals(Instant.parse("2026-12-16T18:00:00Z"), state.advancePowerBacks(Instant.parse("2026-12-16T18:30:00Z")))
+            assertEquals(Instant.parse("2026-12-16T18:30:00Z"), state.read(now).powerBacksHandledUntil)
+            assertEquals(Instant.parse("2026-12-16T19:00:00Z"), state.read(now).headsUpsHandledUntil)
         }
 
     @Test
@@ -57,7 +71,7 @@ class AlarmStateTest {
 
             state.recordSummary(LocalDate(2026, 12, 16))
 
-            assertEquals(LocalDate(2026, 12, 16), state.read().lastSummaryDate)
+            assertEquals(LocalDate(2026, 12, 16), state.read(now).lastSummaryDate)
         }
 
     @Test
@@ -66,7 +80,7 @@ class AlarmStateTest {
             val dataStore = PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("bad.preferences_pb") })
             dataStore.edit { it[stringPreferencesKey("lastSummaryDate")] = "not-a-date" }
 
-            assertNull(AlarmState(dataStore).read().lastSummaryDate)
+            assertNull(AlarmState(dataStore).read(now).lastSummaryDate)
         }
 
     @Test
@@ -76,6 +90,6 @@ class AlarmStateTest {
             file.writeBytes(byteArrayOf(0xFF.toByte(), 0x00, 0x7F, 0x42))
             val state = AlarmState(preferencesDataStore { file })
 
-            assertEquals(HandledAlarms(headsUpsHandledUntil = null, lastSummaryDate = null, powerBacksHandledUntil = null), state.read())
+            assertEquals(HandledAlarms(headsUpsHandledUntil = null, lastSummaryDate = null, powerBacksHandledUntil = null), state.read(now))
         }
 }

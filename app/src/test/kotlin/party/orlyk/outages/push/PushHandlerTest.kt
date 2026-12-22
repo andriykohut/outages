@@ -108,7 +108,6 @@ class PushHandlerTest {
             val change =
                 AppliedChange.FirstPublished(
                     GroupSchedule("loe", "3.1", tomorrow, publishedAt, HOME_TOMORROW),
-                    previousDayKnown = true,
                 )
             assertEquals(listOf<List<AppliedChange>>(listOf(change)), received)
             assertEquals(HOME_TOMORROW, storedRanges(tomorrow))

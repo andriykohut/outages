@@ -2,6 +2,7 @@ package party.orlyk.outages.alarm
 
 import android.app.AlarmManager
 import android.app.Application
+import android.app.usage.UsageStatsManager
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
@@ -14,6 +15,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm
@@ -121,6 +123,52 @@ class AlarmSchedulerTest {
             assertEquals(AlarmManager.RTC_WAKEUP, headsUp.getType())
             assertTrue(headsUp.isAllowWhileIdle)
             assertTrue(alarms.none { it.windowLengthMs == ShadowAlarmManager.WINDOW_EXACT }, "no exact alarm without the permission")
+        }
+
+    /** From the Frequent bucket down Android allows an app one or two alarms an hour, which the stages would use up. */
+    @Test
+    @Config(sdk = [34])
+    fun noStagesWhenTheAppIsSeldomUsed() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(false)
+            shadowOf(application.getSystemService(UsageStatsManager::class.java))
+                .setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_FREQUENT)
+            homeWithTodaysSchedule()
+
+            scheduler.reschedule()
+
+            val headsUp = alarm(AlarmKind.HEADS_UP)!!
+            assertEquals(headsUpAt.toEpochMilliseconds(), headsUp.triggerAtMs)
+            assertEquals(AlarmManager.RTC_WAKEUP, headsUp.getType())
+            assertTrue(headsUp.isAllowWhileIdle)
+        }
+
+    /** The transition serves the widgets, and an app with a widget is always in the Active bucket. */
+    @Test
+    @Config(sdk = [34])
+    fun transitionIsStagedOnlyInTheActiveBucket() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(false)
+            val usage = shadowOf(application.getSystemService(UsageStatsManager::class.java))
+            homeWithTodaysSchedule()
+
+            usage.setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_WORKING_SET)
+            scheduler.reschedule()
+
+            val boundary = Instant.parse("2026-12-16T14:30:00Z")
+            assertEquals(boundary.toEpochMilliseconds(), alarm(AlarmKind.TRANSITION)!!.triggerAtMs)
+            assertEquals(
+                AlarmPlanner.inexactTrigger(clock.now(), headsUpAt).toEpochMilliseconds(),
+                alarm(AlarmKind.HEADS_UP)!!.triggerAtMs,
+            )
+
+            usage.setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_ACTIVE)
+            scheduler.reschedule()
+
+            assertEquals(
+                AlarmPlanner.inexactTrigger(clock.now(), boundary).toEpochMilliseconds(),
+                alarm(AlarmKind.TRANSITION)!!.triggerAtMs,
+            )
         }
 
     @Test

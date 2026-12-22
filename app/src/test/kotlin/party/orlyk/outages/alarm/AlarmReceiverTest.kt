@@ -53,6 +53,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -287,6 +288,38 @@ class AlarmReceiverTest {
     }
 
     @Test
+    fun summarySkippedWhileNoPlaceHasAScheduleForToday() {
+        runBlocking { app.graph.placeRepository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30) }
+
+        fireAlarm(AlarmKind.SUMMARY, summaryAt, at = summaryAt + 5.seconds)
+
+        assertEquals(emptyList(), posted)
+    }
+
+    @Test
+    fun alertsComeAgainAfterTheClockWasAhead() {
+        seed(Triple("Дім", "3.1", 30))
+        runBlocking {
+            val place =
+                app.graph.placeRepository
+                    .places()
+                    .single()
+            app.graph.placeRepository.update(place.copy(powerBackAlerts = true))
+            app.graph.alarmState.advanceHeadsUps(clock.now + 7.days)
+            app.graph.alarmState.advancePowerBacks(clock.now + 7.days)
+        }
+
+        reschedule()
+
+        val headsUp = alarm(AlarmKind.HEADS_UP)
+        assertEquals(headsUpAt, headsUp?.let(::dueAtOf))
+        assertEquals(Instant.parse("2026-12-16T18:00:00Z"), alarm(AlarmKind.POWER_BACK)?.let(::dueAtOf))
+        clock.now = headsUpAt + 3.seconds
+        deliver(headsUp!!.intent)
+        assertEquals("Дім · 3.1: світло вимкнуть о 16:30", title(posted.single()))
+    }
+
+    @Test
     fun transitionFireDispatchesAndPlansTheNext() {
         seed(Triple("Дім", "3.1", 30))
         val boundary = Instant.parse("2026-12-16T14:30:00Z")
@@ -383,7 +416,7 @@ class AlarmReceiverTest {
             headsUpAt,
             runBlocking {
                 app.graph.alarmState
-                    .read()
+                    .read(clock.now)
                     .headsUpsHandledUntil
             },
         )

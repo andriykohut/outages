@@ -54,9 +54,9 @@ object AlarmPlanner {
      * equal instants: one per outage of each place, [place's lead][party.orlyk.outages.data.db.Place.headsUpMinutes]
      * before it starts. A warning is unhandled when it comes due after [handledUntil], which is [now] by default, so
      * that only the warnings still to come are returned; an earlier [handledUntil] keeps the ones that came due
-     * since, so that an alarm delivered late is not lost. [places] hold the days of Kyiv's date at [now]. A place
-     * whose today is unknown has none, because without today a midnight "start" cannot be told from the continuation
-     * of an outage. An outage across midnight is one outage, warned about once, before its first part.
+     * since, so that an alarm delivered late is not lost. [places] hold the days of Kyiv's date at [now]. An outage
+     * across midnight is one outage, warned about once, before its first part. While today is unknown, an outage from
+     * 00:00 tomorrow counts as starting then, even though it may continue one of today's.
      */
     fun headsUps(
         now: Instant,
@@ -174,9 +174,9 @@ object AlarmPlanner {
             }.distinct()
     }
 
-    /** The merged outages of [days] as seen from [now]; none when its today is unknown. */
+    /** The merged outages of [days] as seen from [now]; a day that is unknown adds none. */
     private fun outagesOf(
         now: Instant,
         days: PlaceDays,
-    ): List<Outage> = days.today?.let { mergedOutages(kyivDate(now), it, days.tomorrow) }.orEmpty()
+    ): List<Outage> = mergedOutages(kyivDate(now), days.today.orEmpty(), days.tomorrow)
 }

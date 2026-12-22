@@ -5,10 +5,8 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
-import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.minus
 import party.orlyk.outages.core.api.PushPayload
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
@@ -44,14 +42,9 @@ sealed interface AppliedChange {
         val old: List<TimeRange>,
     ) : AppliedChange
 
-    /**
-     * [schedule] is the first one stored for its group and day. [previousDayKnown] tells whether the group's schedule
-     * for the day before was stored already, which separates a newly published day from a first sync that merely
-     * filled an empty store.
-     */
+    /** [schedule] is the first one stored for its group and day; it may have been published long before it was stored. */
     data class FirstPublished(
         override val schedule: GroupSchedule,
-        val previousDayKnown: Boolean,
     ) : AppliedChange
 }
 
@@ -74,33 +67,22 @@ class ScheduleStore(
      *   brings back older times;
      * - the same ranges: only the publication and receipt times are updated, and nothing is reported;
      * - other ranges: the row is replaced and reported as [AppliedChange.Changed].
-     *
-     * [AppliedChange.FirstPublished.previousDayKnown] looks only at rows stored before this call, so a first sync
-     * that delivers today and tomorrow together reports neither as following a known day.
      */
     suspend fun apply(schedules: List<GroupSchedule>): List<AppliedChange> =
         db.withWriteTransaction {
             val receivedAt = clock.now()
-            val insertedHere = mutableSetOf<DayKey>()
-            schedules.mapNotNull { applyOne(it, receivedAt, insertedHere) }
+            schedules.mapNotNull { applyOne(it, receivedAt) }
         }
 
     private suspend fun applyOne(
         schedule: GroupSchedule,
         receivedAt: Instant,
-        insertedHere: MutableSet<DayKey>,
     ): AppliedChange? {
-        val key = DayKey(schedule.sourceId, schedule.date, schedule.groupId)
-        val stored = dayDao.find(key.sourceId, key.date, key.groupId)
-        val row = GroupDay(key.sourceId, key.date, key.groupId, schedule.ranges, schedule.publishedAt, receivedAt)
+        val stored = dayDao.find(schedule.sourceId, schedule.date, schedule.groupId)
+        val row = GroupDay(schedule.sourceId, schedule.date, schedule.groupId, schedule.ranges, schedule.publishedAt, receivedAt)
         if (stored == null) {
-            // Today's row, inserted a moment ago by this same call, must not make tomorrow look like a day that
-            // followed a known one.
-            val previous = key.copy(date = key.date.minus(1, DateTimeUnit.DAY))
-            val previousDayKnown = previous !in insertedHere && dayDao.find(previous.sourceId, previous.date, previous.groupId) != null
             dayDao.upsert(row)
-            insertedHere += key
-            return AppliedChange.FirstPublished(schedule, previousDayKnown)
+            return AppliedChange.FirstPublished(schedule)
         }
         if (stored.publishedAt > schedule.publishedAt) return null
         dayDao.upsert(row)
@@ -131,10 +113,4 @@ class ScheduleStore(
             syncDao.upsert(transform(sync(sourceId)))
         }
     }
-
-    private data class DayKey(
-        val sourceId: String,
-        val date: LocalDate,
-        val groupId: String,
-    )
 }

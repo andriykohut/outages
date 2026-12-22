@@ -27,6 +27,7 @@ import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.GroupSchedule
 import party.orlyk.outages.data.PlaceRepository
+import party.orlyk.outages.data.ScheduleStore
 import party.orlyk.outages.data.SettingsStore
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.di.DeviceZone
@@ -88,14 +89,20 @@ class ChangeNotifierTest {
     private fun firstPublished(
         date: LocalDate,
         ranges: List<TimeRange>,
-        previousDayKnown: Boolean,
-    ): AppliedChange = AppliedChange.FirstPublished(schedule(date, ranges), previousDayKnown)
+    ): AppliedChange = AppliedChange.FirstPublished(schedule(date, ranges))
 
+    /** Saves a place that the user added at [addedAt], by default the day before the schedules of these tests were published. */
     private suspend fun addPlace(
         name: String = "Дім",
         group: String = "3.1",
         changeAlerts: Boolean = true,
-    ) = places.add(name, "loe", group, changeAlerts, headsUpMinutes = 30)
+        addedAt: Instant = Instant.parse("2026-12-15T12:05:00Z"),
+    ) {
+        val now = clock.now
+        clock.now = addedAt
+        places.add(name, "loe", group, changeAlerts, headsUpMinutes = 30)
+        clock.now = now
+    }
 
     private val posted: List<Notification> get() = shadowOf(manager).allNotifications
 
@@ -183,7 +190,7 @@ class ChangeNotifierTest {
             changeNotifier.onChange(
                 listOf(
                     changed(yesterday, HOME_TODAY, listOf(TimeRange(360, 570))),
-                    firstPublished(yesterday, HOME_TODAY, previousDayKnown = true),
+                    firstPublished(yesterday, HOME_TODAY),
                 ),
             )
 
@@ -198,7 +205,7 @@ class ChangeNotifierTest {
             changeNotifier.onChange(
                 listOf(
                     changed(tomorrow, HOME_TOMORROW, listOf(TimeRange(210, 420))),
-                    firstPublished(tomorrow, HOME_TOMORROW, previousDayKnown = true),
+                    firstPublished(tomorrow, HOME_TOMORROW),
                 ),
             )
 
@@ -213,7 +220,7 @@ class ChangeNotifierTest {
             changeNotifier.onChange(
                 listOf(
                     changed(tomorrow, WORK_TODAY, listOf(TimeRange(570, 700)), group = "2.1"),
-                    AppliedChange.FirstPublished(schedule(tomorrow, WORK_TODAY, group = "2.1"), previousDayKnown = true),
+                    AppliedChange.FirstPublished(schedule(tomorrow, WORK_TODAY, group = "2.1")),
                 ),
             )
 
@@ -252,11 +259,11 @@ class ChangeNotifierTest {
         }
 
     @Test
-    fun tomorrowPublishedWhenTodayKnown() =
+    fun tomorrowPublished() =
         runTest {
             addPlace()
 
-            changeNotifier.onChange(listOf(firstPublished(tomorrow, HOME_TOMORROW, previousDayKnown = true)))
+            changeNotifier.onChange(listOf(firstPublished(tomorrow, HOME_TOMORROW)))
 
             val n = posted.single()
             assertEquals("Дім · 3.1: графік на завтра", n.title())
@@ -265,11 +272,11 @@ class ChangeNotifierTest {
         }
 
     @Test
-    fun todayPublishedWhenYesterdayKnown() =
+    fun todayPublished() =
         runTest {
             addPlace()
 
-            changeNotifier.onChange(listOf(firstPublished(today, HOME_TODAY, previousDayKnown = true)))
+            changeNotifier.onChange(listOf(firstPublished(today, HOME_TODAY)))
 
             val n = posted.single()
             assertEquals("Дім · 3.1: графік на сьогодні", n.title())
@@ -278,18 +285,37 @@ class ChangeNotifierTest {
         }
 
     @Test
-    fun firstSyncAnnouncesNothing() =
+    fun scheduleOlderThanThePlaceIsNotAnnounced() =
+        runTest {
+            addPlace(addedAt = Instant.parse("2026-12-16T12:01:00Z"))
+
+            changeNotifier.onChange(ScheduleStore(db, clock).apply(listOf(schedule(today, HOME_TODAY))))
+            changeNotifier.onChange(ScheduleStore(db, clock).apply(listOf(schedule(tomorrow, HOME_TOMORROW))))
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun firstScheduleAfterDaysWithoutOneIsAnnounced() =
         runTest {
             addPlace()
 
-            changeNotifier.onChange(
-                listOf(
-                    firstPublished(today, HOME_TODAY, previousDayKnown = false),
-                    firstPublished(tomorrow, HOME_TOMORROW, previousDayKnown = false),
-                ),
-            )
+            changeNotifier.onChange(ScheduleStore(db, clock).apply(listOf(schedule(tomorrow, HOME_TOMORROW))))
 
-            assertEquals(emptyList(), posted)
+            assertEquals("Дім · 3.1: графік на завтра", posted.single().title())
+        }
+
+    @Test
+    fun todayAndTomorrowThatArriveTogetherAreBothAnnounced() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(ScheduleStore(db, clock).apply(listOf(schedule(today, HOME_TODAY), schedule(tomorrow, HOME_TOMORROW))))
+
+            assertEquals(
+                setOf("Дім · 3.1: графік на сьогодні", "Дім · 3.1: графік на завтра"),
+                posted.map { it.title() }.toSet(),
+            )
         }
 
     @Test

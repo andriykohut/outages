@@ -86,8 +86,17 @@ class AlarmPlannerTest {
     }
 
     @Test
-    fun unknownTodaySkipsThePlace() {
-        assertEquals(emptyList(), AlarmPlanner.headsUps(now, days(today = null, tomorrow = HOME_TOMORROW)))
+    fun unknownTodayStillWarnsOfTomorrow() {
+        val headsUps = AlarmPlanner.headsUps(now, days(today = null, tomorrow = HOME_TOMORROW))
+
+        assertEquals(listOf("2026-12-17T01:00:00Z", "2026-12-17T11:30:00Z").map(Instant::parse), headsUps.map { it.at })
+    }
+
+    @Test
+    fun unknownTodayStillWarnsOfAnOutageFromMidnight() {
+        val headsUps = AlarmPlanner.headsUps(now, days(today = null, tomorrow = listOf(TimeRange(0, 180))))
+
+        assertEquals(listOf(Instant.parse("2026-12-16T21:30:00Z")), headsUps.map { it.at })
     }
 
     @Test

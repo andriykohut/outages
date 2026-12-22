@@ -4,6 +4,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.Inject
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
@@ -22,8 +23,8 @@ fun futurePart(
  * Turns the stored schedule changes into one alert per saved place of the changed group that has change alerts on.
  *
  * - A change to a past day is never announced, and a change to today only when the time that is still to come moved.
- * - A newly published day is announced when the day before it was already known; the first sync of a group fills the
- *   store without announcing anything.
+ * - A day's first schedule is announced to the places that were saved before it was published. One that was out already
+ *   when the user added the place is no news: the first sync of a place announces nothing.
  *
  * It only reads the places and posts, so it finishes in bounded time even where the caller cannot cancel it.
  */
@@ -52,7 +53,7 @@ class ChangeNotifier(
                     }
 
                     is AppliedChange.FirstPublished -> {
-                        if (change.previousDayKnown && schedule.date >= now.date) {
+                        if (schedule.date >= now.date && schedule.publishedAt.toInstant(Kyiv.zone) > place.createdAt) {
                             notifier.postPublished(place, schedule.date, schedule.ranges)
                         }
                     }

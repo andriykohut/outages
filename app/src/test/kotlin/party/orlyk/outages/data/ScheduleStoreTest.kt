@@ -52,33 +52,13 @@ class ScheduleStoreTest {
     ): GroupSchedule = version(date, publishedAt, "3.1" to ranges).groupSchedules().single()
 
     @Test
-    fun firstApplyIsFirstPublishedWithoutPreviousDay() =
-        runTest {
-            val schedule = home(d, p1, HOME_TODAY)
-
-            assertEquals(listOf(AppliedChange.FirstPublished(schedule, previousDayKnown = false)), store.apply(listOf(schedule)))
-        }
-
-    @Test
-    fun tomorrowAfterTodayKnowsPreviousDay() =
-        runTest {
-            store.apply(listOf(home(d, p1, HOME_TODAY)))
-            val tomorrow = home(nextDay, p1, HOME_TODAY)
-
-            assertEquals(listOf(AppliedChange.FirstPublished(tomorrow, previousDayKnown = true)), store.apply(listOf(tomorrow)))
-        }
-
-    @Test
-    fun firstApplyOfTwoDaysKnowsNoPreviousDay() =
+    fun firstScheduleOfADayIsFirstPublished() =
         runTest {
             val today = home(d, p1, HOME_TODAY)
             val tomorrow = home(nextDay, p1, HOME_TODAY)
 
             assertEquals(
-                listOf(
-                    AppliedChange.FirstPublished(today, previousDayKnown = false),
-                    AppliedChange.FirstPublished(tomorrow, previousDayKnown = false),
-                ),
+                listOf(AppliedChange.FirstPublished(today), AppliedChange.FirstPublished(tomorrow)),
                 store.apply(listOf(today, tomorrow)),
             )
         }

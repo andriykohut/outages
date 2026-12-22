@@ -15,7 +15,6 @@ class ChangeDispatcherTest {
         listOf(
             AppliedChange.FirstPublished(
                 GroupSchedule("loe", "3.1", LocalDate(2026, 12, 16), LocalDateTime(2026, 12, 16, 8, 0), HOME_TODAY),
-                previousDayKnown = false,
             ),
         )
 

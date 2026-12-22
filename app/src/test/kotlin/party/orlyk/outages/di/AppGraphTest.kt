@@ -188,7 +188,7 @@ class AppGraphTest {
             }
 
             assertEquals(Settings(), graph.settingsStore.current())
-            assertEquals(HandledAlarms(null, null, null), graph.alarmState.read())
+            assertEquals(HandledAlarms(null, null, null), graph.alarmState.read(Instant.parse("2026-12-16T12:05:00Z")))
         }
 }
 

@@ -11,6 +11,7 @@ import dev.zacsweers.metro.Named
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /**
@@ -35,20 +36,21 @@ data class HandledAlarms(
 class AlarmState(
     @Named("alarmState") private val dataStore: DataStore<Preferences>,
 ) {
-    /** What has been handled so far. */
-    suspend fun read(): HandledAlarms {
+    /** What has been handled by [now]. An instant that was recorded while the device's clock was ahead reads as null. */
+    suspend fun read(now: Instant): HandledAlarms {
         val preferences = dataStore.data.first()
         return HandledAlarms(
-            headsUpsHandledUntil = preferences[HeadsUpsHandledUntil]?.let(Instant::fromEpochMilliseconds),
+            headsUpsHandledUntil = preferences.handledUntil(HeadsUpsHandledUntil, now),
             lastSummaryDate = preferences[LastSummaryDate]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
-            powerBacksHandledUntil = preferences[PowerBacksHandledUntil]?.let(Instant::fromEpochMilliseconds),
+            powerBacksHandledUntil = preferences.handledUntil(PowerBacksHandledUntil, now),
         )
     }
 
     /**
      * Records that the heads-ups due up to [until] are handled and returns what was recorded before, or null if nothing
-     * was. It never moves the record back, and two callers never get the same answer for a moving record, so only one
-     * of them posts a heads-up that both would find due.
+     * was. Two callers at about the same time never get the same answer for a moving record, so only one of them posts
+     * a heads-up that both would find due; the record does not move back for the one that is behind. A record from a
+     * clock that was ahead is replaced, and counts as none.
      */
     suspend fun advanceHeadsUps(until: Instant): Instant? = advance(HeadsUpsHandledUntil, until)
 
@@ -59,13 +61,18 @@ class AlarmState(
         key: Preferences.Key<Long>,
         until: Instant,
     ): Instant? {
-        var before: Long? = null
+        var before: Instant? = null
         dataStore.edit { preferences ->
-            before = preferences[key]
-            preferences[key] = maxOf(before ?: Long.MIN_VALUE, until.toEpochMilliseconds())
+            before = preferences.handledUntil(key, until)
+            preferences[key] = maxOf(before ?: until, until).toEpochMilliseconds()
         }
-        return before?.let(Instant::fromEpochMilliseconds)
+        return before
     }
+
+    private fun Preferences.handledUntil(
+        key: Preferences.Key<Long>,
+        now: Instant,
+    ): Instant? = this[key]?.let(Instant::fromEpochMilliseconds)?.takeIf { it <= now + ConcurrentCallers }
 
     /** Records that the summary of [date] is handled. */
     suspend fun recordSummary(date: LocalDate) {
@@ -73,6 +80,8 @@ class AlarmState(
     }
 
     private companion object {
+        /** How far apart the clock readings of two callers at about the same time can be; a record further ahead is from a wrong clock. */
+        val ConcurrentCallers = 1.minutes
         val HeadsUpsHandledUntil = longPreferencesKey("headsUpsHandledUntil")
         val LastSummaryDate = stringPreferencesKey("lastSummaryDate")
         val PowerBacksHandledUntil = longPreferencesKey("powerBacksHandledUntil")
