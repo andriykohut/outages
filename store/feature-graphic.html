@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<!--
+  The Play feature graphic, 1024 x 500 px: the title on a raised card with the app's day scale, in the colours of the
+  light theme. The scale shows the sample day of the screenshots at 14:05; an hour is 27 px wide.
+-->
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: Geologica; src: url(../app/src/main/res/font/geologica.ttf); font-weight: 100 900; }
+html, body { margin: 0; width: 1024px; height: 500px; overflow: hidden; }
+body {
+  position: relative; font-family: Geologica, sans-serif; color: #1B2430;
+  background: linear-gradient(135deg, #ECEFF4 0%, #E3E7EE 38%, #D3D9E3 100%);
+}
+body > * { position: absolute; }
+.card { left: 132px; top: 92px; width: 760px; height: 316px; border-radius: 52px; box-shadow: 16px 16px 38px #B3BDCC, -16px -16px 38px #FFFFFF; }
+.title { left: 188px; top: 148px; font-size: 54px; font-weight: 600; line-height: 1; letter-spacing: -.02em; white-space: nowrap; }
+.scale { left: 188px; top: 254px; width: 648px; height: 100px; }
+.scale > * { position: absolute; }
+.line { left: 0; right: 0; top: 14px; height: 2px; background: #9DA8B8; box-shadow: 0 2px 0 #FFFFFF; }
+.outage {
+  top: 0; height: 30px; border-radius: 15px; background: linear-gradient(180deg, #263040, #394456);
+  box-shadow: inset 0 4px 6px rgba(0, 0, 0, .55), 0 2px 0 #FFFFFF, 0 -2px 0 rgba(133, 146, 167, .6);
+}
+/* Two px wider than the scale, so that the tick of 24:00 has room and every tick is centred on its hour. */
+.ticks {
+  left: -1px; top: 43px; width: 650px; height: 20px;
+  background:
+    linear-gradient(90deg, #1B2430 0 2px, transparent 2px) 0 0 / 162px 20px repeat-x,
+    linear-gradient(90deg, #7B8697 0 2px, transparent 2px) 0 0 / 27px 10px repeat-x;
+}
+.hour { top: 74px; transform: translateX(-50%); font-size: 24px; font-weight: 500; line-height: 1; color: #465160; }
+.now { top: -18px; width: 6px; height: 82px; margin-left: -3px; border-radius: 3px; background: #C2620A; box-shadow: 0 0 0 3px #DFE4EB; }
+</style>
+</head>
+<body>
+<div class="card"></div>
+<div class="title">Відключення світла</div>
+<div class="scale">
+  <i class="line"></i>
+  <i class="outage" style="left: 162px; width: 94.5px"></i>
+  <i class="outage" style="left: 445.5px; width: 94.5px"></i>
+  <i class="ticks"></i>
+  <span class="hour" style="left: 0">0</span>
+  <span class="hour" style="left: 162px">6</span>
+  <span class="hour" style="left: 324px">12</span>
+  <span class="hour" style="left: 486px">18</span>
+  <span class="hour" style="left: 648px">24</span>
+  <i class="now" style="left: 380.25px"></i>
+</div>
+</body>
+</html>

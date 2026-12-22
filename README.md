@@ -16,6 +16,7 @@ Towards LOE the server identifies itself with its own User-Agent, sends one requ
 - `server/`: a Ktor server, built as a GraalVM native image. It polls Lvivoblenergo, stores every published version for twelve months in SQLite, serves the current schedules over a small read-only HTTP API, and sends Firebase Cloud Messaging pushes.
 - `app/`: the Android app, built with Jetpack Compose and the Metro dependency injection framework. It shows the current power status and schedules of the places you add, notifies you of schedule changes, upcoming outages, power return and a morning summary, syncs in the background with push and an LOE fallback, and provides a home-screen widget.
 - `docs/design/`: the approved mockups of the app.
+- `store/`: the script that builds the app's Google Play graphics (icon, feature graphic, screenshots) from the current code.
 
 ## Build and test
 

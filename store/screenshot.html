@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<!--
+  The layout of one Play screenshot: a caption above the app's screen in a plain phone outline that runs off the
+  bottom. make.sh fills in {{theme}} (light or dark), {{caption}} and {{picture}}, and saves the result in build/,
+  which the relative addresses count from.
+
+  The page is 1386 x 2464 px, so that a picture of the screen, 1080 px wide, is shown pixel for pixel; make.sh scales
+  the whole page down to 1080 x 1920. The caption's part, above the phone, is under a fifth of the height, as Play asks.
+-->
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: Geologica; src: url(../../app/src/main/res/font/geologica.ttf); font-weight: 100 900; }
+html, body { margin: 0; width: 1386px; height: 2464px; overflow: hidden; }
+body { position: relative; font-family: Geologica, sans-serif; }
+body.light { background: linear-gradient(155deg, #EEF1F6 0%, #E4E8EF 42%, #D5DBE5 100%); color: #1B2430; }
+body.dark { background: linear-gradient(155deg, #2D3139 0%, #262A31 42%, #1D2026 100%); color: #E9EDF3; }
+.caption {
+  position: absolute; left: 140px; right: 80px; top: 0; height: 418px; display: flex; align-items: center;
+  font-size: 87px; font-weight: 600; line-height: 1.14; letter-spacing: -.02em;
+}
+.phone {
+  position: absolute; left: 135px; top: 418px; width: 1116px; height: 2400px; box-sizing: border-box;
+  padding: 18px 18px 0; border-radius: 102px 102px 0 0;
+}
+.light .phone { background: #1B2430; box-shadow: 38px 38px 90px rgba(160, 171, 189, .8), -33px -33px 77px rgba(255, 255, 255, .95); }
+.dark .phone { background: #0C0E12; box-shadow: 0 0 0 3px #3B414C, 38px 38px 90px #131519, -33px -33px 77px rgba(53, 58, 69, .55); }
+.phone img { display: block; width: 1080px; border-radius: 84px 84px 0 0; }
+</style>
+</head>
+<body class="{{theme}}">
+<div class="caption"><span>{{caption}}</span></div>
+<div class="phone"><img src="{{picture}}" alt=""></div>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# The Play screenshots in the order of the listing, one per line: the picture in build/raw without ".png", the theme
+# of the page around it (light or dark), then the caption, in which | starts a new line.
+main light Графік відключень|для дому й роботи
+change light Скаже, що саме|змінилося в графіку
+widget light Віджет|на головному екрані
+warning light Попередить|перед відключенням
+place light Коли повернеться світло|і що буде завтра
+main_dark dark Темна тема
+group light Без реєстрації —|просто оберіть групу
