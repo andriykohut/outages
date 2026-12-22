@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -38,7 +39,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.datetime.LocalTime
@@ -168,6 +172,31 @@ class DayBarTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("Work")
 
         compose.runOnIdle { assertEquals(listOf("Work"), reported) }
+    }
+
+    @Test
+    fun insetFieldTakesNoMoreThanItsLongestText() {
+        val reported = mutableListOf<String>()
+        compose.setContent {
+            OutagesTheme { InsetField("Name", "Home", onValueChange = { reported += it }, maxLength = 5) }
+        }
+
+        compose.onNode(hasSetTextAction()).performTextInput("stead")
+        compose.onNode(hasSetTextAction()).assertTextContains("Homes")
+        compose.onNode(hasSetTextAction()).performTextInputSelection(TextRange(0))
+        compose.onNode(hasSetTextAction()).performTextInput("X")
+
+        compose.onNode(hasSetTextAction()).assertTextContains("Homes")
+        compose.runOnIdle { assertEquals(listOf("Homes"), reported) }
+    }
+
+    @Test
+    fun stepperTellsAScreenReaderItsNewValue() {
+        compose.setContent {
+            OutagesTheme { Stepper("30 min", onDecrease = {}, onIncrease = {}, canDecrease = true, canIncrease = true, "less", "more") }
+        }
+
+        compose.onNodeWithText("30 min").assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
     @Test

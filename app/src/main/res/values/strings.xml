@@ -95,8 +95,8 @@
     <string name="heads_up_title">Попереджати за</string>
     <string name="heads_up_description">до відключення</string>
     <string name="power_back_alerts_title">Коли світло повернеться</string>
-    <string name="less">менше</string>
-    <string name="more">більше</string>
+    <string name="heads_up_shorter">Попереджати пізніше</string>
+    <string name="heads_up_longer">Попереджати раніше</string>
     <string name="delete_place">Видалити місце</string>
     <string name="delete_place_title">Видалити «%1$s»?</string>
     <string name="delete_place_text">Сповіщення для цього місця більше не надходитимуть.</string>

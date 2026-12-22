@@ -31,6 +31,7 @@ import party.orlyk.outages.ui.components.LineCard
 import party.orlyk.outages.ui.components.PillButton
 import party.orlyk.outages.ui.components.Stepper
 import party.orlyk.outages.ui.components.SwitchLine
+import party.orlyk.outages.ui.state.MaxNameLength
 import party.orlyk.outages.ui.state.PlaceFlowState
 import party.orlyk.outages.ui.theme.Glyph
 import party.orlyk.outages.ui.theme.OutagesIcons
@@ -68,7 +69,13 @@ fun PlaceEditorScreen(
         },
     ) {
         if (draft == null) return@ScreenFrame
-        InsetField(stringResource(R.string.field_name), draft.name, onName, Modifier.padding(top = 10.dp).fillMaxWidth())
+        InsetField(
+            stringResource(R.string.field_name),
+            draft.name,
+            onName,
+            Modifier.padding(top = 10.dp).fillMaxWidth(),
+            maxLength = MaxNameLength,
+        )
         LineCard(Modifier.padding(top = 16.dp).fillMaxWidth()) {
             Line(state.groupLine, label = stringResource(R.string.field_group), onClick = onGroupClick) {
                 Glyph(OutagesIcons.Chevron, ink2)
@@ -89,8 +96,8 @@ fun PlaceEditorScreen(
                     onIncrease,
                     state.canDecrease,
                     state.canIncrease,
-                    decreaseLabel = stringResource(R.string.less),
-                    increaseLabel = stringResource(R.string.more),
+                    decreaseLabel = stringResource(R.string.heads_up_shorter),
+                    increaseLabel = stringResource(R.string.heads_up_longer),
                 )
             }
             SwitchLine(stringResource(R.string.power_back_alerts_title), draft.powerBackAlerts, onPowerBackAlerts)

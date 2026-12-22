@@ -32,7 +32,8 @@ import kotlin.time.Instant
 /** The minutes before an outage that a heads-up can be set to, in the order the stepper goes through them. */
 val HEADS_UP_STEPS = listOf(5, 10, 15, 30, 45, 60, 90, 120)
 
-private const val MaxNameLength = 40
+/** The most characters that the name of a place can have. */
+internal const val MaxNameLength = 40
 
 /** A region the user can pick a place in: the [region] that [sourceName]'s schedules cover. */
 data class RegionOption(

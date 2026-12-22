@@ -7,6 +7,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -16,7 +19,8 @@ import party.orlyk.outages.ui.theme.OutagesTheme
 /**
  * A value between a minus key and a plus key. The caller owns the value: it formats [value],
  * applies the steps, and turns a key off with [canDecrease] or [canIncrease] at the end of the
- * range. [decreaseLabel] and [increaseLabel] are what a screen reader says for the keys.
+ * range. [decreaseLabel] and [increaseLabel] are what a screen reader says for the keys, and it
+ * says the new [value] after a step.
  */
 @Composable
 fun Stepper(
@@ -34,7 +38,7 @@ fun Stepper(
         RoundKey(OutagesIcons.Minus, decreaseLabel, onDecrease, size = 34.dp, glyphSize = 15.dp, enabled = canDecrease)
         BasicText(
             value,
-            Modifier.widthIn(min = 54.dp),
+            Modifier.widthIn(min = 54.dp).semantics { liveRegion = LiveRegionMode.Polite },
             style = OutagesTheme.type.until.copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
             color = { colors.ink },
         )

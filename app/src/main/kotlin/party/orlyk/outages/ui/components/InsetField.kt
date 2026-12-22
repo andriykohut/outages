@@ -9,7 +9,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
@@ -43,6 +45,7 @@ private val FocusRing = 1.5.dp
 /**
  * A one-line text field set into the surface, with its [label] above the text. While it has
  * focus an ink ring surrounds it. [placeholder] shows in the secondary ink while the field is empty.
+ * Of an edit that would make the text longer than [maxLength] characters it takes what fits.
  *
  * The field owns its text while it has focus: every edit goes to [onValueChange], and [value] is
  * not read back, so a [value] that lags behind the typing cannot undo it. Without focus the
@@ -55,6 +58,7 @@ fun InsetField(
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "",
+    maxLength: Int = Int.MAX_VALUE,
 ) {
     val colors = OutagesTheme.colors
     val type = OutagesTheme.type
@@ -88,6 +92,7 @@ fun InsetField(
                         )
                     }
                 }.relief(Relief.PressedM, FieldShape),
+        inputTransformation = InputTransformation.maxLengthTrim(maxLength),
         textStyle = text.copy(color = colors.ink),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         lineLimits = TextFieldLineLimits.SingleLine,
