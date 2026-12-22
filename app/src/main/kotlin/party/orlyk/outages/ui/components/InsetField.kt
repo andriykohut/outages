@@ -11,9 +11,11 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.delete
 import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.then
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,7 +94,7 @@ fun InsetField(
                         )
                     }
                 }.relief(Relief.PressedM, FieldShape),
-        inputTransformation = InputTransformation.maxLengthTrim(maxLength),
+        inputTransformation = remember(maxLength) { lengthLimit(maxLength) },
         textStyle = text.copy(color = colors.ink),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         lineLimits = TextFieldLineLimits.SingleLine,
@@ -111,3 +113,11 @@ fun InsetField(
         },
     )
 }
+
+/** Takes what fits of an edit into [maxLength] characters, without the half of an emoji that the limit cuts in two. */
+private fun lengthLimit(maxLength: Int): InputTransformation =
+    InputTransformation.maxLengthTrim(maxLength).then {
+        for (i in length - 1 downTo 0) {
+            if (charAt(i).isHighSurrogate() && (i + 1 == length || !charAt(i + 1).isLowSurrogate())) delete(i, i + 1)
+        }
+    }

@@ -191,6 +191,21 @@ class DayBarTest {
     }
 
     @Test
+    fun insetFieldLeavesNoHalfOfAnEmojiAtItsLongestText() {
+        compose.setContent {
+            OutagesTheme { InsetField("Name", "Home", onValueChange = {}, maxLength = 6) }
+        }
+
+        compose.onNode(hasSetTextAction()).performTextInputSelection(TextRange(0))
+        compose.onNode(hasSetTextAction()).performTextInput("a🏠")
+        compose.onNode(hasSetTextAction()).assertTextContains("aHome")
+        compose.onNode(hasSetTextAction()).performTextInputSelection(TextRange(5))
+        compose.onNode(hasSetTextAction()).performTextInput("🏠")
+
+        compose.onNode(hasSetTextAction()).assertTextContains("aHome")
+    }
+
+    @Test
     fun stepperTellsAScreenReaderItsNewValue() {
         compose.setContent {
             OutagesTheme { Stepper("30 min", onDecrease = {}, onIncrease = {}, canDecrease = true, canIncrease = true, "less", "more") }

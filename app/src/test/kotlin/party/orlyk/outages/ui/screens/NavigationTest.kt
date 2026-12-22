@@ -8,10 +8,13 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isToggleable
@@ -20,6 +23,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -263,6 +267,19 @@ class NavigationTest {
 
         waitFor("Додайте перше місце")
         compose.onAllNodesWithText("Сповіщати про зміни графіка").assertCountEquals(0)
+    }
+
+    @Test
+    fun editorTakesOnlyAsMuchOfANameAsItCanSave() {
+        addHome()
+        openHome()
+        compose.onNodeWithContentDescription("Редагувати").performClick()
+        waitFor("Готово")
+
+        compose.onNode(hasSetTextAction()).performTextReplacement("я".repeat(50))
+
+        compose.onNode(hasSetTextAction()).assertTextContains("я".repeat(40))
+        compose.onNodeWithText("Готово").assertIsEnabled()
     }
 
     @Test
