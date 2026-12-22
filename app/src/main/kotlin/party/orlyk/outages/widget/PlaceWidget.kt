@@ -331,7 +331,8 @@ private fun Message(
 
 /**
  * The name and group, and under them the status line. Where the two do not fit one above the other, the name gives
- * way: the status line keeps a [comfortable][StatusSetting.comfortable] size if it can have one at all.
+ * way: the status line keeps a [comfortable][StatusSetting.comfortable] size if it can have one at all. A screen
+ * reader hears the name all the same, from the status line.
  */
 @Composable
 private fun Small(
@@ -346,16 +347,18 @@ private fun Small(
     val underName = type.setStatus(words, SmallStatus, width, height - type.lineHeight(SmallNameSize) - NameGap)
     val alone = type.setStatus(words, SmallStatus, width, height)
     val setting = listOfNotNull(underName, alone).preferred(SmallStatus) ?: StatusSetting(type.smallest, dayUnder = false, height)
+    val name = context.getString(R.string.place_label, card.name, card.group)
+    val named = setting === underName
     Column(GlanceModifier.fillMaxSize().padding(horizontal = SmallSidePadding), verticalAlignment = Alignment.CenterVertically) {
-        if (setting === underName) {
+        if (named) {
             Text(
-                context.getString(R.string.place_label, card.name, card.group),
+                name,
                 GlanceModifier.padding(bottom = NameGap),
                 style = text(SmallNameSize, Ink2, FontWeight.Medium),
                 maxLines = 1,
             )
         }
-        StatusLine(words, SmallStatus, setting, type)
+        StatusLine(words, SmallStatus, setting, type, place = name.takeUnless { named })
     }
 }
 

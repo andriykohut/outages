@@ -231,6 +231,22 @@ class PlaceWidgetTest {
         }
 
     @Test
+    fun widgetWithoutRoomForTheNameNamesThePlaceToAScreenReader() =
+        widget(LeastSize, card(tomorrow = HOME_TOMORROW, at = evening)) {
+            onNode(hasTextEqualTo("Дім · 3.1")).assertDoesNotExist()
+            onNode(isImage).assert(hasContentDescriptionEqualTo("Дім · 3.1, Світло є"))
+        }
+
+    @Test
+    fun widgetWithoutRoomForTheNameOrAGlyphNamesThePlaceInItsWords() {
+        RuntimeEnvironment.setFontScale(2f)
+        widget(LeastSize, card(today = null)) {
+            onNode(hasTextEqualTo("Дім · 3.1")).assertDoesNotExist()
+            onNode(hasTextEqualTo("Графік невідомий")).assert(hasContentDescriptionEqualTo("Дім · 3.1, Графік невідомий"))
+        }
+    }
+
+    @Test
     fun narrowestWidgetNamesThePlaceByDay() =
         widget(LeastSize, card()) {
             onNode(hasTextEqualTo("Дім · 3.1")).assertExists()

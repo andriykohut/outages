@@ -17,6 +17,8 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import party.orlyk.outages.R
@@ -162,6 +164,9 @@ private fun daySize(
 /**
  * The status line [words] as [setting] sets it: the glyph of the state, the main words, and the day after or under
  * them. The glyph carries the state in words for a screen reader when the main words are only a time.
+ *
+ * [place] is the place's name where the widget has no room to show it. A screen reader then hears it at the start of
+ * the line: from the glyph, or from the main words when the state has no glyph.
  */
 @Composable
 internal fun StatusLine(
@@ -169,9 +174,16 @@ internal fun StatusLine(
     style: StatusStyle,
     setting: StatusSetting,
     type: WidgetType,
+    place: String? = null,
 ) {
     val font = type.fontSize(setting.size)
     val main = text(setting.size, Ink, FontWeight.Medium)
+    val mainModifier =
+        if (place != null && words.glyph == null) {
+            GlanceModifier.semantics { contentDescription = "$place, ${words.main}" }
+        } else {
+            GlanceModifier
+        }
     val daySize = daySize(style, setting.size)
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -179,7 +191,7 @@ internal fun StatusLine(
                 val height = font * style.glyph
                 Image(
                     ImageProvider(words.glyph),
-                    contentDescription = words.glyphDescription,
+                    contentDescription = listOfNotNull(place, words.glyphDescription).joinToString().ifEmpty { null },
                     modifier = GlanceModifier.size(height * BoltAspect, height),
                     colorFilter = ColorFilter.tint(Ink),
                 )
@@ -187,7 +199,7 @@ internal fun StatusLine(
             }
             if (words.day != null && !setting.dayUnder) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(words.main, style = main, maxLines = 1)
+                    Text(words.main, mainModifier, style = main, maxLines = 1)
                     // A row has no baseline to align to, so the padding under the day lifts its baseline onto the time's.
                     val lift = type.descent(setting.size) - type.descent(daySize)
                     Text(
@@ -198,7 +210,7 @@ internal fun StatusLine(
                     )
                 }
             } else {
-                Text(words.main, style = main, maxLines = 1)
+                Text(words.main, mainModifier, style = main, maxLines = 1)
             }
         }
         if (words.day != null && setting.dayUnder) {
