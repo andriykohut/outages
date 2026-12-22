@@ -314,6 +314,17 @@ class NavigationTest {
     }
 
     @Test
+    fun settingsOpenThePrivacyPolicy() {
+        waitFor("Налаштування", description = true)
+        compose.onNodeWithContentDescription("Налаштування").performClick()
+        click("Приватність")
+
+        val started = shadowOf(app).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, started.action)
+        assertEquals("https://github.com/andriykohut/outages/blob/main/PRIVACY.md", started.dataString)
+    }
+
+    @Test
     fun settingsAskForNotificationsWhenTheyAreOff() {
         shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
         waitFor("Налаштування", description = true)

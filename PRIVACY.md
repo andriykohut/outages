@@ -1,0 +1,47 @@
+# Політика приватності
+
+[English below](#privacy-policy)
+
+Застосунок «Відключення» (Outages, `io.github.andriykohut.outages`) показує графіки відключень світла. У ньому немає реєстрації, реклами, аналітики й стеження.
+
+Чинна з 22 грудня 2026 року.
+
+## Що зберігається на телефоні
+
+Ваші місця (назва, область і група), налаштування та графіки за останні дні зберігаються лише на телефоні. Вони не потрапляють у резервні копії Android. Щоб їх стерти, видаліть застосунок. Доступу до геолокації застосунок не просить.
+
+## Що надсилається через інтернет
+
+- **Наш сервер.** Застосунок завантажує графіки з `outages.orlyk.party`. У запиті є область, але немає вашої групи й назв місць. Як і більшість сайтів, сервер записує в журнал IP-адресу, час, адресу запиту й версію застосунку. Журнал потрібен лише для захисту від зловживань і пошуку несправностей; записи стираються автоматично, зазвичай приблизно за три тижні. Запити проходять через Cloudflare, яка теж бачить IP-адресу ([політика Cloudflare](https://www.cloudflare.com/privacypolicy/)).
+- **Сповіщення.** Їх доставляє Firebase Cloud Messaging від Google. Google отримує ідентифікатор встановлення застосунку, його версію та групи, на зміни яких він підписаний. Ми не отримуємо цього ідентифікатора й не знаємо, хто підписаний ([приватність у Firebase](https://firebase.google.com/support/privacy)).
+- **Львівобленерго.** Якщо наш сервер недоступний, застосунок бере графік напряму з `api.loe.lviv.ua`. Тоді Львівобленерго бачить IP-адресу телефона.
+
+Усі з’єднання зашифровані (HTTPS). Ми не продаємо дані й не передаємо їх нікому, крім названих тут служб.
+
+## Запитання
+
+Пишіть на електронну адресу розробника, вказану на сторінці застосунку в Google Play, або [створіть звернення на GitHub](https://github.com/andriykohut/outages/issues), якщо запитання не особисте. Зміни цієї політики видно в [історії файлу](https://github.com/andriykohut/outages/commits/main/PRIVACY.md).
+
+---
+
+# Privacy policy
+
+The app «Відключення» (Outages, `io.github.andriykohut.outages`) shows power-outage schedules. It has no sign-up, ads, analytics or tracking.
+
+In effect from 22 December 2026.
+
+## What stays on the phone
+
+Your places (name, region and group), your settings and the schedules of the last few days are stored only on the phone. They are not part of Android's backups. Uninstalling the app deletes them. The app does not ask for access to your location.
+
+## What is sent over the internet
+
+- **Our server.** The app downloads the schedules from `outages.orlyk.party`. The request names the region, but not your group or your places. Like most websites, the server logs the IP address, the time, the address requested and the app's version. The log is used only to stop abuse and find faults; its entries are deleted automatically, usually after about three weeks. Requests pass through Cloudflare, which also sees the IP address ([Cloudflare's policy](https://www.cloudflare.com/privacypolicy/)).
+- **Notifications.** Google's Firebase Cloud Messaging delivers them. Google receives an identifier of the app's installation, the app's version and the groups whose changes it is subscribed to. We do not receive that identifier and do not know who is subscribed ([privacy in Firebase](https://firebase.google.com/support/privacy)).
+- **Lvivoblenergo.** When our server cannot be reached, the app reads the schedule directly from `api.loe.lviv.ua`. Lvivoblenergo then sees the phone's IP address.
+
+All connections are encrypted (HTTPS). We do not sell data, and we share it with no one but the services named here.
+
+## Questions
+
+Write to the developer's email address on the app's Google Play page, or [open an issue on GitHub](https://github.com/andriykohut/outages/issues) if the question is not personal. Changes to this policy are visible in the [file's history](https://github.com/andriykohut/outages/commits/main/PRIVACY.md).

@@ -39,6 +39,7 @@ data class SettingsUiState(
     val notificationsAllowed: Boolean,
     val versionName: String,
     val repositoryUrl: String,
+    val privacyUrl: String,
 )
 
 /** The state of the settings screen. Every change is stored and then announced to the change listeners. */
@@ -99,6 +100,7 @@ class SettingsViewModel(
             notificationsAllowed = grants.notifications,
             versionName = BuildConfig.VERSION_NAME,
             repositoryUrl = BuildConfig.REPOSITORY_URL,
+            privacyUrl = "${BuildConfig.REPOSITORY_URL}/blob/main/PRIVACY.md",
         )
     }
 

@@ -182,6 +182,7 @@ class ScreenScreenshotTest {
             notificationsAllowed = true,
             versionName = "0.1.0",
             repositoryUrl = "https://example.org/outages",
+            privacyUrl = "https://example.org/privacy",
         )
 
     @Composable
@@ -216,6 +217,7 @@ class ScreenScreenshotTest {
             onAllowExactAlarms = {},
             onAllowNotifications = {},
             onRepository = {},
+            onPrivacy = {},
         )
 
     /**

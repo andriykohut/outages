@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.datetime.LocalTime
 import party.orlyk.outages.R
@@ -63,6 +64,7 @@ fun SettingsScreen(
     onAllowExactAlarms: () -> Unit,
     onAllowNotifications: () -> Unit,
     onRepository: () -> Unit,
+    onPrivacy: () -> Unit,
 ) {
     var picking by rememberSaveable { mutableStateOf<QuietEnd?>(null) }
     ScreenFrame(bar = { AppBar(stringResource(R.string.settings_title), onBack) }) {
@@ -112,7 +114,7 @@ fun SettingsScreen(
             external = true,
         )
         SectionLabel(stringResource(R.string.about_label))
-        About(state, onRepository)
+        About(state, onRepository, onPrivacy)
     }
     when (picking) {
         QuietEnd.START -> {
@@ -177,6 +179,7 @@ private fun QuietTimes(
 private fun About(
     state: SettingsUiState,
     onRepository: () -> Unit,
+    onPrivacy: () -> Unit,
 ) {
     val colors = OutagesTheme.colors
     val type = OutagesTheme.type
@@ -192,27 +195,49 @@ private fun About(
                 BasicText(stringResource(fact), style = type.body.copy(fontSize = 13.5.sp), color = { colors.ink })
             }
         }
+        BasicText(
+            stringResource(R.string.not_affiliated),
+            Modifier.padding(top = 8.dp),
+            style = small.copy(lineHeight = 1.45.em),
+            color = { colors.ink2 },
+        )
         FlowRow(
             Modifier.padding(top = 8.dp).fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                // The padding is part of the link, which makes it tall enough to tap.
-                Modifier
-                    .clickable(interactionSource = null, indication = LinkFocus, role = Role.Button, onClick = onRepository)
-                    .padding(top = 14.dp, end = 12.dp, bottom = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(
-                    stringResource(R.string.repository_link),
-                    style = small.copy(fontWeight = FontWeight.Medium, textDecoration = TextDecoration.Underline),
-                    color = { colors.ink },
-                )
-                Glyph(OutagesIcons.External, colors.ink, Modifier.size(13.dp))
-            }
+            ExternalLink(stringResource(R.string.repository_link), onRepository)
+            ExternalLink(stringResource(R.string.privacy_link), onPrivacy)
             BasicText(stringResource(R.string.version, state.versionName), style = small, color = { colors.ink2 })
         }
+    }
+}
+
+/** An underlined link that leaves the app. */
+@Composable
+private fun ExternalLink(
+    text: String,
+    onClick: () -> Unit,
+) {
+    val ink = OutagesTheme.colors.ink
+    Row(
+        // The padding is part of the link, which makes it tall enough to tap.
+        Modifier
+            .clickable(interactionSource = null, indication = LinkFocus, role = Role.Button, onClick = onClick)
+            .padding(top = 14.dp, end = 12.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicText(
+            text,
+            style =
+                OutagesTheme.type.caption.copy(
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    textDecoration = TextDecoration.Underline,
+                ),
+            color = { ink },
+        )
+        Glyph(OutagesIcons.External, ink, Modifier.size(13.dp))
     }
 }

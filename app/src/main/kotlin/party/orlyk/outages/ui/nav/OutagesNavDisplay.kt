@@ -225,6 +225,7 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
                             }
                         },
                         onRepository = { context.open(Intent(Intent.ACTION_VIEW, state.repositoryUrl.toUri())) },
+                        onPrivacy = { context.open(Intent(Intent.ACTION_VIEW, state.privacyUrl.toUri())) },
                     )
                 }
             },

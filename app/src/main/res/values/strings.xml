@@ -127,7 +127,9 @@
     <string name="fact_official">Лише офіційні джерела</string>
     <string name="fact_open_source">Відкритий код, ліцензія GPL-3.0</string>
     <string name="fact_private">Без реклами, стеження й реєстрації</string>
+    <string name="not_affiliated">Незалежний застосунок, не пов’язаний з\u00A0обленерго чи державними органами.</string>
     <string name="repository_link">Код на GitHub</string>
+    <string name="privacy_link">Приватність</string>
     <string name="version">Версія %1$s</string>
 
     <string name="widget_description">Світло зараз і графік відключень</string>

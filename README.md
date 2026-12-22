@@ -64,6 +64,8 @@ The HTTP API:
 
 ## Privacy
 
+The app's privacy policy is in [PRIVACY.md](PRIVACY.md). In short:
+
 - No accounts and no sign-in.
 - No analytics, tracking or ads.
 - Pushes go only to topics, one per outage group (for example `loe-3.1`). The app will subscribe to the topics of the groups you choose; the server sends each change to a topic, holds no device tokens and does not know who is subscribed. Delivery goes through Google's Firebase Cloud Messaging.
