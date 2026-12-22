@@ -7,12 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,9 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -40,6 +43,10 @@ private const val MinuteSteps = 60 / MinuteStep
 private const val Hours = 24
 
 private val DialogShape = RoundedCornerShape(28.dp)
+
+/** The height of a dialog's keys side by side, enough for one line of a label at the largest font scale, and the gap between keys. */
+private val KeyHeight = 48.dp
+private val KeyGap = 14.dp
 private val ReadoutShape = RoundedCornerShape(18.dp)
 
 /**
@@ -108,7 +115,8 @@ fun ConfirmDialog(
 
 /**
  * The surface of a dialog. It floats over the dimmed screen and not on the theme's surface, so
- * it has no paired shadows of its own; the keys inside it do, on the dialog's own surface.
+ * it has no paired shadows of its own; the keys inside it do, on the dialog's own surface. It
+ * scrolls as a whole, keys included, where a large font or a low window leaves it too little room.
  */
 @Composable
 private fun DialogCard(
@@ -118,7 +126,13 @@ private fun DialogCard(
 ) {
     val colors = OutagesTheme.colors
     Dialog(onDismissRequest = onDismiss) {
-        Column(Modifier.widthIn(max = 320.dp).background(colors.bg, DialogShape).padding(24.dp)) {
+        Column(
+            Modifier
+                .widthIn(max = 320.dp)
+                .background(colors.bg, DialogShape)
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+        ) {
             BasicText(
                 title,
                 Modifier.semantics { heading() },
@@ -130,6 +144,10 @@ private fun DialogCard(
     }
 }
 
+/**
+ * The two keys of a dialog. They stand side by side, [dismiss] first, while each label fits on one line in half the
+ * width. Otherwise each takes the whole width, the primary [confirm] key above, so that no label breaks inside a word.
+ */
 @Composable
 private fun DialogActions(
     dismiss: String,
@@ -137,9 +155,33 @@ private fun DialogActions(
     confirm: String,
     onConfirm: () -> Unit,
 ) {
-    Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        KeyButton(dismiss, onDismiss, Modifier.weight(1f).height(48.dp))
-        PrimaryKey(confirm, onConfirm, Modifier.weight(1f).height(48.dp))
+    Layout(
+        content = {
+            KeyButton(dismiss, onDismiss)
+            PrimaryKey(confirm, onConfirm)
+        },
+        modifier = Modifier.padding(top = 24.dp).fillMaxWidth(),
+    ) { (dismissKey, confirmKey), constraints ->
+        val gap = KeyGap.roundToPx()
+        val height = KeyHeight.roundToPx()
+        val half = (constraints.maxWidth - gap) / 2
+        if (maxOf(dismissKey.maxIntrinsicWidth(height), confirmKey.maxIntrinsicWidth(height)) <= half) {
+            val key = Constraints.fixed(half, height)
+            val dismissed = dismissKey.measure(key)
+            val confirmed = confirmKey.measure(key)
+            layout(constraints.maxWidth, height) {
+                dismissed.placeRelative(0, 0)
+                confirmed.placeRelative(constraints.maxWidth - half, 0)
+            }
+        } else {
+            val key = Constraints(minWidth = constraints.maxWidth, maxWidth = constraints.maxWidth, minHeight = height)
+            val confirmed = confirmKey.measure(key)
+            val dismissed = dismissKey.measure(key)
+            layout(constraints.maxWidth, confirmed.height + gap + dismissed.height) {
+                confirmed.placeRelative(0, 0)
+                dismissed.placeRelative(0, confirmed.height + gap)
+            }
+        }
     }
 }
 
