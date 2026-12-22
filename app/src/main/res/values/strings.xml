@@ -105,6 +105,9 @@
     <string name="notifications_off_description">Увімкніть, щоб отримувати зміни графіка</string>
     <string name="exact_alarms_title">Точні попередження</string>
     <string name="exact_alarms_description">Дозвольте будильники й нагадування, щоб попередження приходили вчасно</string>
+    <string name="exact_alarms_offer">Щоб попередження про відключення приходили вчасно, дозвольте застосунку будильники й нагадування.</string>
+    <string name="exact_alarms_allow">Дозволити</string>
+    <string name="exact_alarms_later">Не зараз</string>
     <string name="quiet_hours_title">Тихі години</string>
     <string name="quiet_hours_description">У цей час сповіщення приходять беззвучно</string>
     <string name="quiet_from">з</string>

@@ -57,7 +57,8 @@ data class PlaceDraft(
 
 /**
  * What the screens of the place flow show. [draft] is null until [PlaceFlowViewModel.startNew] or
- * [PlaceFlowViewModel.startEdit] has loaded it. [groupPreview] is today's schedule of the draft's group, and is null
+ * [PlaceFlowViewModel.startEdit] has loaded it; [loading] tells a draft that is still to come from one that there is
+ * not, and is also true until the stored schedules are read. [groupPreview] is today's schedule of the draft's group, and is null
  * until a group is picked; the text lines are empty until what they name is picked.
  */
 data class PlaceFlowState(
@@ -104,7 +105,7 @@ class PlaceFlowViewModel(
     val state: StateFlow<PlaceFlowState> =
         combine(draft, loadingDraft, minuteTicksWithDay(clock, store::observeFrom)) { draft, isLoading, (now, days) ->
             flowState(draft, isLoading, days, now)
-        }.stateIn(viewModelScope, WhileScreenVisible, flowState(null, false, emptyList(), clock.now()))
+        }.stateIn(viewModelScope, WhileScreenVisible, flowState(null, true, emptyList(), clock.now()))
 
     /** Starts a draft for a new place, named "Дім" for the first place and "Місце N" for the Nth. */
     fun startNew() =
@@ -136,9 +137,14 @@ class PlaceFlowViewModel(
                 }
         }
 
-    /** Picks the region of the draft. The group is cleared when the region differs from the one picked before, because groups belong to a source. */
-    fun chooseRegion(sourceId: String) =
+    /**
+     * Picks the region of the draft and requests its schedule, which the group preview shows. The group is cleared when
+     * the region differs from the one picked before, because groups belong to a source.
+     */
+    fun chooseRegion(sourceId: String) {
         edit { draft -> draft.copy(sourceId = sourceId, groupId = if (sourceId == draft.sourceId) draft.groupId else null) }
+        refresh.refreshSource(sourceId)
+    }
 
     fun chooseGroup(groupId: String) = edit { it.copy(groupId = groupId) }
 

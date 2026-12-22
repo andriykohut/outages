@@ -3,6 +3,8 @@ package party.orlyk.outages.ui.screens
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Bundle
 import android.provider.Settings
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -31,9 +33,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
 import party.orlyk.outages.MainActivity
 import party.orlyk.outages.OutagesApp
 import party.orlyk.outages.core.source.loe.LoeSource
@@ -100,6 +104,51 @@ class NavigationTest {
     }
 
     @Test
+    fun firstPlaceOffersExactAlarms() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+
+        addPlace(group = "3.1")
+        waitFor("Точні попередження")
+        click("Дозволити")
+
+        val started = shadowOf(app).nextStartedActivity
+        assertEquals(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, started.action)
+        assertEquals("package:${app.packageName}", started.dataString)
+        compose.onAllNodesWithText("Точні попередження").assertCountEquals(0)
+    }
+
+    @Test
+    fun exactAlarmsAreNotOfferedWhenTheyAreAllowed() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        ShadowAlarmManager.setCanScheduleExactAlarms(true)
+
+        addPlace(group = "3.1")
+
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Точні попередження").assertCountEquals(0)
+    }
+
+    @Suppress("DEPRECATION") // The only way to answer a permission request that the activity itself made.
+    @Test
+    fun exactAlarmsAreNotOfferedWhenNotificationsAreRefused() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        addPlace(group = "3.1")
+
+        val request = shadowOf(compose.activity).lastRequestedPermission
+        compose.activityRule.scenario.onActivity {
+            it.onRequestPermissionsResult(
+                request.requestCode,
+                request.requestedPermissions,
+                intArrayOf(PackageManager.PERMISSION_DENIED),
+            )
+        }
+
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Точні попередження").assertCountEquals(0)
+    }
+
+    @Test
     fun anotherPlaceDoesNotAskForNotifications() {
         addHome()
 
@@ -160,6 +209,34 @@ class NavigationTest {
         waitFor("Редагувати", description = true)
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitFor("Налаштування", description = true)
+    }
+
+    /**
+     * What Android does when a notification is tapped after the process has died: it restores the activity with the
+     * screen that was open, and hands it the new intent before the activity has drawn anything.
+     */
+    @Test
+    fun newIntentBeforeTheFirstFrameOpensPlace() {
+        val id = addHome()
+        waitFor("Налаштування", description = true)
+        compose.onNodeWithContentDescription("Налаштування").performClick()
+        waitFor("Категорії сповіщень")
+        val saved = Bundle()
+        compose.activityRule.scenario.onActivity { InstrumentationRegistry.getInstrumentation().callActivityOnSaveInstanceState(it, saved) }
+        compose.activityRule.scenario.close()
+
+        val restored =
+            Robolectric
+                .buildActivity(MainActivity::class.java)
+                .create(saved)
+                .start()
+                .restoreInstanceState(saved)
+        restored.newIntent(placeIntent(id)).resume().visible()
+
+        waitFor("Редагувати", description = true)
+        restored.get().onBackPressedDispatcher.onBackPressed()
+        waitFor("Налаштування", description = true)
+        restored.pause().stop().destroy()
     }
 
     @Test

@@ -105,6 +105,9 @@
     <string name="notifications_off_description">Turn them on to get schedule changes</string>
     <string name="exact_alarms_title">Exact warnings</string>
     <string name="exact_alarms_description">Allow alarms and reminders so that warnings arrive on time</string>
+    <string name="exact_alarms_offer">For outage warnings to arrive on time, allow the app to set alarms and reminders.</string>
+    <string name="exact_alarms_allow">Allow</string>
+    <string name="exact_alarms_later">Not now</string>
     <string name="quiet_hours_title">Quiet hours</string>
     <string name="quiet_hours_description">Notifications arrive silently during these hours</string>
     <string name="quiet_from">from</string>

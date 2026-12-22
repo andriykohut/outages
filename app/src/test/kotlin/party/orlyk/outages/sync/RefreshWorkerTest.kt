@@ -6,6 +6,7 @@ import android.app.Application
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkManager
@@ -14,6 +15,7 @@ import androidx.work.WorkerParameters
 import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import androidx.work.workDataOf
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -109,8 +111,9 @@ class RefreshWorkerTest {
         sync: SyncEngine,
         dispatcher: ChangeDispatcher,
         topicSync: TopicSync,
+        input: Data = Data.EMPTY,
     ): RefreshWorker =
-        TestListenableWorkerBuilder<RefreshWorker>(context)
+        TestListenableWorkerBuilder<RefreshWorker>(context, input)
             .setWorkerFactory(
                 object : WorkerFactory() {
                     override fun createWorker(
@@ -146,6 +149,24 @@ class RefreshWorkerTest {
             assertEquals(ListenableWorker.Result.success(), result)
             val change = AppliedChange.Changed(GroupSchedule("loe", "3.1", today, republishedAt, moved), old = HOME_TODAY)
             assertEquals(listOf<List<AppliedChange>>(listOf(change)), received)
+        }
+
+    @Test
+    fun aRequestedSourceIsRefreshedWithoutPlaces() =
+        runTest {
+            val store = ScheduleStore(db, clock)
+            val places = PlaceRepository(db, clock)
+            val body = scheduleBody(now - 1.minutes, version(today, LocalDateTime(2026, 12, 15, 21, 32), "3.1" to HOME_TODAY))
+            val http =
+                HttpClient(
+                    MockEngine { respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) },
+                )
+            val sync =
+                SyncEngine(ServerApi(http, "https://server.test", "outages-android/test"), FallbackReaders { null }, store, places, clock)
+
+            refreshWorker(sync, ChangeDispatcher(emptySet()), topicSync(places), workDataOf("sourceId" to "loe")).doWork()
+
+            assertEquals(HOME_TODAY, store.daysFrom(today).singleOrNull()?.ranges)
         }
 
     @Test

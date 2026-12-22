@@ -12,6 +12,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory
@@ -43,7 +44,7 @@ class RefreshWorker(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         // Changes are committed before they are dispatched, and a re-apply reports nothing, so a stop in between would lose them.
-        withContext(NonCancellable) { dispatcher.dispatch(sync.refresh().changes) }
+        withContext(NonCancellable) { dispatcher.dispatch(sync.refresh(inputData.getString(SourceId)).changes) }
         // Network work, so unlike the dispatch above it stays cancellable.
         try {
             topicSync.syncIfDue()
@@ -60,8 +61,10 @@ class RefreshWorker(
     @AssistedFactory
     interface Factory : WorkerInstanceFactory<RefreshWorker>
 
-    private companion object {
-        const val TAG = "RefreshWorker"
+    companion object {
+        /** The input with the id of a source to refresh even if no place uses it. */
+        const val SourceId = "sourceId"
+        private const val TAG = "RefreshWorker"
     }
 }
 
@@ -93,9 +96,23 @@ class RefreshScheduler(
         WorkManager.getInstance(application).enqueueUniqueWork(NowName, ExistingWorkPolicy.KEEP, request)
     }
 
+    /**
+     * Queues a refresh as [refreshNow] does, one that also reads [sourceId] while no place uses it yet. It has a queue
+     * of its own, so a plain refresh that is waiting does not stand in for it.
+     */
+    fun refreshSource(sourceId: String) {
+        val request =
+            OneTimeWorkRequestBuilder<RefreshWorker>()
+                .setConstraints(needsNetwork)
+                .setInputData(workDataOf(RefreshWorker.SourceId to sourceId))
+                .build()
+        WorkManager.getInstance(application).enqueueUniqueWork("$SourceName-$sourceId", ExistingWorkPolicy.KEEP, request)
+    }
+
     private companion object {
         const val PeriodicName = "refresh"
         const val NowName = "refresh-now"
+        const val SourceName = "refresh-source"
         const val PushPeriodMinutes = 60L
         const val PollPeriodMinutes = 15L
     }

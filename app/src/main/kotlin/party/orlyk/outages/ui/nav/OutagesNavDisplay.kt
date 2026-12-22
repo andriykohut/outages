@@ -20,8 +20,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -33,13 +35,17 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import dev.zacsweers.metrox.viewmodel.metroViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import party.orlyk.outages.R
+import party.orlyk.outages.ui.components.ConfirmDialog
 import party.orlyk.outages.ui.screens.GroupScreen
 import party.orlyk.outages.ui.screens.MainScreen
 import party.orlyk.outages.ui.screens.PlaceEditorScreen
 import party.orlyk.outages.ui.screens.PlaceScreen
 import party.orlyk.outages.ui.screens.RegionScreen
 import party.orlyk.outages.ui.screens.SettingsScreen
+import party.orlyk.outages.ui.state.AndroidSystemPermissions
 import party.orlyk.outages.ui.state.MainViewModel
 import party.orlyk.outages.ui.state.PlaceFlowState
 import party.orlyk.outages.ui.state.PlaceFlowViewModel
@@ -58,7 +64,8 @@ private fun NavKey.isOfPlaceFlow() = this is Key.Region || this is Key.Group || 
  * [SettingsViewModel] lives as long as the settings screen is on the stack. The draft is not saved with the stack:
  * flow screens that a restored stack holds without a draft are dropped.
  *
- * On Android 13 and later the app asks for the notification permission right after the first place is saved.
+ * On Android 13 and later the app asks for the notification permission right after the first place is saved. If the user
+ * allows notifications and Android has not granted exact alarms, it then offers to open the system screen that does.
  */
 @Composable
 fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
@@ -69,10 +76,14 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
     val flow = metroViewModel<PlaceFlowViewModel>(viewModelStoreOwner = activity)
     val mainState by main.state.collectAsStateWithLifecycle()
     val flowState by flow.state.collectAsStateWithLifecycle()
-    val askForNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    var offerExactAlarms by rememberSaveable { mutableStateOf(false) }
+    val askForNotifications =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            offerExactAlarms = granted && !AndroidSystemPermissions(context).canScheduleExactAlarms()
+        }
 
     LaunchedEffect(flow) {
-        if (flow.state.value.draft == null && !flow.state.value.loading) backStack.removeAll { it.isOfPlaceFlow() }
+        if (flow.state.first { !it.loading }.draft == null) backStack.removeAll { it.isOfPlaceFlow() }
     }
 
     // A key that is pressed twice before the screen has changed must not open a screen twice, or close two.
@@ -204,11 +215,7 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
                         onSummary = settings::setSummary,
                         onTheme = settings::setTheme,
                         onNotificationCategories = { context.openNotificationSettings() },
-                        onAllowExactAlarms = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                context.open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri()))
-                            }
-                        },
+                        onAllowExactAlarms = { context.openExactAlarmSettings() },
                         onAllowNotifications = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                 dialogWasDue = activity.notificationDialogIsDue()
@@ -222,7 +229,30 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
                 }
             },
     )
+    if (offerExactAlarms) {
+        ExactAlarmsDialog(
+            onAllow = {
+                offerExactAlarms = false
+                context.openExactAlarmSettings()
+            },
+            onDismiss = { offerExactAlarms = false },
+        )
+    }
 }
+
+/** Explains what exact alarms are for before the user is sent to the system screen that allows them. */
+@Composable
+internal fun ExactAlarmsDialog(
+    onAllow: () -> Unit,
+    onDismiss: () -> Unit,
+) = ConfirmDialog(
+    title = stringResource(R.string.exact_alarms_title),
+    text = stringResource(R.string.exact_alarms_offer),
+    confirm = stringResource(R.string.exact_alarms_allow),
+    dismiss = stringResource(R.string.exact_alarms_later),
+    onConfirm = onAllow,
+    onDismiss = onDismiss,
+)
 
 /**
  * Whether Android would show its dialog for the notification permission again, which it does only after the user
@@ -233,6 +263,13 @@ private fun Activity.notificationDialogIsDue() =
 
 private fun Context.openNotificationSettings() =
     open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+
+/** Opens the system screen where the user allows the app exact alarms; before Android 12 there is none, and none is needed. */
+private fun Context.openExactAlarmSettings() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:$packageName".toUri()))
+    }
+}
 
 /** Starts [intent]; nothing happens on a device that has no app for it. */
 private fun Context.open(intent: Intent) {

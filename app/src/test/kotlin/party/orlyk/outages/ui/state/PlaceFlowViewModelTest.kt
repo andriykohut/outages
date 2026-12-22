@@ -119,6 +119,33 @@ class PlaceFlowViewModelTest {
             assertFalse(state.canSave)
         }
 
+    /** A draft that is null and not loading tells the editor that its place is gone. */
+    @Test
+    fun loadsUntilTheStoredDaysAreRead() =
+        runTest {
+            val viewModel = viewModel()
+
+            assertTrue(viewModel.state.value.loading)
+            runCurrent()
+            assertFalse(viewModel.state.value.loading)
+        }
+
+    @Test
+    fun choosingARegionRequestsItsSchedule() =
+        runTest {
+            val viewModel = newPlace()
+
+            viewModel.chooseRegion("loe")
+
+            val queued =
+                WorkManager
+                    .getInstance(context)
+                    .getWorkInfosForUniqueWork("refresh-source-loe")
+                    .get()
+                    .single()
+            assertEquals(WorkInfo.State.ENQUEUED, queued.state)
+        }
+
     @Test
     fun secondPlaceName() =
         runTest {

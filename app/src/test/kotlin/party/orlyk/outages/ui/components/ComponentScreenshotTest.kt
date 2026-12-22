@@ -32,6 +32,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.testing.HOME_TODAY
+import party.orlyk.outages.ui.nav.ExactAlarmsDialog
 import party.orlyk.outages.ui.theme.Glyph
 import party.orlyk.outages.ui.theme.OutagesIcons
 import party.orlyk.outages.ui.theme.OutagesTheme
@@ -265,6 +266,9 @@ class ComponentScreenshotTest {
                 onDismiss = {},
             )
         }
+
+    @Test
+    fun exactAlarmsDialog() = shootDialog("exactAlarmsDialog") { ExactAlarmsDialog(onAllow = {}, onDismiss = {}) }
 
     /**
      * Records or verifies `<name>_light.png` and `<name>_dark.png`: [content] on the theme's surface,

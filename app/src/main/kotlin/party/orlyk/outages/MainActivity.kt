@@ -9,13 +9,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.toArgb
-import androidx.core.util.Consumer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.rememberNavBackStack
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.map
 import party.orlyk.outages.data.ThemeMode
 import party.orlyk.outages.ui.nav.Key
@@ -30,6 +29,14 @@ import party.orlyk.outages.ui.theme.OutagesTheme
  * whatever is open when the activity is already running.
  */
 class MainActivity : ComponentActivity() {
+    /** The place that a new intent asked for, kept until there is a back stack to open it on: the intent can come before the first composition. */
+    private val placeToOpen = Channel<Long>(Channel.CONFLATED)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.placeId()?.let(placeToOpen::trySend)
+    }
+
     override fun onStart() {
         super.onStart()
         (applicationContext as OutagesApp).graph.refreshScheduler.refreshNow()
@@ -42,16 +49,11 @@ class MainActivity : ComponentActivity() {
         val storedTheme = graph.settingsStore.settings.map { it.theme }
         setContent {
             val backStack = rememberNavBackStack(*listOfNotNull(Key.Main, intent.placeId()?.let(Key::Place)).toTypedArray())
-            DisposableEffect(backStack) {
-                val listener =
-                    Consumer<Intent> { newIntent ->
-                        newIntent.placeId()?.let { id ->
-                            backStack.removeAll { it != Key.Main }
-                            backStack.add(Key.Place(id))
-                        }
-                    }
-                addOnNewIntentListener(listener)
-                onDispose { removeOnNewIntentListener(listener) }
+            LaunchedEffect(backStack) {
+                for (id in placeToOpen) {
+                    backStack.removeAll { it != Key.Main }
+                    backStack.add(Key.Place(id))
+                }
             }
 
             // Nothing is drawn until the stored theme is read, so that the app does not start in the other one.

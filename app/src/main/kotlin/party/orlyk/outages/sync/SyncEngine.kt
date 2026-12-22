@@ -40,7 +40,8 @@ class SyncEngine(
     private val mutex = Mutex()
 
     /**
-     * Refreshes every source that a place uses, one at a time, then deletes the stored days older than a week.
+     * Refreshes every source that a place uses, and [requestedSource] if there is one, one at a time, then deletes the
+     * stored days older than a week.
      *
      * A source is read from the server first. The server's answer is fresh when its `checkedAt` is at most 30 minutes
      * old. If the server failed or was not fresh, the source itself is read directly, but only when the server has
@@ -49,11 +50,11 @@ class SyncEngine(
      *
      * Calls are serialised, so a call that arrives during another waits for it and then refreshes again.
      */
-    suspend fun refresh(): SyncResult =
+    suspend fun refresh(requestedSource: String? = null): SyncResult =
         mutex.withLock {
             val changes = mutableListOf<AppliedChange>()
             val failed = mutableSetOf<String>()
-            for (sourceId in places.places().map { it.sourceId }.distinct()) {
+            for (sourceId in (places.places().map { it.sourceId } + listOfNotNull(requestedSource)).distinct()) {
                 if (!refreshSource(sourceId, changes)) failed += sourceId
             }
             store.pruneBefore(Kyiv.today(clock).minus(RetentionDays, DateTimeUnit.DAY))
