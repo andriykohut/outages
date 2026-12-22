@@ -71,10 +71,16 @@
                 android:resource="@xml/place_widget_info" />
         </receiver>
 
-        <!-- The home screen, which is another app, starts it when a place widget is added or reconfigured. -->
+        <!--
+            The home screen, which is another app, starts it when a place widget is added or reconfigured, and a widget
+            without a place starts it from a tap. In the app's task that tap would bring the app forward under it, and
+            closing it would leave the user in the app. So it has a task of its own, which Recents do not list.
+        -->
         <activity
             android:name=".widget.WidgetConfigActivity"
-            android:exported="true">
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity="">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
             </intent-filter>

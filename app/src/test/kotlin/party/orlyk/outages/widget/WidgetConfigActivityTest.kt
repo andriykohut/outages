@@ -2,7 +2,9 @@ package party.orlyk.outages.widget
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -115,6 +117,16 @@ class WidgetConfigActivityTest {
             assertEquals(7, scenario.result.resultData.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
             assertEquals(null, storedPlaceId(7))
         }
+    }
+
+    @Test
+    fun itHasATaskOfItsOwnThatRecentsDoNotList() {
+        val info = app.packageManager.getActivityInfo(ComponentName(app, WidgetConfigActivity::class.java), 0)
+
+        // In the app's task a tap on a widget would bring the app forward under this screen, and closing it would
+        // leave the user there and not on the home screen.
+        assertEquals(null, info.taskAffinity)
+        assertEquals(ActivityInfo.FLAG_EXCLUDE_FROM_RECENTS, info.flags and ActivityInfo.FLAG_EXCLUDE_FROM_RECENTS)
     }
 
     @Test
