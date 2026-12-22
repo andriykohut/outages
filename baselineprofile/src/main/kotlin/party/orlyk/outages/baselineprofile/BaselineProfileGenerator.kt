@@ -38,7 +38,7 @@ class BaselineProfileGenerator {
 
     @Test
     fun startupAndScroll() =
-        rule.collect("party.orlyk.outages.dev", includeInStartupProfile = true) {
+        rule.collect("io.github.andriykohut.outages", includeInStartupProfile = true) {
             pressHome()
             startActivityAndWait()
             check(device.wait(Until.hasObject(dateHeader), TIMEOUT_MS)) { "The main screen's date header did not appear" }

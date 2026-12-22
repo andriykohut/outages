@@ -45,7 +45,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "party.orlyk.outages.dev"
+        applicationId = "io.github.andriykohut.outages"
         minSdk = 26
         targetSdk = 37
         versionCode = 1

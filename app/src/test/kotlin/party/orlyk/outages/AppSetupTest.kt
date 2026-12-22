@@ -32,7 +32,7 @@ class AppSetupTest {
     fun serverUrl() = assertEquals("https://outages.orlyk.party", BuildConfig.SERVER_URL)
 
     @Test
-    fun applicationId() = assertEquals("party.orlyk.outages.dev", BuildConfig.APPLICATION_ID)
+    fun applicationId() = assertEquals("io.github.andriykohut.outages", BuildConfig.APPLICATION_ID)
 
     @Test
     fun userAgentNamesRepository() =
