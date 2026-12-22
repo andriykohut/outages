@@ -49,17 +49,10 @@ internal class WidgetType(
     fun fontSize(size: TextUnit): Dp = (px(size) / metrics.density).dp
 
     /** The height of one line of text at [size]. */
-    fun lineHeight(size: TextUnit): Dp {
-        paint.textSize = px(size)
-        val font = paint.fontMetricsInt
-        return ((font.bottom - font.top) / metrics.density).dp
-    }
+    fun lineHeight(size: TextUnit): Dp = lineMetrics(size).let { ((it.bottom - it.top) / metrics.density).dp }
 
     /** How far a line of text at [size] reaches below its baseline. */
-    fun descent(size: TextUnit): Dp {
-        paint.textSize = px(size)
-        return (paint.fontMetricsInt.bottom / metrics.density).dp
-    }
+    fun descent(size: TextUnit): Dp = (lineMetrics(size).bottom / metrics.density).dp
 
     /** The width of [text] on one line at [size] and [weight], rounded up to a whole pixel as a text view's is. */
     fun width(
@@ -122,6 +115,13 @@ internal class WidgetType(
             while (fontSize((size - SizeStep).sp) >= SmallestFont) size -= SizeStep
             return size.sp
         }
+
+    /** The metrics of a line at [size], which are those of the family: its lines are as high at every weight. */
+    private fun lineMetrics(size: TextUnit): Paint.FontMetricsInt {
+        paint.textSize = px(size)
+        paint.typeface = typeface(FontWeight.Normal)
+        return paint.fontMetricsInt
+    }
 
     private fun px(size: TextUnit): Float = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size.value, metrics)
 
