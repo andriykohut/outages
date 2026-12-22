@@ -1,17 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- A wall switch that is off, inside the 66 dp safe zone: the joint around the rocker, its shadow, the pressed half and the raised half. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- The 14 × 20 bolt of the mockups at 2.2×, centred inside the 66 dp safe zone. -->
-    <group
-        android:scaleX="2.2"
-        android:scaleY="2.2"
-        android:translateX="38.6"
-        android:translateY="32">
-        <path
-            android:fillColor="#1B2430"
-            android:pathData="M8.5,0 0,11.5h5L3.5,20 14,7.5H8.2z" />
-    </group>
+    <path
+        android:pathData="M31.05,36.55Q31.05,29.55 38.05,29.55L70.95,29.55Q77.95,29.55 77.95,36.55L77.95,69.45Q77.95,76.45 70.95,76.45L38.05,76.45Q31.05,76.45 31.05,69.45z"
+        android:strokeWidth="1.8"
+        android:strokeColor="#465160" />
+    <path
+        android:fillColor="#1B2430"
+        android:pathData="M32.25,53L76.75,53L77.84,71.56Q78.25,78.55 71.25,78.55L40.75,78.55Q33.75,78.55 33.34,71.56z" />
+    <path
+        android:fillColor="#A3AEBF"
+        android:pathData="M32.25,53L36.7,33.19Q37.25,30.75 39.75,30.75L71.25,30.75Q76.75,30.75 76.75,36.25L76.75,53z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32.25,53L76.75,53L73.19,69.9Q71.75,76.75 64.75,76.75L34.25,76.75Q27.25,76.75 28.69,69.9z" />
 </vector>

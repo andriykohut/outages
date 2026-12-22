@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The rocker of ic_launcher_foreground for themed icons, which keep only the shape: the pressed half is an outline. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#1B2430"
+        android:pathData="M32.25,53.9L76.75,53.9L73.25,69.91Q71.75,76.75 64.75,76.75L34.25,76.75Q27.25,76.75 28.75,69.91z" />
+    <path
+        android:pathData="M34.25,50.6L37.73,34.21Q38.15,32.25 40.15,32.25L71.25,32.25Q75.25,32.25 75.25,36.25L75.25,50.6z"
+        android:strokeWidth="3"
+        android:strokeColor="#1B2430"
+        android:strokeLineJoin="round" />
+</vector>
