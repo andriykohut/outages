@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.core.view.children
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
@@ -38,10 +39,12 @@ import org.robolectric.annotation.Config
 import party.orlyk.outages.MainActivity
 import party.orlyk.outages.OutagesApp
 import party.orlyk.outages.core.source.loe.LoeSource
+import party.orlyk.outages.data.ThemeMode
 import party.orlyk.outages.di.AppGraph
 import party.orlyk.outages.testing.MutableClock
 import party.orlyk.outages.testing.TestOutagesApp
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.time.Instant
 
 /**
@@ -116,6 +119,20 @@ class WidgetConfigActivityTest {
             assertEquals(Activity.RESULT_CANCELED, scenario.result.resultCode)
             assertEquals(7, scenario.result.resultData.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
             assertEquals(null, storedPlaceId(7))
+        }
+    }
+
+    @Test
+    fun followsTheThemeOfTheAppsSettings() {
+        addPlace("Дім", "3.1")
+        runBlocking { app.graph.settingsStore.update { it.copy(theme = ThemeMode.DARK) } }
+
+        ActivityScenario.launchActivityForResult<WidgetConfigActivity>(configureIntent(7)).use { scenario ->
+            compose.waitUntilExactlyOneExists(hasText("Дім"), timeoutMillis = 5_000)
+            scenario.onActivity {
+                val bars = WindowCompat.getInsetsController(it.window, it.window.decorView)
+                assertFalse(bars.isAppearanceLightStatusBars, "the bars' icons are the light ones of the dark theme")
+            }
         }
     }
 

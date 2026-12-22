@@ -59,12 +59,16 @@
             </intent-filter>
         </receiver>
 
-        <!-- The place widget. The system sends its broadcasts as itself, which a receiver that is not exported still accepts. -->
+        <!--
+            The place widget, which Glance also redraws when the language changes. The system sends its broadcasts as
+            itself, which a receiver that is not exported still accepts.
+        -->
         <receiver
             android:name=".widget.PlaceWidgetReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

@@ -1,27 +1,17 @@
 package party.orlyk.outages
 
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.graphics.toArgb
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.rememberNavBackStack
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.map
-import party.orlyk.outages.data.ThemeMode
 import party.orlyk.outages.ui.nav.Key
 import party.orlyk.outages.ui.nav.OutagesNavDisplay
-import party.orlyk.outages.ui.theme.DarkColors
-import party.orlyk.outages.ui.theme.LightColors
-import party.orlyk.outages.ui.theme.OutagesTheme
 
 /**
  * The app's one activity. An intent that carries [EXTRA_PLACE_ID], as a notification's does, opens that place's
@@ -46,7 +36,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val graph = (applicationContext as OutagesApp).graph
-        val storedTheme = graph.settingsStore.settings.map { it.theme }
         setContent {
             val backStack = rememberNavBackStack(*listOfNotNull(Key.Main, intent.placeId()?.let(Key::Place)).toTypedArray())
             LaunchedEffect(backStack) {
@@ -56,23 +45,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Nothing is drawn until the stored theme is read, so that the app does not start in the other one.
-            val theme = storedTheme.collectAsStateWithLifecycle(initialValue = null).value ?: return@setContent
-            val dark =
-                when (theme) {
-                    ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                    ThemeMode.LIGHT -> false
-                    ThemeMode.DARK -> true
-                }
-            // The system bars' icons follow the app's theme, which the user may have set against the system's.
-            LaunchedEffect(dark) {
-                enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
-                    navigationBarStyle = SystemBarStyle.auto(LightColors.bg.toArgb(), DarkColors.bg.toArgb()) { dark },
-                )
-            }
             CompositionLocalProvider(LocalMetroViewModelFactory provides graph.viewModelFactory) {
-                OutagesTheme(dark) { OutagesNavDisplay(backStack) }
+                StoredTheme(graph.settingsStore) { OutagesNavDisplay(backStack) }
             }
         }
     }

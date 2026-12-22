@@ -1,7 +1,9 @@
 package party.orlyk.outages.widget
 
 import android.appwidget.AppWidgetManager
+import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -9,9 +11,13 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
@@ -165,9 +171,36 @@ internal fun PlaceWidgetOf(
     cards: (Long?) -> Flow<PlaceCard?>,
     setup: Intent,
 ) {
-    val loaded by remember(placeId) { cards(placeId).map { placeId to it } }.collectAsState(first)
+    val context = contextOfCurrentConfiguration()
+    val loaded by remember(placeId, context) { cards(placeId).map { placeId to it } }.collectAsState(first)
     val (loadedFor, card) = loaded
-    PlaceWidgetContent(card, setup.takeIf { loadedFor == null })
+    CompositionLocalProvider(LocalContext provides context) {
+        PlaceWidgetContent(card, setup.takeIf { loadedFor == null })
+    }
+}
+
+/**
+ * [LocalContext], as a new object after each change of the configuration, such as another language. The resources of
+ * the app's context change in place, which on its own makes nothing that has read them compose again.
+ */
+@Composable
+private fun contextOfCurrentConfiguration(): Context {
+    val base = LocalContext.current
+    var current by remember(base) { mutableStateOf(base) }
+    DisposableEffect(base) {
+        val callbacks =
+            object : ComponentCallbacks {
+                override fun onConfigurationChanged(newConfig: Configuration) {
+                    current = ContextWrapper(base)
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onLowMemory() = Unit
+            }
+        base.registerComponentCallbacks(callbacks)
+        onDispose { base.unregisterComponentCallbacks(callbacks) }
+    }
+    return current
 }
 
 /**

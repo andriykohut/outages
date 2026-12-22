@@ -2,6 +2,7 @@ package party.orlyk.outages
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -17,6 +18,7 @@ import party.orlyk.outages.testing.TestOutagesApp
 import party.orlyk.outages.testing.alarmOf
 import party.orlyk.outages.testing.awaitAppScopeWork
 import party.orlyk.outages.testing.scheduledAlarms
+import party.orlyk.outages.widget.PlaceWidgetReceiver
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -63,6 +65,16 @@ class AppSetupTest {
         assertNotNull(app.alarmOf(AlarmKind.SUMMARY))
         assertEquals(1, app.scheduledAlarms().size)
         app.graph.database.close()
+    }
+
+    @Test
+    @Config(application = TestOutagesApp::class)
+    fun widgetsFollowAChangeOfTheLanguage() {
+        val app = ApplicationProvider.getApplicationContext<OutagesApp>()
+
+        val receivers = app.packageManager.queryBroadcastReceivers(Intent(Intent.ACTION_LOCALE_CHANGED).setPackage(app.packageName), 0)
+
+        assertTrue(PlaceWidgetReceiver::class.java.name in receivers.map { it.activityInfo.name })
     }
 
     @Test

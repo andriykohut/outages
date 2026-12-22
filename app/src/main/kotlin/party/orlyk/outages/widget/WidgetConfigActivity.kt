@@ -26,6 +26,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import party.orlyk.outages.OutagesApp
 import party.orlyk.outages.R
+import party.orlyk.outages.StoredTheme
 import party.orlyk.outages.data.db.Place
 import party.orlyk.outages.ui.components.AppBar
 import party.orlyk.outages.ui.components.Line
@@ -54,14 +55,15 @@ class WidgetConfigActivity : ComponentActivity() {
             finish()
             return
         }
-        val places = (applicationContext as OutagesApp).graph.placeRepository
+        val graph = (applicationContext as OutagesApp).graph
+        val places = graph.placeRepository
         setContent {
             val saved by remember { places.observePlaces() }.collectAsStateWithLifecycle(initialValue = null)
             val shown by produceState<Long?>(null) {
                 value =
                     PlaceWidget().getAppWidgetState<Preferences>(this@WidgetConfigActivity, glanceId)[PlaceIdKey]
             }
-            OutagesTheme {
+            StoredTheme(graph.settingsStore) {
                 PlaceChoice(saved, shown, onBack = ::finish, onChoose = { choose(glanceId, it, result) })
             }
         }

@@ -16,7 +16,6 @@ import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
-import androidx.glance.layout.width
 import androidx.glance.semantics.contentDescription
 import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
@@ -195,7 +194,8 @@ internal fun StatusLine(
                     modifier = GlanceModifier.size(height * BoltAspect, height),
                     colorFilter = ColorFilter.tint(Ink),
                 )
-                Spacer(GlanceModifier.width(font * style.gap))
+                // Without a height Glance makes the gap as high as a line of its default text, which can be the tallest here.
+                Spacer(GlanceModifier.size(font * style.gap, 1.dp))
             }
             if (words.day != null && !setting.dayUnder) {
                 Row(verticalAlignment = Alignment.Bottom) {

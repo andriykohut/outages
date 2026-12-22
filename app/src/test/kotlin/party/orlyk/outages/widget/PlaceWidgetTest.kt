@@ -3,6 +3,7 @@ package party.orlyk.outages.widget
 import android.app.Activity
 import android.app.Application
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -24,8 +25,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.children
 import androidx.glance.AndroidResourceImageProvider
 import androidx.glance.EmittableImage
+import androidx.glance.ExperimentalGlanceApi
+import androidx.glance.GlanceId
 import androidx.glance.appwidget.ExperimentalGlanceRemoteViewsApi
+import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceRemoteViews
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.runComposition
 import androidx.glance.appwidget.testing.unit.GlanceAppWidgetUnitTest
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.GlanceNodeMatcher
@@ -37,8 +44,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -63,6 +74,7 @@ import party.orlyk.outages.ui.theme.DarkColors
 import party.orlyk.outages.ui.theme.LightColors
 import kotlin.math.roundToInt
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -74,7 +86,7 @@ import kotlin.time.Instant
  * large one of 332 × 249 dp), the cells of a Pixel's home screen, and the smallest cells of Android's sizing guide. The
  * screen is wide enough to show the widest of them whole.
  */
-@OptIn(ExperimentalGlanceRemoteViewsApi::class)
+@OptIn(ExperimentalGlanceApi::class, ExperimentalGlanceRemoteViewsApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "uk-w720dp-h780dp-xhdpi")
@@ -194,6 +206,40 @@ class PlaceWidgetTest {
     }
 
     @Test
+    fun runningSessionFollowsAChangeOfTheLanguage() {
+        val widget =
+            object : GlanceAppWidget() {
+                override val sizeMode: SizeMode = SizeMode.Exact
+
+                override suspend fun provideGlance(
+                    context: Context,
+                    id: GlanceId,
+                ) = provideContent { PlaceWidgetOf(1, first = 1L to card(), cards = { flow { emit(card()) } }, setup = Intent()) }
+            }
+        runBlocking {
+            withTimeout(10.seconds) {
+                val updates =
+                    widget
+                        .runComposition(context, sizes = listOf(PixelMediumSize))
+                        .map {
+                            it.apply(context, FrameLayout(context)).words()
+                        }.produceIn(this)
+                val ukrainian = listOf("до 16:30", "Сьогодні", "Сьогодні без світла з 06:00 до 09:30 і з 16:30 до 20:00")
+                val english = listOf("until 16:30", "Today", "Today no power from 06:00 to 09:30 and from 16:30 to 20:00")
+                assertTrue(updates.receive().containsAll(ukrainian))
+
+                RuntimeEnvironment.setQualifiers("+en")
+                context.onConfigurationChanged(context.resources.configuration)
+
+                do {
+                    val words = updates.receive()
+                } while (!words.containsAll(english))
+                updates.cancel()
+            }
+        }
+    }
+
+    @Test
     fun offHasItsOwnGlyphAndWords() =
         widget(SmallSize, card(at = now + 4.hours)) {
             onNode(hasTextEqualTo("до 20:00")).assertExists()
@@ -293,11 +339,18 @@ class PlaceWidgetTest {
         }
     }
 
+    /** Before Android 14 every text grows by the whole font scale, which from there on large text does not. */
     @Test
-    fun nothingIsCutAtAnySizeOrFontScale() {
+    @Config(sdk = [30])
+    fun nothingIsCutAtTheLargestFontScaleBeforeAndroid14() = assertNothingIsCut(fontScales = listOf(2f))
+
+    @Test
+    fun nothingIsCutAtAnySizeOrFontScale() = assertNothingIsCut(fontScales = listOf(1f, 1.15f, 1.3f, 1.5f, 2f))
+
+    private fun assertNothingIsCut(fontScales: List<Float>) {
         val cuts = mutableListOf<String>()
         for (language in listOf("uk", "en")) {
-            for (fontScale in listOf(1f, 1.15f, 1.3f, 1.5f, 2f)) {
+            for (fontScale in fontScales) {
                 RuntimeEnvironment.setQualifiers("+$language")
                 RuntimeEnvironment.setFontScale(fontScale)
                 val states =
@@ -571,6 +624,11 @@ class PlaceWidgetTest {
 
     private fun View.textView(text: String): TextView =
         checkNotNull(textViews().firstOrNull { it.text.toString() == text }) { "the widget does not show «$text»" }
+
+    /** Every text of this widget and every description it gives a screen reader. */
+    private fun View.words(): List<String> =
+        listOfNotNull((this as? TextView)?.text?.toString(), contentDescription?.toString()) +
+            ((this as? ViewGroup)?.children?.flatMap { it.words() } ?: emptySequence())
 
     private fun View.textViews(): List<TextView> =
         listOfNotNull(this as? TextView) + ((this as? ViewGroup)?.children?.flatMap { it.textViews() } ?: emptySequence())
