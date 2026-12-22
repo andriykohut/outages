@@ -8,8 +8,11 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Nothing is backed up or moved to another phone: a restored place would look set up, but the new install has neither the notification permission nor the push subscriptions that its alerts need. -->
     <application
         android:name=".OutagesApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.Outages">
