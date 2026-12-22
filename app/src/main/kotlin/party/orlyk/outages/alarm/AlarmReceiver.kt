@@ -61,24 +61,22 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     /**
-     * Warns of every outage whose heads-up came due after the last one that was handled, up to [now] or, for an alarm
-     * that is early, up to [dueAt], and that has not started. The alarm can go off late, and the heads-up of another
-     * place that came due in the meantime has no alarm of its own. The handled instant moves to the same end before
-     * anything is posted, outside the `try`: a post that fails must not be tried again, and a record that cannot be
-     * written must not plan the same alarm for [now] again. [dueAt] stands in for the record of a device that has none.
+     * Warns of every outage that has not started and whose heads-up is not handled and has come due by [now] or, for an
+     * alarm that is early, by [dueAt]. The alarm can go off late, and the heads-up of another place that came due in the
+     * meantime has no alarm of its own. They are recorded as handled before anything is posted, outside the `try`: a
+     * post that fails must not be tried again, and a record that cannot be written must not plan the same alarm for
+     * [now] again.
      */
     private suspend fun AppGraph.handleHeadsUps(
         dueAt: Instant,
         now: Instant,
     ) {
         val until = maxOf(now, dueAt)
-        val handledUntil = alarmState.advanceHeadsUps(until) ?: (dueAt - 1.milliseconds)
+        val days = placeRepository.placeDays(kyivDate(now))
+        val due = alarmState.claimHeadsUps(AlarmPlanner.headsUps(now, days).filter { it.at <= until }, now)
         try {
-            val days = placeRepository.placeDays(kyivDate(now))
             val placesById = days.associate { it.place.id to it.place }
-            AlarmPlanner
-                .headsUps(now, days, handledUntil)
-                .filter { it.at <= until }
+            due
                 .distinctBy { it.placeId to it.outage.start.date }
                 .forEach { notifier.postHeadsUp(placesById.getValue(it.placeId), it.outage) }
         } finally {
@@ -89,7 +87,7 @@ class AlarmReceiver : BroadcastReceiver() {
     /**
      * Tells of every outage whose power-back alert came due after the last one that was handled, up to [now], and that
      * [AlarmPlanner.powerBacks] still keeps. It records what it handled and plans the next alarms as [handleHeadsUps]
-     * does, for the same reasons.
+     * does, for the same reasons. [dueAt] stands in for the record of a device that has none.
      */
     private suspend fun AppGraph.handlePowerBacks(
         dueAt: Instant,

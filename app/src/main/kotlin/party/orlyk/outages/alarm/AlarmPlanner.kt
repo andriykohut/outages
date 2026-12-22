@@ -27,6 +27,15 @@ data class HeadsUp(
     val placeId: Long,
     val at: Instant,
     val outage: Outage,
+) {
+    /** What tells this warning from every other one, however its lead or the end of its outage changes. */
+    val key get() = HeadsUpKey(placeId, outage.start)
+}
+
+/** A warning by its place and by the [start] of its outage on the Kyiv clock. */
+data class HeadsUpKey(
+    val placeId: Long,
+    val start: LocalDateTime,
 )
 
 /** The alert that power is back at the place [placeId], due at the instant [at]: the [end] of an outage on the Kyiv clock. */
@@ -42,34 +51,34 @@ internal fun kyivDate(instant: Instant): LocalDate = instant.toLocalDateTime(Kyi
 /** How long after the end of quiet hours the morning summary is still worth posting. */
 internal val SummaryWindow = 2.hours
 
-/** How late a power-back alert is still worth posting: past it, the user has most likely noticed the power. */
-internal val PowerBackWindow = 30.minutes
+/**
+ * How late a power-back alert is still worth posting. Without the permission for exact alarms one can come an hour late
+ * by itself, and it says since when the power has been back.
+ */
+internal val PowerBackWindow = 65.minutes
 
 /** What the alarms are set for, computed from the stored schedules. Nothing here reads the clock or the system. */
 object AlarmPlanner {
     private val Margin = 5.minutes
 
     /** The longest that [inexactTrigger] asks for an alarm before its target. */
-    internal val EarliestStage = Margin + 1.hours
+    private val EarliestStage = Margin + 1.hours
 
     /**
-     * The warnings that have not been handled and whose outage has not started, earliest first and by place id among
-     * equal instants: one per outage of each place, [place's lead][party.orlyk.outages.data.db.Place.headsUpMinutes]
-     * before it starts. A warning is unhandled when it comes due after [handledUntil], which is [now] by default, so
-     * that only the warnings still to come are returned; an earlier [handledUntil] keeps the ones that came due
-     * since, so that an alarm delivered late is not lost. [places] hold the days of Kyiv's date at [now]. An outage
-     * across midnight is one outage, warned about once, before its first part. While today is unknown, an outage from
-     * 00:00 tomorrow counts as starting then, even though it may continue one of today's.
+     * The warnings whose outage has not started, earliest first and by place id among equal instants: one per outage of
+     * each place, [place's lead][party.orlyk.outages.data.db.Place.headsUpMinutes] before it starts. They include the
+     * ones that have come due by [now], so that an alarm delivered late is not lost. [places] hold the days of Kyiv's
+     * date at [now]. An outage across midnight is one outage, warned about once, before its first part. While today is
+     * unknown, an outage from 00:00 tomorrow counts as starting then, even though it may continue one of today's.
      */
     fun headsUps(
         now: Instant,
         places: List<PlaceDays>,
-        handledUntil: Instant = now,
     ): List<HeadsUp> =
         places
             .flatMap { days ->
                 outagesOf(now, days).map { HeadsUp(days.place.id, it.start.toInstant(Kyiv.zone) - days.place.headsUpMinutes.minutes, it) }
-            }.filter { it.at > handledUntil && it.outage.start.toInstant(Kyiv.zone) > now }
+            }.filter { it.outage.start.toInstant(Kyiv.zone) > now }
             .sortedWith(compareBy({ it.at }, { it.placeId }))
 
     /**

@@ -26,6 +26,7 @@ import party.orlyk.outages.data.SettingsStore
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.groupSchedules
 import party.orlyk.outages.di.DeviceZone
+import party.orlyk.outages.notify.Notifier
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.MutableClock
 import party.orlyk.outages.testing.alarmOf
@@ -69,16 +70,19 @@ class AlarmSchedulerTest {
         db.close()
     }
 
-    private fun scheduler(settings: SettingsStore) =
-        AlarmScheduler(
+    private fun scheduler(settings: SettingsStore): AlarmScheduler {
+        val zone = DeviceZone { Kyiv.zone }
+        return AlarmScheduler(
             application,
             places,
             settings,
             AndroidSystemPermissions(application),
             clock,
-            DeviceZone { Kyiv.zone },
+            zone,
             AlarmState(dataStore()),
+            Notifier(application, settings, clock, zone, application.resources),
         )
+    }
 
     private fun dataStore() = PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("${UUID.randomUUID()}.preferences_pb") })
 

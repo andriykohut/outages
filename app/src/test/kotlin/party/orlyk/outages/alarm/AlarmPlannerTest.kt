@@ -46,8 +46,11 @@ class AlarmPlannerTest {
     }
 
     @Test
-    fun pastHeadsUpSkipped() {
-        assertEquals(emptyList(), AlarmPlanner.headsUps(Instant.parse("2026-12-16T14:10:00Z"), days(HOME_TODAY)))
+    fun headsUpThatCameDueIsKeptUntilItsOutageStarts() {
+        val due = AlarmPlanner.headsUps(Instant.parse("2026-12-16T14:29:59Z"), days(HOME_TODAY))
+
+        assertEquals(listOf(Instant.parse("2026-12-16T14:00:00Z")), due.map { it.at })
+        assertEquals(emptyList(), AlarmPlanner.headsUps(Instant.parse("2026-12-16T14:30:00Z"), days(HOME_TODAY)))
     }
 
     @Test
@@ -72,17 +75,6 @@ class AlarmPlannerTest {
             listOf("2026-12-16T14:00:00Z", "2026-12-17T01:00:00Z", "2026-12-17T11:30:00Z").map(Instant::parse),
             headsUps.map { it.at },
         )
-    }
-
-    @Test
-    fun headsUpThatCameDueAndNotStartedIsKeptUntilHandled() {
-        val at = Instant.parse("2026-12-16T14:00:00Z")
-        val seenAt = Instant.parse("2026-12-16T14:01:00Z")
-        val handledBefore = Instant.parse("2026-12-16T13:56:00Z")
-
-        assertEquals(listOf(at), AlarmPlanner.headsUps(seenAt, days(HOME_TODAY), handledBefore).map { it.at })
-        assertEquals(emptyList(), AlarmPlanner.headsUps(seenAt, days(HOME_TODAY), handledUntil = at))
-        assertEquals(emptyList(), AlarmPlanner.headsUps(Instant.parse("2026-12-16T14:30:00Z"), days(HOME_TODAY), handledBefore))
     }
 
     @Test
@@ -191,15 +183,15 @@ class AlarmPlannerTest {
     }
 
     @Test
-    fun lateAlertIsKeptForHalfAnHourUntilHandled() {
+    fun lateAlertIsKeptForAnHourAndFiveMinutesUntilHandled() {
         val handledBefore = Instant.parse("2026-12-16T17:00:00Z")
         val end = Instant.parse("2026-12-16T18:00:00Z")
 
         assertEquals(
             listOf(end),
-            AlarmPlanner.powerBacks(Instant.parse("2026-12-16T18:30:00Z"), lit(HOME_TODAY), handledBefore).map { it.at },
+            AlarmPlanner.powerBacks(Instant.parse("2026-12-16T19:05:00Z"), lit(HOME_TODAY), handledBefore).map { it.at },
         )
-        assertEquals(emptyList(), AlarmPlanner.powerBacks(Instant.parse("2026-12-16T18:30:01Z"), lit(HOME_TODAY), handledBefore))
+        assertEquals(emptyList(), AlarmPlanner.powerBacks(Instant.parse("2026-12-16T19:05:01Z"), lit(HOME_TODAY), handledBefore))
         assertEquals(emptyList(), AlarmPlanner.powerBacks(Instant.parse("2026-12-16T18:05:00Z"), lit(HOME_TODAY), handledUntil = end))
     }
 

@@ -102,6 +102,12 @@ class Notifier(
         resources.headsUpNotification(label(place), outage, Kyiv.today(clock)),
     )
 
+    /** Takes down the warning of an outage that was to start at the place [placeId] on [date], if one is shown. */
+    fun cancelHeadsUp(
+        placeId: Long,
+        date: LocalDate,
+    ) = NotificationManagerCompat.from(application).cancel(notificationId(KindHeadsUp, placeId, date))
+
     /**
      * Tells the user that, by the schedule, power has been back at [place] since [end]. A later one for the same place
      * and date replaces it.

@@ -19,6 +19,7 @@ import party.orlyk.outages.data.ChangeListener
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.SettingsStore
 import party.orlyk.outages.di.DeviceZone
+import party.orlyk.outages.notify.Notifier
 import party.orlyk.outages.ui.state.SystemPermissions
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -86,6 +87,7 @@ class AlarmScheduler(
     private val clock: Clock,
     private val zone: DeviceZone,
     private val state: AlarmState,
+    private val notifier: Notifier,
 ) : ChangeListener {
     private val alarms = application.getSystemService(AlarmManager::class.java)
 
@@ -99,9 +101,11 @@ class AlarmScheduler(
      * Setting an alarm replaces the one of the same kind.
      *
      * A heads-up, power-back alert or summary that came due but was not delivered yet is not ahead of [now] and is still
-     * set, for [now]: [AlarmState] tells which ones the receivers have handled. The first plan on a device records [now]
-     * as the instant up to which heads-ups and power-back alerts are handled, so that the ones that are past by then are
-     * not posted late.
+     * set, for [now]: [AlarmState] tells which ones the receivers have handled. The first plan on a device records the
+     * heads-ups and power-back alerts that are past by [now] as handled, so that they are not posted late.
+     *
+     * A heads-up that was posted for an outage that is not to come any more, because the schedule or the place changed,
+     * is taken down.
      *
      * It reads the places once, the settings once and the state once and makes no network call, so it is short
      * enough to run where the caller cannot be cancelled.
@@ -112,14 +116,35 @@ class AlarmScheduler(
             val days = places.placeDays(kyivDate(now))
             val exactAllowed = permissions.canScheduleExactAlarms()
             val handled = state.read(now)
-            val handledUntil = handled.headsUpsHandledUntil ?: now.also { state.advanceHeadsUps(it) }
-            arm(AlarmKind.HEADS_UP, AlarmPlanner.headsUps(now, days, handledUntil).firstOrNull()?.at, now, exactAllowed)
+            val headsUps = AlarmPlanner.headsUps(now, days)
+            val handledHeadsUps = handled.headsUps ?: state.claimHeadsUps(headsUps.filter { it.at <= now }, now).map { it.key }.toSet()
+            withdraw(handledHeadsUps, headsUps)
+            arm(AlarmKind.HEADS_UP, headsUps.firstOrNull { it.key !in handledHeadsUps }?.at, now, exactAllowed)
             val powerBacksHandledUntil = handled.powerBacksHandledUntil ?: now.also { state.advancePowerBacks(it) }
             arm(AlarmKind.POWER_BACK, AlarmPlanner.powerBacks(now, days, powerBacksHandledUntil).firstOrNull()?.at, now, exactAllowed)
             val summary = AlarmPlanner.nextSummary(now, settings.current(), zone.current(), handled.lastSummaryDate)
             arm(AlarmKind.SUMMARY, summary, now, exactAllowed)
             arm(AlarmKind.TRANSITION, AlarmPlanner.nextTransition(now, days), now, exactAllowed)
         }
+
+    /**
+     * Takes down the notifications of the [handled] heads-ups that are not among [headsUps]. The outages of a place that
+     * start on the same date share one notification, which stays while any of them is still to come.
+     */
+    private suspend fun withdraw(
+        handled: Set<HeadsUpKey>,
+        headsUps: List<HeadsUp>,
+    ) {
+        val toCome = headsUps.mapTo(mutableSetOf()) { it.key }
+        val (standing, gone) = handled.partition { it in toCome }
+        if (gone.isEmpty()) return
+        state.forgetHeadsUps(gone.toSet())
+        val shared = standing.map { it.placeId to it.start.date }
+        gone
+            .map { it.placeId to it.start.date }
+            .filter { it !in shared }
+            .forEach { (placeId, date) -> notifier.cancelHeadsUp(placeId, date) }
+    }
 
     /**
      * Sets the alarm of [kind] to go off at [dueAt], or at [now] when [dueAt] has passed. The intent keeps [dueAt]

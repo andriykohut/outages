@@ -5,24 +5,27 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.Named
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.toInstant
+import party.orlyk.outages.core.model.Kyiv
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 /**
- * What the alarms have already announced. [headsUpsHandledUntil] is the instant up to which the heads-ups that came
- * due have been posted or passed over, and [powerBacksHandledUntil] the same for the power-back alerts; each is null
- * until the first plan. A heads-up that is posted early is handled up to its due instant, so [headsUpsHandledUntil] can
- * be up to [AlarmPlanner.EarliestStage] ahead of the clock. [lastSummaryDate] is the date, in the device zone, of the
- * last morning summary that was posted or passed over, and is null until one was.
+ * What the alarms have already announced. [headsUps] are the heads-ups that have been posted or passed over and whose
+ * outage has not started, and [powerBacksHandledUntil] is the instant up to which the power-back alerts that
+ * came due have been; each is null until the first plan. [lastSummaryDate] is the date, in the device zone, of the last
+ * morning summary that was posted or passed over, and is null until one was.
  */
 data class HandledAlarms(
-    val headsUpsHandledUntil: Instant?,
+    val headsUps: Set<HeadsUpKey>?,
     val lastSummaryDate: LocalDate?,
     val powerBacksHandledUntil: Instant?,
 )
@@ -37,45 +40,80 @@ data class HandledAlarms(
 class AlarmState(
     @Named("alarmState") private val dataStore: DataStore<Preferences>,
 ) {
-    /** What has been handled by [now]. An instant that was recorded while the device's clock was ahead reads as null. */
+    /** What has been handled by [now]. What was recorded while the device's clock was ahead counts as not handled. */
     suspend fun read(now: Instant): HandledAlarms {
         val preferences = dataStore.data.first()
         return HandledAlarms(
-            headsUpsHandledUntil = preferences.handledUntil(HeadsUpsHandledUntil, now + AlarmPlanner.EarliestStage),
+            headsUps = preferences[HeadsUps]?.let { entries -> entries.standing(now).mapTo(mutableSetOf()) { it.key } },
             lastSummaryDate = preferences[LastSummaryDate]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
-            powerBacksHandledUntil = preferences.handledUntil(PowerBacksHandledUntil, now),
+            powerBacksHandledUntil = preferences.powerBacksHandledUntil(now),
         )
     }
 
     /**
-     * Records that the heads-ups due up to [until] are handled and returns what was recorded before, or null if nothing
-     * was. Two callers at about the same time never get the same answer for a moving record, so only one of them posts
-     * a heads-up that both would find due; the record does not move back for the one that is behind. A record from a
+     * Records at [now] that [due] are handled, and returns those of them that were not handled before. Of two callers at
+     * about the same time only one gets a heads-up that both find due, so only one of them posts it.
+     */
+    suspend fun claimHeadsUps(
+        due: List<HeadsUp>,
+        now: Instant,
+    ): List<HeadsUp> {
+        var claimed = emptyList<HeadsUp>()
+        dataStore.edit { preferences ->
+            val standing = preferences[HeadsUps].orEmpty().standing(now)
+            val handled = standing.mapTo(mutableSetOf()) { it.key }
+            claimed = due.filter { it.key !in handled }
+            preferences[HeadsUps] = (standing + claimed.map { HandledHeadsUp(it.key, now) }).mapTo(mutableSetOf()) { it.encoded() }
+        }
+        return claimed
+    }
+
+    /** Forgets that [keys] were handled, so that a heads-up for the same start is due again if its outage comes back. */
+    suspend fun forgetHeadsUps(keys: Set<HeadsUpKey>) {
+        dataStore.edit { preferences ->
+            preferences[HeadsUps] = preferences[HeadsUps].orEmpty().filterTo(mutableSetOf()) { HandledHeadsUp.decode(it)?.key !in keys }
+        }
+    }
+
+    /**
+     * Records that the power-back alerts due up to [until] are handled and returns what was recorded before, or null if
+     * nothing was. Two callers at about the same time never get the same answer for a moving record, so only one of them
+     * posts an alert that both would find due; the record does not move back for the one that is behind. A record from a
      * clock that was ahead is replaced, and counts as none.
      */
-    suspend fun advanceHeadsUps(until: Instant): Instant? = advance(HeadsUpsHandledUntil, until, until + AlarmPlanner.EarliestStage)
-
-    /** Records that the power-back alerts due up to [until] are handled, as [advanceHeadsUps] does for heads-ups. */
-    suspend fun advancePowerBacks(until: Instant): Instant? = advance(PowerBacksHandledUntil, until, until)
-
-    private suspend fun advance(
-        key: Preferences.Key<Long>,
-        until: Instant,
-        latest: Instant,
-    ): Instant? {
+    suspend fun advancePowerBacks(until: Instant): Instant? {
         var before: Instant? = null
         dataStore.edit { preferences ->
-            before = preferences.handledUntil(key, latest)
-            preferences[key] = maxOf(before ?: until, until).toEpochMilliseconds()
+            before = preferences.powerBacksHandledUntil(until)
+            preferences[PowerBacksHandledUntil] = maxOf(before ?: until, until).toEpochMilliseconds()
         }
         return before
     }
 
-    /** The instant under [key], or null when there is none or it is after [latest], which only a wrong clock records. */
-    private fun Preferences.handledUntil(
-        key: Preferences.Key<Long>,
-        latest: Instant,
-    ): Instant? = this[key]?.let(Instant::fromEpochMilliseconds)?.takeIf { it <= latest + ConcurrentCallers }
+    private fun Preferences.powerBacksHandledUntil(now: Instant): Instant? =
+        this[PowerBacksHandledUntil]?.let(Instant::fromEpochMilliseconds)?.takeIf { it <= now + ConcurrentCallers }
+
+    /** The entries that count at [now]: not recorded by a clock that was ahead, and about an outage that has not started. */
+    private fun Set<String>.standing(now: Instant): List<HandledHeadsUp> =
+        mapNotNull(HandledHeadsUp::decode)
+            .filter { it.at <= now + ConcurrentCallers && it.key.start.toInstant(Kyiv.zone) > now }
+
+    /** The heads-up [key], handled at the instant [at] by the device's clock. */
+    private class HandledHeadsUp(
+        val key: HeadsUpKey,
+        val at: Instant,
+    ) {
+        fun encoded(): String = "${key.placeId} ${key.start} ${at.toEpochMilliseconds()}"
+
+        companion object {
+            /** The entry that [encoded] wrote as [text], or null when [text] is not one. */
+            fun decode(text: String): HandledHeadsUp? =
+                runCatching {
+                    val (placeId, start, at) = text.split(' ')
+                    HandledHeadsUp(HeadsUpKey(placeId.toLong(), LocalDateTime.parse(start)), Instant.fromEpochMilliseconds(at.toLong()))
+                }.getOrNull()
+        }
+    }
 
     /** Records that the summary of [date] is handled. */
     suspend fun recordSummary(date: LocalDate) {
@@ -85,7 +123,7 @@ class AlarmState(
     private companion object {
         /** How far apart the clock readings of two callers at about the same time can be. */
         val ConcurrentCallers = 1.minutes
-        val HeadsUpsHandledUntil = longPreferencesKey("headsUpsHandledUntil")
+        val HeadsUps = stringSetPreferencesKey("headsUps")
         val LastSummaryDate = stringPreferencesKey("lastSummaryDate")
         val PowerBacksHandledUntil = longPreferencesKey("powerBacksHandledUntil")
     }

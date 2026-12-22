@@ -3,15 +3,21 @@ package party.orlyk.outages.alarm
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.toInstant
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.di.preferencesDataStore
+import party.orlyk.outages.status.Outage
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -23,58 +29,117 @@ class AlarmStateTest {
 
     private fun state() = AlarmState(PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("t.preferences_pb") }))
 
+    /** The heads-up of the outage at the place [placeId] that starts at [start] on 17 December in Kyiv, due 30 minutes before. */
+    private fun headsUp(
+        placeId: Long,
+        start: LocalTime = LocalTime(3, 30),
+    ): HeadsUp {
+        val outage = Outage(LocalDateTime(LocalDate(2026, 12, 17), start), LocalDateTime(2026, 12, 17, 23, 0))
+        return HeadsUp(placeId, outage.start.toInstant(Kyiv.zone) - 30.minutes, outage)
+    }
+
+    private suspend fun AlarmState.handledHeadsUps(at: Instant = now) = read(at).headsUps
+
     @Test
     fun nothingIsHandledToStartWith() =
         runTest {
-            assertEquals(
-                HandledAlarms(headsUpsHandledUntil = null, lastSummaryDate = null, powerBacksHandledUntil = null),
-                state().read(now),
-            )
+            assertEquals(HandledAlarms(headsUps = null, lastSummaryDate = null, powerBacksHandledUntil = null), state().read(now))
         }
 
     @Test
-    fun handledHeadsUpsDoNotMoveBackForACallerThatIsBehind() =
+    fun aPlanThatFindsNothingDueIsRecordedToo() =
         runTest {
             val state = state()
 
-            assertNull(state.advanceHeadsUps(Instant.parse("2026-12-16T14:00:08Z")))
-            assertEquals(Instant.parse("2026-12-16T14:00:08Z"), state.advanceHeadsUps(Instant.parse("2026-12-16T14:00:00Z")))
-            assertEquals(Instant.parse("2026-12-16T14:00:08Z"), state.read(now).headsUpsHandledUntil)
+            state.claimHeadsUps(emptyList(), now)
+
+            assertEquals(emptySet(), state.handledHeadsUps())
+        }
+
+    @Test
+    fun aHeadsUpIsClaimedOnce() =
+        runTest {
+            val state = state()
+            val home = headsUp(placeId = 1)
+            val work = headsUp(placeId = 2)
+            val later = headsUp(placeId = 1, start = LocalTime(14, 0))
+
+            assertEquals(listOf(home), state.claimHeadsUps(listOf(home), now))
+            assertEquals(listOf(work, later), state.claimHeadsUps(listOf(home, work, later), now))
+            assertEquals(emptyList(), state.claimHeadsUps(listOf(home, work, later), now))
+            assertEquals(setOf(home.key, work.key, later.key), state.handledHeadsUps())
+        }
+
+    /** A longer lead or a later end does not make it another outage. */
+    @Test
+    fun aClaimedHeadsUpStaysClaimedWhenItsLeadOrEndChanges() =
+        runTest {
+            val state = state()
+            val headsUp = headsUp(placeId = 1)
+            state.claimHeadsUps(listOf(headsUp), now)
+
+            val changed =
+                headsUp.copy(
+                    at = headsUp.at - 30.minutes,
+                    outage = headsUp.outage.copy(end = LocalDateTime(2026, 12, 17, 23, 30)),
+                )
+
+            assertEquals(emptyList(), state.claimHeadsUps(listOf(changed), now))
         }
 
     @Test
     fun aRecordFromAClockThatWasAheadCountsAsNone() =
         runTest {
             val state = state()
-            state.advanceHeadsUps(now + 7.days)
+            val headsUp = headsUp(placeId = 1)
+            state.claimHeadsUps(listOf(headsUp), now + 2.hours)
 
-            assertNull(state.read(now).headsUpsHandledUntil)
-            assertNull(state.advanceHeadsUps(now))
-            assertEquals(now, state.read(now).headsUpsHandledUntil)
+            assertEquals(emptySet(), state.handledHeadsUps())
+            assertEquals(listOf(headsUp), state.claimHeadsUps(listOf(headsUp), now))
+            assertEquals(setOf(headsUp.key), state.handledHeadsUps())
         }
 
-    /** A heads-up that is posted before it is due is handled up to its due instant, which is still ahead of the clock. */
     @Test
-    fun onlyHeadsUpsAreHandledAheadOfTheClock() =
+    fun aHeadsUpIsForgottenWhenItsOutageStartsOrOnRequest() =
         runTest {
             val state = state()
-            state.advanceHeadsUps(now + 65.minutes)
+            val first = headsUp(placeId = 1)
+            val second = headsUp(placeId = 1, start = LocalTime(14, 0))
+            state.claimHeadsUps(listOf(first, second), now)
+
+            assertEquals(setOf(second.key), state.handledHeadsUps(at = Instant.parse("2026-12-17T01:30:00Z")))
+            state.forgetHeadsUps(setOf(second.key))
+            assertEquals(setOf(first.key), state.handledHeadsUps())
+        }
+
+    @Test
+    fun aMalformedHeadsUpIsLeftOut() =
+        runTest {
+            val dataStore = PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("bad.preferences_pb") })
+            dataStore.edit { it[stringSetPreferencesKey("headsUps")] = setOf("", "1 noon 5", "x 2026-12-17T03:30 5", "1 2026-12-17T03:30") }
+
+            assertEquals(emptySet(), AlarmState(dataStore).handledHeadsUps())
+        }
+
+    @Test
+    fun handledPowerBacksDoNotMoveBackForACallerThatIsBehind() =
+        runTest {
+            val state = state()
+
+            assertNull(state.advancePowerBacks(Instant.parse("2026-12-16T14:00:08Z")))
+            assertEquals(Instant.parse("2026-12-16T14:00:08Z"), state.advancePowerBacks(Instant.parse("2026-12-16T14:00:00Z")))
+            assertEquals(Instant.parse("2026-12-16T14:00:08Z"), state.read(now).powerBacksHandledUntil)
+        }
+
+    @Test
+    fun handledPowerBacksOfAClockThatWasAheadCountAsNone() =
+        runTest {
+            val state = state()
             state.advancePowerBacks(now + 65.minutes)
 
-            assertEquals(now + 65.minutes, state.read(now).headsUpsHandledUntil)
             assertNull(state.read(now).powerBacksHandledUntil)
-        }
-
-    @Test
-    fun powerBacksAreHandledApartFromHeadsUps() =
-        runTest {
-            val state = state()
-            state.advanceHeadsUps(Instant.parse("2026-12-16T19:00:00Z"))
-
-            assertNull(state.advancePowerBacks(Instant.parse("2026-12-16T18:00:00Z")))
-            assertEquals(Instant.parse("2026-12-16T18:00:00Z"), state.advancePowerBacks(Instant.parse("2026-12-16T18:30:00Z")))
-            assertEquals(Instant.parse("2026-12-16T18:30:00Z"), state.read(now).powerBacksHandledUntil)
-            assertEquals(Instant.parse("2026-12-16T19:00:00Z"), state.read(now).headsUpsHandledUntil)
+            assertNull(state.advancePowerBacks(now))
+            assertEquals(now, state.read(now).powerBacksHandledUntil)
         }
 
     @Test
@@ -103,6 +168,6 @@ class AlarmStateTest {
             file.writeBytes(byteArrayOf(0xFF.toByte(), 0x00, 0x7F, 0x42))
             val state = AlarmState(preferencesDataStore { file })
 
-            assertEquals(HandledAlarms(headsUpsHandledUntil = null, lastSummaryDate = null, powerBacksHandledUntil = null), state.read(now))
+            assertEquals(HandledAlarms(headsUps = null, lastSummaryDate = null, powerBacksHandledUntil = null), state.read(now))
         }
 }

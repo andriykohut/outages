@@ -113,6 +113,12 @@ class AlarmReceiverTest {
             }
         }
 
+    /** Stores a newer schedule of today for [groups] and plans again, as a refresh that finds one does. */
+    private fun republish(vararg groups: Pair<String, List<TimeRange>>) {
+        runBlocking { app.graph.scheduleStore.apply(version(today, LocalDateTime(2026, 12, 16, 15, 0), *groups).groupSchedules()) }
+        reschedule()
+    }
+
     private fun seedTomorrow() =
         runBlocking {
             val published = LocalDateTime(2026, 12, 16, 8, 0)
@@ -331,7 +337,9 @@ class AlarmReceiverTest {
                     .places()
                     .single()
             app.graph.placeRepository.update(place.copy(powerBackAlerts = true))
-            app.graph.alarmState.advanceHeadsUps(clock.now + 7.days)
+            val headsUps = AlarmPlanner.headsUps(clock.now, app.graph.placeRepository.placeDays(today))
+            assertEquals(1, headsUps.size)
+            app.graph.alarmState.claimHeadsUps(headsUps, clock.now + 7.days)
             app.graph.alarmState.advancePowerBacks(clock.now + 7.days)
         }
 
@@ -394,6 +402,79 @@ class AlarmReceiverTest {
         assertEquals(Instant.parse("2026-12-17T01:00:00Z"), dueAtOf(alarm(AlarmKind.HEADS_UP)!!))
     }
 
+    /** Work's outage moves to a start whose heads-up was due before the one of Home that has just been posted. */
+    @Test
+    fun warningOfOnePlaceDoesNotSilenceAnother() {
+        seed(Triple("Дім", "3.1", 30), Triple("Робота", "2.1", 30))
+        reschedule()
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = headsUpAt)
+        notifications.cancelAll()
+        clock.now = headsUpAt + 10.minutes
+
+        republish("2.1" to listOf(TimeRange(985, 1200)))
+        deliver(alarm(AlarmKind.HEADS_UP)!!.intent)
+
+        assertEquals(listOf("Робота · 2.1: світло вимкнуть о 16:25"), posted.map(::title))
+    }
+
+    @Test
+    fun warningOfACancelledOutageIsTakenDown() {
+        seed(Triple("Дім", "3.1", 30), Triple("Батьки", "3.2", 30))
+        republish("3.2" to HOME_TODAY)
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = headsUpAt)
+        assertEquals(2, posted.size)
+
+        republish("3.1" to listOf(TimeRange(360, 570)))
+
+        assertEquals(listOf("Батьки · 3.2: світло вимкнуть о 16:30"), posted.map(::title))
+    }
+
+    @Test
+    fun warningOfAMovedOutageGivesWayToTheNewOne() {
+        seed(Triple("Дім", "3.1", 30))
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = headsUpAt)
+        clock.now = headsUpAt + 5.minutes
+
+        republish("3.1" to listOf(TimeRange(1020, 1200)))
+
+        assertEquals(emptyList(), posted.map(::title))
+        val next = Instant.parse("2026-12-16T14:30:00Z")
+        assertEquals(next, alarm(AlarmKind.HEADS_UP)?.let(::dueAtOf))
+        fireAlarm(AlarmKind.HEADS_UP, next, at = next)
+        assertEquals(listOf("Дім · 3.1: світло вимкнуть о 17:00"), posted.map(::title))
+    }
+
+    @Test
+    fun warningStaysOnceItsOutageHasStarted() {
+        seed(Triple("Дім", "3.1", 30))
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = headsUpAt)
+        clock.now = headsUpAt + 40.minutes
+
+        republish("3.1" to listOf(TimeRange(360, 570)))
+
+        assertEquals(listOf("Дім · 3.1: світло вимкнуть о 16:30"), posted.map(::title))
+    }
+
+    /** The two outages share one notification, which shows the later of the two warnings. */
+    @Test
+    fun warningStaysWhileAnotherOutageOfItsPlaceAndDateIsStillToCome() {
+        runBlocking {
+            app.graph.scheduleStore.apply(
+                version(
+                    today,
+                    LocalDateTime(2026, 12, 16, 8, 0),
+                    "3.1" to listOf(TimeRange(990, 1020), TimeRange(1050, 1080)),
+                ).groupSchedules(),
+            )
+            app.graph.placeRepository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 120)
+        }
+        for (due in listOf("2026-12-16T12:30:00Z", "2026-12-16T13:30:00Z").map(Instant::parse)) fireAlarm(AlarmKind.HEADS_UP, due, at = due)
+
+        republish("3.1" to listOf(TimeRange(1050, 1080)))
+
+        assertEquals(listOf("Дім · 3.1: світло вимкнуть о 17:30"), posted.map(::title))
+    }
+
     @Test
     fun rescheduleAfterQuietEndKeepsTodaysSummary() {
         seed(Triple("Дім", "3.1", 30))
@@ -438,14 +519,13 @@ class AlarmReceiverTest {
 
         fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = headsUpAt)
 
-        assertEquals(
-            headsUpAt,
+        val handled =
             runBlocking {
                 app.graph.alarmState
                     .read(clock.now)
-                    .headsUpsHandledUntil
-            },
-        )
+                    .headsUps
+            }
+        assertEquals(listOf(LocalDateTime(2026, 12, 16, 16, 30)), handled?.map { it.start })
         assertEquals(Instant.parse("2026-12-17T01:00:00Z"), dueAtOf(alarm(AlarmKind.HEADS_UP)!!), "the plan ran and moved on")
     }
 
