@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The surface of a medium or large widget with its rim, which holds its edge on a wallpaper of the surface's own
+    tone: a hairline ring, and just inside it a line of light along the top edge. Each layer covers all of the one
+    under it but its edge, so the ring is one dp wide all round and the light is a crescent that thins out down the
+    top corners. A widget cannot draw outside its cells, so the surface casts no shadow.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="26dp" />
+            <solid android:color="@color/widget_ring" />
+        </shape>
+    </item>
+    <item
+        android:bottom="1dp"
+        android:left="1dp"
+        android:right="1dp"
+        android:top="1dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="25dp" />
+            <solid android:color="@color/widget_top_light" />
+        </shape>
+    </item>
+    <item
+        android:bottom="1dp"
+        android:left="1dp"
+        android:right="1dp"
+        android:top="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="25dp" />
+            <solid android:color="@color/surface" />
+        </shape>
+    </item>
+</layer-list>

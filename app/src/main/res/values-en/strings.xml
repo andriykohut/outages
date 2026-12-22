@@ -16,6 +16,7 @@
     <string name="until_on">until %1$s</string>
     <string name="until_off">back at %1$s</string>
     <string name="time_tomorrow">%1$s tomorrow</string>
+    <string name="tomorrow">tomorrow</string>
     <string name="on_no_more">no more outages scheduled</string>
     <string name="remaining_hm">(%1$d h %2$d min left)</string>
     <string name="remaining_h">(%1$d h left)</string>

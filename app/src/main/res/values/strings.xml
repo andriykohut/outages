@@ -16,6 +16,7 @@
     <string name="until_on">до %1$s</string>
     <string name="until_off">повернеться о %1$s</string>
     <string name="time_tomorrow">%1$s завтра</string>
+    <string name="tomorrow">завтра</string>
     <string name="on_no_more">відключень за графіком більше немає</string>
     <string name="remaining_hm">(ще %1$d год %2$d хв)</string>
     <string name="remaining_h">(ще %1$d год)</string>

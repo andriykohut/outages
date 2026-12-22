@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The tokens of DarkColors that the widget picker's preview draws with. -->
+<!-- The rim of the place widget and the tokens of DarkColors that the widget picker's preview draws with. -->
 <resources>
+    <color name="widget_ring">#12FFFFFF</color>
+    <color name="widget_top_light">#373B42</color>
     <color name="widget_preview_ink">#E9EDF3</color>
     <color name="widget_preview_hair">#0E1014</color>
     <color name="widget_preview_hair_lip">#474D5A</color>

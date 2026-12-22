@@ -20,15 +20,16 @@ import kotlin.time.Instant
  * The status of a place as shown on a card, a widget or a notification.
  *
  * [until] is null only when the schedule is unknown; [remaining] is null when no next change is known; [compact] is the headline
- * with the time of the next change on one line. [next] is that time alone as [formatTime] writes it, such as "16:30" or
- * "03:30 завтра", and null when no next change is known.
+ * with the time of the next change on one line. [nextTime] is that time alone as a clock shows it, such as "16:30", and
+ * [nextDay] names its day when that is not today, such as "завтра". Both are null when no next change is known.
  */
 data class StatusLines(
     val headline: String,
     val until: String?,
     val remaining: String?,
     val compact: String,
-    val next: String?,
+    val nextTime: String?,
+    val nextDay: String?,
 )
 
 /**
@@ -40,10 +41,22 @@ fun formatTime(
     today: LocalDate,
     res: Resources,
 ): String {
+    val (clock, later) = clockAndDay(time, today)
+    return if (later) res.getString(R.string.time_tomorrow, clock) else clock
+}
+
+/**
+ * What a clock shows at [time], and whether the day of [time] comes after [today]. Midnight belongs to the day it
+ * ends, where it reads "24:00".
+ */
+private fun clockAndDay(
+    time: LocalDateTime,
+    today: LocalDate,
+): Pair<String, Boolean> {
     val endsPreviousDay = time.time == LocalTime(0, 0) && time.date > today
     val day = if (endsPreviousDay) time.date.minus(1, DateTimeUnit.DAY) else time.date
     val clock = if (endsPreviousDay) clockText(MinutesPerDay) else clockText(time.hour * 60 + time.minute)
-    return if (day > today) res.getString(R.string.time_tomorrow, clock) else clock
+    return clock to (day > today)
 }
 
 /** The text lines for [status] as of [now]. [StatusLines.remaining] counts real minutes until the next change, rounded up. */
@@ -57,33 +70,37 @@ fun Resources.statusLines(
             val until = status.until
             if (until == null) {
                 val headline = getString(R.string.status_on)
-                StatusLines(headline, getString(R.string.on_no_more), remaining = null, compact = headline, next = null)
+                StatusLines(headline, getString(R.string.on_no_more), remaining = null, compact = headline, nextTime = null, nextDay = null)
             } else {
                 val time = formatTime(until, today, this)
+                val (clock, later) = clockAndDay(until, today)
                 StatusLines(
                     headline = getString(R.string.status_on),
                     until = getString(R.string.until_on, time),
                     remaining = remainingText(until, now),
                     compact = getString(R.string.compact_on, time),
-                    next = time,
+                    nextTime = clock,
+                    nextDay = if (later) getString(R.string.tomorrow) else null,
                 )
             }
         }
 
         is PowerStatus.Off -> {
             val time = formatTime(status.until, today, this)
+            val (clock, later) = clockAndDay(status.until, today)
             StatusLines(
                 headline = getString(R.string.status_off),
                 until = getString(R.string.until_off, time),
                 remaining = remainingText(status.until, now),
                 compact = getString(R.string.compact_off, time),
-                next = time,
+                nextTime = clock,
+                nextDay = if (later) getString(R.string.tomorrow) else null,
             )
         }
 
         PowerStatus.Unknown -> {
             val headline = getString(R.string.status_unknown)
-            StatusLines(headline, until = null, remaining = null, compact = headline, next = null)
+            StatusLines(headline, until = null, remaining = null, compact = headline, nextTime = null, nextDay = null)
         }
     }
 }

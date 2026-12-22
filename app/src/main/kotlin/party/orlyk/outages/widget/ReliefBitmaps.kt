@@ -23,7 +23,6 @@ private val LampHot = Color(0xFFFFE9A6)
 private val LampRim = Color(0xFFDE9210)
 private val LampGlow = Color(0xD9F6AA28)
 
-private val LampWell = 24.dp
 private val Lamp = 12.dp
 private val LampGlowBlur = 9.dp
 private val RingStroke = 1.5.dp
@@ -35,15 +34,21 @@ private val WellRadius = 12.dp
  * whatever is sunk into its surface is drawn here with the measures of the app's components.
  */
 internal object ReliefBitmaps {
-    /**
-     * The side of [lamp]: the 24 dp well of the app's pilot lamp, as tall as the row it stands in. The glow of a lit
-     * lamp is cut at the well's edge, where it has faded to about a twentieth of its strength.
-     */
-    val LampSize: Dp = LampWell
+    /** The well of the app's pilot lamp. */
+    val LampWell: Dp = 24.dp
 
     /**
-     * The pilot lamp in its well on a transparent square of [LampSize]: glowing amber when [lit], and an empty ring
-     * when not, so that the two differ in shape as well as in colour.
+     * How far the bitmap of [lamp] reaches past the well on every side. The glow of a lit lamp spills over the edge
+     * of the well and fades out within this margin.
+     */
+    val LampHalo: Dp = 4.dp
+
+    /** The side of [lamp]. */
+    val LampSize: Dp = LampWell + LampHalo * 2
+
+    /**
+     * The pilot lamp in its well, in the middle of a transparent square of [LampSize]: glowing amber when [lit], and
+     * an empty ring when not, so that the two differ in shape as well as in colour.
      */
     fun lamp(
         lit: Boolean,

@@ -15,14 +15,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
-import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
@@ -75,23 +74,58 @@ import kotlin.math.roundToInt
 /** The id of the place a widget shows, in the widget's Glance state; the configuration activity sets it. */
 internal val PlaceIdKey = longPreferencesKey("placeId")
 
-private val Surface = ColorProvider(day = LightColors.bg, night = DarkColors.bg)
-private val Ink = ColorProvider(day = LightColors.ink, night = DarkColors.ink)
-private val Ink2 = ColorProvider(day = LightColors.ink2, night = DarkColors.ink2)
+internal val Ink = ColorProvider(day = LightColors.ink, night = DarkColors.ink)
+internal val Ink2 = ColorProvider(day = LightColors.ink2, night = DarkColors.ink2)
 
-/** The side padding of a medium or large widget, which sets how wide its day bars are drawn. */
+private val SmallStatus = StatusStyle(time = 19.sp, day = 12.sp, glyph = 16f / 19, gap = 6f / 19)
+private val LargerStatus = StatusStyle(time = 30.sp, day = 13.sp, glyph = 24f / 30, gap = 8f / 30)
+
+private val SmallNameSize = 12.sp
+private val HeaderSize = 13.sp
+private val LabelSize = 12.sp
+private val PlaceholderSize = 12.5.sp
+private val MessageSize = 13.sp
+
+/** The side padding of a small widget, and the least room it keeps above and below its lines. */
+private val SmallSidePadding = 16.dp
+private val SmallEdge = 4.dp
+
+/** The gap between the name and the status line of a small widget. */
+private val NameGap = 2.dp
+
+/** The paddings of a medium or large widget; the side padding sets how wide its day bars are drawn. */
 private val SidePadding = 20.dp
+private val TopPadding = 14.dp
+private val MediumBottomPadding = 10.dp
+private val LargeBottomPadding = 14.dp
 
-/** The placeholder well's height: one line of its text with 9 dp above and below. */
-private val WellHeight = 35.dp
+/** The room kept between a place's name and the lamp beside it. */
+private val LampGap = 8.dp
 
 /**
- * The home-screen widget of one saved place: its state and the time of the next change, and from the medium size up
- * the A2 scale of today, then of tomorrow. Which place it shows is kept in the widget's own state.
+ * The gaps above a day's label, above its bar, and above the well that stands in for a bar. The gap above a label is
+ * the least one: the room a widget has left over is added to it. The mockups' 14 dp there would keep the large layout
+ * from a widget as high as theirs, 249 dp, because the lines of a text view are higher than the mockups' lines.
+ */
+private val LabelGap = 8.dp
+private val BarGap = 13.dp
+private val WellGap = 8.dp
+
+/** The least gap between a day's label and its ranges in words. */
+private val RangesGap = 12.dp
+
+/** The placeholder well: its height around one line of text, and the padding of its text above and below, and at the sides. */
+private val WellHeight = 35.dp
+private val WellPadding = 9.dp
+private val WellSidePadding = 12.dp
+
+/**
+ * The home-screen widget of one saved place: its state and the time of the next change, and where there is room the
+ * A2 scale of today, then of tomorrow. Which place it shows is kept in the widget's own state.
  *
- * It is composed for the exact sizes the home screen reports, and [LocalSize] picks the layout by the breakpoints
- * [SMALL], [MEDIUM] and [LARGE]: the day bars are bitmaps drawn for the width they are shown at, and one drawn for a
- * responsive bucket would be stretched to the real width, hour labels and all.
+ * It is composed for the exact sizes the home screen reports, and shows the most that fits each of them at the user's
+ * font scale. The day bars are bitmaps drawn for the width they are shown at: one drawn for a responsive bucket
+ * would be stretched to the real width, hour labels and all.
  */
 class PlaceWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
@@ -111,24 +145,6 @@ class PlaceWidget : GlanceAppWidget() {
             PlaceWidgetContent(card)
         }
     }
-
-    /**
-     * The breakpoints of the layouts, from the cell sizes of Android's widget sizing guide (a Pixel 4 in portrait for
-     * widths and in landscape for heights, the smaller of each). Below [MEDIUM] the widget is small: text only.
-     */
-    companion object {
-        /** 2 × 1 cells. */
-        val SMALL = DpSize(130.dp, 51.dp)
-
-        /** 4 × 2 cells: today's bar joins the text. */
-        val MEDIUM = DpSize(276.dp, 117.dp)
-
-        /**
-         * 4 × 3 cells in portrait: tomorrow joins today. The large layout needs 256 dp, more than the 184 dp that
-         * three rows have in landscape, where the medium layout is shown instead.
-         */
-        val LARGE = DpSize(276.dp, 256.dp)
-    }
 }
 
 /**
@@ -143,28 +159,94 @@ private fun AppGraph.widgetCard(placeId: Long?): Flow<PlaceCard?> {
     }
 }
 
+/** The layouts of the widget, from the one that shows least. */
+private enum class Layout { Small, Medium, Large }
+
 /**
- * The whole widget for [card] at the size in [LocalSize]: small, medium or large by [PlaceWidget]'s breakpoints. A
- * null [card] is a place that is missing or was deleted, which says so. A tap opens the app on the place's screen,
- * or on the main screen when there is no place.
+ * The heights of the parts of a medium or large widget [width] wide inside its padding, at the user's font scale,
+ * where [status] is the room kept for the status line; and from them the heights that the two layouts need.
+ */
+private class Measures(
+    context: Context,
+    type: WidgetType,
+    width: Dp,
+    val status: Dp,
+) {
+    /** The row of the place's name and the lamp. */
+    val header: Dp = max(ReliefBitmaps.LampWell, type.lineHeight(HeaderSize))
+
+    /** A day's label with the gap above it. */
+    val label: Dp = LabelGap + type.lineHeight(LabelSize)
+
+    // A day takes the room of the tallest of its forms, a bar or either placeholder, so that the layout does not
+    // change when a schedule arrives or a day ends.
+    private val day =
+        listOf(R.string.today_unknown, R.string.tomorrow_unpublished)
+            .maxOf { WellGap + type.placeholder(context.getString(it), width).height }
+            .let { max(it, BarGap + DayBarBitmap.Height) }
+
+    val medium: Dp = TopPadding + header + status + day + MediumBottomPadding
+    val large: Dp = TopPadding + header + status + (label + day) * 2 + LargeBottomPadding
+}
+
+/** A placeholder set in its well: the [size] of its text and the [height] of the well. */
+private class Placeholder(
+    val size: TextUnit,
+    val height: Dp,
+)
+
+/**
+ * Sets the placeholder [words] in a well [width] wide: on one line while they stay comfortable there, and otherwise
+ * on two, smaller if they must be.
+ */
+private fun WidgetType.placeholder(
+    words: String,
+    width: Dp,
+): Placeholder {
+    val room = width - WellSidePadding * 2
+    val onOneLine = largest(PlaceholderSize) { wrapped(words, it, FontWeight.Normal, room).lines == 1 }
+    val size =
+        onOneLine?.takeIf { it.value >= PlaceholderSize.value * WidgetType.Comfortable }
+            ?: largest(PlaceholderSize) { wrapped(words, it, FontWeight.Normal, room).lines <= 2 }
+            ?: smallest
+    return Placeholder(size, max(WellHeight, wrapped(words, size, FontWeight.Normal, room).height + WellPadding * 2))
+}
+
+/**
+ * The whole widget at the size in [LocalSize]. It shows the most that fits without cutting anything: the name and
+ * the status alone, or with today's bar, or with today's and tomorrow's bars under their labels.
+ *
+ * A null [card] is a place that was deleted, which the widget says; a tap then opens the app. A tap on a card opens
+ * the app on the place's screen.
  */
 @Composable
 fun PlaceWidgetContent(card: PlaceCard?) {
     val size = LocalSize.current
     val context = LocalContext.current
-    val small = size.width < PlaceWidget.MEDIUM.width || size.height < PlaceWidget.MEDIUM.height
+    val type = WidgetType(context)
+    // The layout goes by the widest status line, not by the one at hand, so that it is the same all day.
+    val width = size.width - SidePadding * 2
+    val reserved = type.setStatus(widestStatus(context), LargerStatus, width, Dp.Infinity)
+    val measures = reserved?.takeIf { it.comfortable(LargerStatus) }?.let { Measures(context, type, width, it.height) }
+    val layout =
+        when {
+            measures == null || size.height < measures.medium -> Layout.Small
+            size.height < measures.large -> Layout.Medium
+            else -> Layout.Large
+        }
+    val small = layout == Layout.Small
     Box(
         GlanceModifier
             .fillMaxSize()
             .appWidgetBackground()
-            .background(Surface)
+            .background(ImageProvider(if (small) R.drawable.place_widget_surface_small else R.drawable.place_widget_surface))
             .cornerRadius(if (small) 24.dp else 26.dp)
             .clickable(actionStartActivity(openIntent(context, card))),
     ) {
         when {
-            card == null -> Deleted()
-            small -> Small(card)
-            else -> Larger(card, contentWidth = size.width - SidePadding * 2, large = size.height >= PlaceWidget.LARGE.height)
+            card == null -> Message(context.getString(R.string.widget_place_deleted), Ink2, FontWeight.Normal, size, type)
+            measures == null || small -> Small(card, size, type)
+            else -> Larger(card, size, type, measures, large = layout == Layout.Large)
         }
     }
 }
@@ -185,115 +267,147 @@ private fun openIntent(
     return intent
 }
 
+/** One line in the middle of a widget that has no place to show, set smaller where the widget is narrow or low. */
 @Composable
-private fun Deleted() {
-    Column(
-        GlanceModifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(LocalContext.current.getString(R.string.widget_place_deleted), style = text(13.sp, Ink2))
+private fun Message(
+    words: String,
+    color: androidx.glance.unit.ColorProvider,
+    weight: FontWeight,
+    size: DpSize,
+    type: WidgetType,
+) {
+    val fitted =
+        type.largest(MessageSize) {
+            type.width(words, it, weight) <= size.width - SmallSidePadding * 2 && type.lineHeight(it) <= size.height - SmallEdge * 2
+        }
+    Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(words, style = text(fitted ?: type.smallest, color, weight), maxLines = 1)
     }
 }
 
 /**
- * The name and group, and under them the state's glyph with the time of the next change. A state with no time, such as
- * «Графік невідомий», is set smaller so that it fits two cells.
+ * The name and group, and under them the status line. Where the two do not fit one above the other, the name gives
+ * way: the status line keeps a [comfortable][StatusSetting.comfortable] size if it can have one at all.
  */
 @Composable
-private fun Small(card: PlaceCard) {
+private fun Small(
+    card: PlaceCard,
+    size: DpSize,
+    type: WidgetType,
+) {
     val context = LocalContext.current
-    Column(GlanceModifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(context.getString(R.string.place_label, card.name, card.group), style = text(12.sp, Ink2, FontWeight.Medium), maxLines = 1)
-        val fontSize = if (card.lines.next != null) 19.sp else 14.sp
-        StatusLine(card, GlanceModifier.padding(top = 2.dp), glyphHeight = 16.dp, gap = 6.dp, fontSize = fontSize)
+    val words = card.statusWords(context)
+    val width = size.width - SmallSidePadding * 2
+    val height = size.height - SmallEdge * 2
+    val underName = type.setStatus(words, SmallStatus, width, height - type.lineHeight(SmallNameSize) - NameGap)
+    val alone = type.setStatus(words, SmallStatus, width, height)
+    val setting = listOfNotNull(underName, alone).preferred(SmallStatus) ?: StatusSetting(type.smallest, dayUnder = false, height)
+    Column(GlanceModifier.fillMaxSize().padding(horizontal = SmallSidePadding), verticalAlignment = Alignment.CenterVertically) {
+        if (setting === underName) {
+            Text(
+                context.getString(R.string.place_label, card.name, card.group),
+                GlanceModifier.padding(bottom = NameGap),
+                style = text(SmallNameSize, Ink2, FontWeight.Medium),
+                maxLines = 1,
+            )
+        }
+        StatusLine(words, SmallStatus, setting, type)
     }
 }
 
-/** The medium and the [large] widget: a header with the pilot lamp, the status line, then the days at the bottom. */
+/**
+ * The medium and the [large] widget: a header with the pilot lamp, the status line, then the days at the bottom. The
+ * room left over stands between them. A medium widget that is high enough names today and its ranges, as a large one
+ * does for both days.
+ */
 @Composable
 private fun Larger(
     card: PlaceCard,
-    contentWidth: Dp,
+    size: DpSize,
+    type: WidgetType,
+    measures: Measures,
     large: Boolean,
 ) {
     val context = LocalContext.current
-    Column(
-        GlanceModifier.fillMaxSize().padding(start = SidePadding, top = 14.dp, end = SidePadding, bottom = if (large) 14.dp else 10.dp),
-    ) {
-        Row(GlanceModifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+    val words = card.statusWords(context)
+    val width = size.width - SidePadding * 2
+    val lamp = card.status != PowerStatus.Unknown
+    val setting =
+        type.setStatus(words, LargerStatus, width, measures.status) ?: StatusSetting(type.smallest, dayUnder = false, measures.status)
+    val bottom = if (large) LargeBottomPadding else MediumBottomPadding
+    Column(GlanceModifier.fillMaxSize().padding(start = SidePadding, top = TopPadding, end = SidePadding, bottom = bottom)) {
+        Row(GlanceModifier.fillMaxWidth().height(measures.header), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 context.getString(R.string.place_label, card.name, card.group),
                 GlanceModifier.defaultWeight(),
-                style = text(13.sp, Ink, FontWeight.Medium),
+                style = text(HeaderSize, Ink, FontWeight.Medium),
                 maxLines = 1,
             )
-            if (card.status != PowerStatus.Unknown) Lamp(lit = card.status is PowerStatus.On)
+            if (lamp) Spacer(GlanceModifier.width(LampGap + ReliefBitmaps.LampWell))
         }
-        StatusLine(card, GlanceModifier, glyphHeight = 24.dp, gap = 8.dp, fontSize = 30.sp)
+        StatusLine(words, LargerStatus, setting, type)
         Spacer(GlanceModifier.defaultWeight())
         if (large) {
-            DaySection(context.getString(R.string.day_today), card.today, contentWidth)
-            DaySection(context.getString(R.string.day_tomorrow), card.tomorrow, contentWidth)
+            DayLabel(context.getString(R.string.day_today), card.today.rangesInWords(), width, type)
+            Day(card.today, width, type)
+            Spacer(GlanceModifier.defaultWeight())
+            DayLabel(context.getString(R.string.day_tomorrow), card.tomorrow.rangesInWords(), width, type)
+            Day(card.tomorrow, width, type)
         } else {
-            val ranges = card.today.ranges
-            if (ranges != null) DayBar(card.today, ranges, contentWidth) else UnknownDay(card.today.text, contentWidth)
-        }
-    }
-}
-
-/**
- * The glyph of the state and the time of the next change, such as «до 16:30». The glyph carries the state in words
- * for a screen reader. When no change is known the line is the state itself, and the glyph says nothing more; an
- * unknown state has no glyph.
- */
-@Composable
-private fun StatusLine(
-    card: PlaceCard,
-    modifier: GlanceModifier,
-    glyphHeight: Dp,
-    gap: Dp,
-    fontSize: TextUnit,
-) {
-    val context = LocalContext.current
-    val next = card.lines.next
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        val glyph =
-            when (card.status) {
-                is PowerStatus.On -> R.drawable.ic_widget_bolt
-                is PowerStatus.Off -> R.drawable.ic_widget_bolt_off
-                PowerStatus.Unknown -> null
+            val label = context.getString(R.string.day_today)
+            val ranges = card.today.rangesInWords()
+            if (ranges != null && size.height >= measures.medium + measures.label && type.rangesFit(label, ranges, width)) {
+                DayLabel(label, ranges, width, type)
             }
-        if (glyph != null) {
-            Image(
-                ImageProvider(glyph),
-                contentDescription = card.lines.headline.takeIf { next != null },
-                modifier = GlanceModifier.size(glyphHeight * BoltAspect, glyphHeight),
-                colorFilter = ColorFilter.tint(Ink),
-            )
-            Spacer(GlanceModifier.width(gap))
+            Day(card.today, width, type)
         }
-        val line = if (next != null) context.getString(R.string.widget_until, next) else card.lines.headline
-        Text(line, style = text(fontSize, Ink, FontWeight.Medium), maxLines = 1)
+    }
+    if (lamp) {
+        // The glow of a lit lamp spills over its well, and a row would cut it off there. So the lamp is laid over
+        // the widget, with its well where the header row leaves room for it.
+        val top = TopPadding + (measures.header - ReliefBitmaps.LampWell) / 2 - ReliefBitmaps.LampHalo
+        Box(
+            GlanceModifier.fillMaxSize().padding(top = top, end = SidePadding - ReliefBitmaps.LampHalo),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            Lamp(lit = card.status is PowerStatus.On)
+        }
     }
 }
 
-/** The bolt glyphs are drawn on a 14 × 20 grid. */
-private const val BoltAspect = 14f / 20f
+/** The ranges of this day in words, or null for a day whose schedule is unknown, which says so in place of its bar. */
+private fun DayView.rangesInWords(): String? = text.takeIf { ranges != null }
 
-/** A day's label with its ranges in words, then its bar, or its placeholder when the day is unknown. */
-@Composable
-private fun DaySection(
+/** Whether [ranges] in words fit on the line of the day's [label], [width] wide, whole. */
+private fun WidgetType.rangesFit(
     label: String,
+    ranges: String,
+    width: Dp,
+): Boolean = width(label, LabelSize, FontWeight.Medium) + RangesGap + width(ranges, LabelSize, FontWeight.Normal) <= width
+
+/** A day's [label], and at the end of its line the day's [ranges] in words when all of them fit there. */
+@Composable
+private fun DayLabel(
+    label: String,
+    ranges: String?,
+    width: Dp,
+    type: WidgetType,
+) {
+    Row(GlanceModifier.fillMaxWidth().padding(top = LabelGap)) {
+        Text(label, GlanceModifier.defaultWeight(), style = text(LabelSize, Ink, FontWeight.Medium), maxLines = 1)
+        if (ranges != null && type.rangesFit(label, ranges, width)) Text(ranges, style = text(LabelSize, Ink2), maxLines = 1)
+    }
+}
+
+/** The bar of [day], or its placeholder when the day's schedule is unknown. */
+@Composable
+private fun Day(
     day: DayView,
-    contentWidth: Dp,
+    width: Dp,
+    type: WidgetType,
 ) {
     val ranges = day.ranges
-    Row(GlanceModifier.fillMaxWidth().padding(top = 14.dp)) {
-        Text(label, GlanceModifier.defaultWeight(), style = text(12.sp, Ink, FontWeight.Medium), maxLines = 1)
-        if (ranges != null) Text(day.text, style = text(12.sp, Ink2), maxLines = 1)
-    }
-    if (ranges != null) DayBar(day, ranges, contentWidth) else UnknownDay(day.text, contentWidth)
+    if (ranges != null) DayBar(day, ranges, width) else UnknownDay(day.text, width, type)
 }
 
 /** The A2 scale of [day], 13 dp under what stands above it; a needle, when the day has one, rises into that gap. */
@@ -304,24 +418,26 @@ private fun DayBar(
     width: Dp,
 ) {
     val height = if (day.nowMinute != null) DayBarBitmap.HeightWithNeedle else DayBarBitmap.Height
-    Spacer(GlanceModifier.height(13.dp - (height - DayBarBitmap.Height)))
+    Spacer(GlanceModifier.height(BarGap - (height - DayBarBitmap.Height)))
     Drawn(GlanceModifier.fillMaxWidth().height(height), description = day.description) { colors, density ->
         DayBarBitmap.render(ranges, day.nowMinute, width.px(density), height.px(density), colors, density)
     }
 }
 
-/** The placeholder [text] of a day whose schedule is unknown, in a shallow well where its bar would be. */
+/** The placeholder [words] of a day whose schedule is unknown, in a shallow well where its bar would be. */
 @Composable
 private fun UnknownDay(
-    text: String,
+    words: String,
     width: Dp,
+    type: WidgetType,
 ) {
-    Spacer(GlanceModifier.height(8.dp))
-    Box(GlanceModifier.fillMaxWidth().height(WellHeight), contentAlignment = Alignment.CenterStart) {
+    val placeholder = type.placeholder(words, width)
+    Spacer(GlanceModifier.height(WellGap))
+    Box(GlanceModifier.fillMaxWidth().height(placeholder.height), contentAlignment = Alignment.CenterStart) {
         Drawn(GlanceModifier.fillMaxSize(), description = null) { colors, density ->
-            ReliefBitmaps.well(width.px(density), WellHeight.px(density), colors, density)
+            ReliefBitmaps.well(width.px(density), placeholder.height.px(density), colors, density)
         }
-        Text(text, GlanceModifier.padding(horizontal = 12.dp), style = text(12.5.sp, Ink2), maxLines = 1)
+        Text(words, GlanceModifier.padding(horizontal = WellSidePadding), style = text(placeholder.size, Ink2), maxLines = 2)
     }
 }
 
@@ -358,7 +474,7 @@ private fun Drawn(
 
 private fun Dp.px(density: Float): Int = (value * density).roundToInt()
 
-private fun text(
+internal fun text(
     size: TextUnit,
     color: androidx.glance.unit.ColorProvider,
     weight: FontWeight = FontWeight.Normal,

@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The tokens of LightColors that the widget picker's preview draws with; values-night has DarkColors'. -->
+<!--
+    What the home screen and the widget picker draw of the place widget from resources, in the light theme;
+    values-night has the dark one. The ring and the top light are the rim of the mockups' widgets, and the light is
+    already mixed with the surface, which it lies on. The rest are the tokens of LightColors that the picker's preview
+    draws with.
+-->
 <resources>
+    <color name="widget_ring">#0D1B2430</color>
+    <color name="widget_top_light">#FCFDFD</color>
     <color name="widget_preview_ink">#1B2430</color>
     <color name="widget_preview_hair">#9DA8B8</color>
     <color name="widget_preview_hair_lip">#FFFFFF</color>
