@@ -47,6 +47,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.xmlpull.v1.XmlPullParser
 import party.orlyk.outages.MainActivity
 import party.orlyk.outages.R
 import party.orlyk.outages.core.model.TimeRange
@@ -324,6 +325,29 @@ class PlaceWidgetTest {
             }
         }
         assertEquals(emptyList(), cuts)
+    }
+
+    @Test
+    fun placeholderOfTomorrowTakesTwoLinesInANarrowWidget() {
+        val size = DpSize(179.dp, 310.dp)
+        val placeholder = inflate(size, card()).also { it.layOut(size) }.textView("Графік на завтра ще не опубліковано")
+
+        // On one line the words would have to be under 9 dp. On two they give up half an sp of their 12.5.
+        assertEquals(2, placeholder.maxLines)
+        assertEquals(2, placeholder.lineCount)
+        assertEquals(12f, placeholder.textSize / context.resources.displayMetrics.density)
+    }
+
+    @Test
+    fun providerSetsNoLargestSize() {
+        val info = context.resources.getXml(R.xml.place_widget_info)
+        while (info.next() != XmlPullParser.START_TAG) Unit
+
+        // A home screen counts a largest size in its own cells. The sizing guide's four cells, 276 dp, are three of a
+        // Pixel's, so with that width the widget could not be four cells wide there.
+        for (attribute in listOf("maxResizeWidth", "maxResizeHeight")) {
+            assertEquals(null, info.getAttributeValue("http://schemas.android.com/apk/res/android", attribute), attribute)
+        }
     }
 
     @Test
