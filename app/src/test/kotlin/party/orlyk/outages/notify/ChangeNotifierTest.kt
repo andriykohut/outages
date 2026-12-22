@@ -296,6 +296,16 @@ class ChangeNotifierTest {
         }
 
     @Test
+    fun aPlaceAddedWhileTheClockWasAheadStillGetsNewSchedules() =
+        runTest {
+            addPlace(addedAt = Instant.parse("2027-01-16T12:05:00Z"))
+
+            changeNotifier.onChange(listOf(firstPublished(tomorrow, HOME_TOMORROW)))
+
+            assertEquals(1, posted.size)
+        }
+
+    @Test
     fun firstScheduleAfterDaysWithoutOneIsAnnounced() =
         runTest {
             addPlace()

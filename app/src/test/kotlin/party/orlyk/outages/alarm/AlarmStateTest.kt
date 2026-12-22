@@ -12,6 +12,7 @@ import party.orlyk.outages.di.preferencesDataStore
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 class AlarmStateTest {
@@ -50,6 +51,18 @@ class AlarmStateTest {
             assertNull(state.read(now).headsUpsHandledUntil)
             assertNull(state.advanceHeadsUps(now))
             assertEquals(now, state.read(now).headsUpsHandledUntil)
+        }
+
+    /** A heads-up that is posted before it is due is handled up to its due instant, which is still ahead of the clock. */
+    @Test
+    fun onlyHeadsUpsAreHandledAheadOfTheClock() =
+        runTest {
+            val state = state()
+            state.advanceHeadsUps(now + 65.minutes)
+            state.advancePowerBacks(now + 65.minutes)
+
+            assertEquals(now + 65.minutes, state.read(now).headsUpsHandledUntil)
+            assertNull(state.read(now).powerBacksHandledUntil)
         }
 
     @Test

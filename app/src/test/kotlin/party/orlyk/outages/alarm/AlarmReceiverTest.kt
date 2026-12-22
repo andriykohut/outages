@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -193,6 +194,31 @@ class AlarmReceiverTest {
         fireAlarm(AlarmKind.POWER_BACK, midnight, at = midnight + 2.seconds)
 
         assertEquals(listOf("Дім · 3.1: за графіком світло вже є"), posted.map(::title))
+    }
+
+    /** The one alarm that a seldom used app has for a heads-up is not followed by another in time, so the first to come warns. */
+    @Test
+    @Config(sdk = [34])
+    fun earlyFireWarnsOnceWhenTheAppIsSeldomUsed() {
+        ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        val usage = shadowOf(app.getSystemService(UsageStatsManager::class.java))
+        usage.setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_RARE)
+        seed(Triple("Дім", "3.1", 30))
+
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = headsUpAt - 65.minutes)
+
+        assertEquals(listOf("Дім · 3.1: світло вимкнуть о 16:30"), posted.map(::title))
+        assertNull(alarm(AlarmKind.HEADS_UP), "the outage was warned about and no other starts later")
+
+        // The notification moves the app to a bucket with stages, where the same heads-up must not be planned again.
+        notifications.cancelAll()
+        usage.setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_WORKING_SET)
+        clock.now = headsUpAt - 30.minutes
+        reschedule()
+        fireAlarm(AlarmKind.HEADS_UP, headsUpAt, at = headsUpAt)
+
+        assertEquals(emptyList(), posted.map(::title))
+        assertNull(alarm(AlarmKind.HEADS_UP))
     }
 
     @Test

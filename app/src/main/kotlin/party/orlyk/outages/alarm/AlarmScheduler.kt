@@ -70,9 +70,10 @@ internal fun alarmIntent(
  *
  * Heads-ups, power-back alerts and summaries are set exact and allowed in Doze when the user has granted the permission for exact alarms.
  * Without it they are set by [AlarmPlanner.inexactTrigger] in stages, which are re-planned by [AlarmReceiver] until the
- * alarm goes off at most about 4.5 minutes late. Where the system allows the app too few alarms for the stages, one is
- * set for the instant itself and can be up to an hour late. The transition is never exact and never wakes the device:
- * a widget that changes a few minutes late is no reason to run the battery down.
+ * alarm goes off at most about 4.5 minutes late. Where the system allows the app too few alarms for the stages, a
+ * heads-up is posted at its first stage, up to 65 minutes early, because one that is an hour late can come after the
+ * outage has started; the other kinds are set for the instant itself and can be up to an hour late. The transition is
+ * never exact and never wakes the device: a widget that changes a few minutes late is no reason to run the battery down.
  */
 @Inject
 @ContributesIntoSet(AppScope::class)
@@ -136,13 +137,17 @@ class AlarmScheduler(
         }
         val operation = PendingIntent.getBroadcast(application, kind.requestCode, alarmIntent(application, kind, dueAt), UpdateFlags)
         val target = maxOf(dueAt, now)
-        val staged = (if (hasAlarmsForStages(kind)) AlarmPlanner.inexactTrigger(now, target) else target).toEpochMilliseconds()
+        val early = kind == AlarmKind.HEADS_UP || hasAlarmsForStages(kind)
+        val staged = (if (early) AlarmPlanner.inexactTrigger(now, target) else target).toEpochMilliseconds()
         when {
             kind == AlarmKind.TRANSITION -> alarms.set(AlarmManager.RTC, staged, operation)
             exactAllowed -> setExact(target, operation)
             else -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, staged, operation)
         }
     }
+
+    /** Whether a heads-up alarm that goes off before its instant is the only one there will be, so it has to warn at once. */
+    fun warnsAtFirstStage(): Boolean = !permissions.canScheduleExactAlarms() && !hasAlarmsForStages(AlarmKind.HEADS_UP)
 
     /**
      * Whether the app may have the handful of alarms an hour that approaching one target in stages takes. Android limits

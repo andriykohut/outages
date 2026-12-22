@@ -23,11 +23,12 @@ private val BroadcastBudget = 8.seconds
  * Receives the alarms that [AlarmScheduler] sets, as [AlarmKind.EXTRA_KIND] and [AlarmKind.EXTRA_DUE_AT] describe them.
  *
  * An alarm that goes off before the instant it is for is a stage of the approach that [AlarmPlanner.inexactTrigger]
- * plans: nothing is announced, and the alarms are planned again. Otherwise a heads-up alarm warns of the outages
- * that have come due and have not started, a power-back alarm tells of the outages that have ended, a summary alarm
- * lists today's outages unless it is more than two hours late, and a transition alarm tells the change listeners to
- * redraw what shows the present. Each of them plans the next alarms afterwards, even when it fails to post, and
- * records what it handled in [AlarmState] first so that the plan does not set the same alarm again.
+ * plans: nothing is announced, and the alarms are planned again, except for a heads-up that has to warn at its first
+ * stage ([AlarmScheduler.warnsAtFirstStage]). Otherwise a heads-up alarm warns of the outages that have come due and
+ * have not started, a power-back alarm tells of the outages that have ended, a summary alarm lists today's outages
+ * unless it is more than two hours late, and a transition alarm tells the change listeners to redraw what shows the
+ * present. Each of them plans the next alarms afterwards, even when it fails to post, and records what it handled in
+ * [AlarmState] first so that the plan does not set the same alarm again.
  */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(
@@ -46,7 +47,8 @@ class AlarmReceiver : BroadcastReceiver() {
         dueAt: Instant,
     ) {
         val now = clock.now()
-        if (now < dueAt) {
+        val warnsEarly = kind == AlarmKind.HEADS_UP && alarmScheduler.warnsAtFirstStage()
+        if (now < dueAt && !warnsEarly) {
             alarmScheduler.reschedule()
             return
         }
@@ -59,23 +61,24 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     /**
-     * Warns of every outage whose heads-up came due after the last one that was handled, up to [now], and that has
-     * not started. The alarm can go off late, and the heads-up of another place that came due in the meantime has no
-     * alarm of its own. The handled instant moves to [now] before anything is posted, outside the `try`: a post that
-     * fails must not be tried again, and a record that cannot be written must not plan the same alarm for [now] again.
-     * [dueAt] stands in for the record of a device that has none.
+     * Warns of every outage whose heads-up came due after the last one that was handled, up to [now] or, for an alarm
+     * that is early, up to [dueAt], and that has not started. The alarm can go off late, and the heads-up of another
+     * place that came due in the meantime has no alarm of its own. The handled instant moves to the same end before
+     * anything is posted, outside the `try`: a post that fails must not be tried again, and a record that cannot be
+     * written must not plan the same alarm for [now] again. [dueAt] stands in for the record of a device that has none.
      */
     private suspend fun AppGraph.handleHeadsUps(
         dueAt: Instant,
         now: Instant,
     ) {
-        val handledUntil = alarmState.advanceHeadsUps(now) ?: (dueAt - 1.milliseconds)
+        val until = maxOf(now, dueAt)
+        val handledUntil = alarmState.advanceHeadsUps(until) ?: (dueAt - 1.milliseconds)
         try {
             val days = placeRepository.placeDays(kyivDate(now))
             val placesById = days.associate { it.place.id to it.place }
             AlarmPlanner
                 .headsUps(now, days, handledUntil)
-                .filter { it.at <= now }
+                .filter { it.at <= until }
                 .distinctBy { it.placeId to it.outage.start.date }
                 .forEach { notifier.postHeadsUp(placesById.getValue(it.placeId), it.outage) }
         } finally {

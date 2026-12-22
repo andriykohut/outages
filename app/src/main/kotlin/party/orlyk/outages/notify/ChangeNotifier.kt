@@ -24,7 +24,8 @@ fun futurePart(
  *
  * - A change to a past day is never announced, and a change to today only when the time that is still to come moved.
  * - A day's first schedule is announced to the places that were saved before it was published. One that was out already
- *   when the user added the place is no news: the first sync of a place announces nothing.
+ *   when the user added the place is no news: the first sync of a place announces nothing. A place whose saving time is
+ *   still to come was added while the device's clock was ahead, and counts as saved before.
  *
  * It only reads the places and posts, so it finishes in bounded time even where the caller cannot cancel it.
  */
@@ -37,7 +38,8 @@ class ChangeNotifier(
 ) : ChangeListener {
     override suspend fun onChange(changes: List<AppliedChange>) {
         if (changes.isEmpty()) return
-        val now = clock.now().toLocalDateTime(Kyiv.zone)
+        val instant = clock.now()
+        val now = instant.toLocalDateTime(Kyiv.zone)
         val nowMinute = now.hour * 60 + now.minute
         val alertPlaces = places.places().filter { it.changeAlerts }
         for (change in changes) {
@@ -53,7 +55,8 @@ class ChangeNotifier(
                     }
 
                     is AppliedChange.FirstPublished -> {
-                        if (schedule.date >= now.date && schedule.publishedAt.toInstant(Kyiv.zone) > place.createdAt) {
+                        val savedBefore = place.createdAt > instant || schedule.publishedAt.toInstant(Kyiv.zone) > place.createdAt
+                        if (schedule.date >= now.date && savedBefore) {
                             notifier.postPublished(place, schedule.date, schedule.ranges)
                         }
                     }

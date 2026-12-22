@@ -17,8 +17,9 @@ import kotlin.time.Instant
 /**
  * What the alarms have already announced. [headsUpsHandledUntil] is the instant up to which the heads-ups that came
  * due have been posted or passed over, and [powerBacksHandledUntil] the same for the power-back alerts; each is null
- * until the first plan. [lastSummaryDate] is the date, in the device zone, of the last morning summary that was posted
- * or passed over, and is null until one was.
+ * until the first plan. A heads-up that is posted early is handled up to its due instant, so [headsUpsHandledUntil] can
+ * be up to [AlarmPlanner.EarliestStage] ahead of the clock. [lastSummaryDate] is the date, in the device zone, of the
+ * last morning summary that was posted or passed over, and is null until one was.
  */
 data class HandledAlarms(
     val headsUpsHandledUntil: Instant?,
@@ -40,7 +41,7 @@ class AlarmState(
     suspend fun read(now: Instant): HandledAlarms {
         val preferences = dataStore.data.first()
         return HandledAlarms(
-            headsUpsHandledUntil = preferences.handledUntil(HeadsUpsHandledUntil, now),
+            headsUpsHandledUntil = preferences.handledUntil(HeadsUpsHandledUntil, now + AlarmPlanner.EarliestStage),
             lastSummaryDate = preferences[LastSummaryDate]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             powerBacksHandledUntil = preferences.handledUntil(PowerBacksHandledUntil, now),
         )
@@ -52,27 +53,29 @@ class AlarmState(
      * a heads-up that both would find due; the record does not move back for the one that is behind. A record from a
      * clock that was ahead is replaced, and counts as none.
      */
-    suspend fun advanceHeadsUps(until: Instant): Instant? = advance(HeadsUpsHandledUntil, until)
+    suspend fun advanceHeadsUps(until: Instant): Instant? = advance(HeadsUpsHandledUntil, until, until + AlarmPlanner.EarliestStage)
 
     /** Records that the power-back alerts due up to [until] are handled, as [advanceHeadsUps] does for heads-ups. */
-    suspend fun advancePowerBacks(until: Instant): Instant? = advance(PowerBacksHandledUntil, until)
+    suspend fun advancePowerBacks(until: Instant): Instant? = advance(PowerBacksHandledUntil, until, until)
 
     private suspend fun advance(
         key: Preferences.Key<Long>,
         until: Instant,
+        latest: Instant,
     ): Instant? {
         var before: Instant? = null
         dataStore.edit { preferences ->
-            before = preferences.handledUntil(key, until)
+            before = preferences.handledUntil(key, latest)
             preferences[key] = maxOf(before ?: until, until).toEpochMilliseconds()
         }
         return before
     }
 
+    /** The instant under [key], or null when there is none or it is after [latest], which only a wrong clock records. */
     private fun Preferences.handledUntil(
         key: Preferences.Key<Long>,
-        now: Instant,
-    ): Instant? = this[key]?.let(Instant::fromEpochMilliseconds)?.takeIf { it <= now + ConcurrentCallers }
+        latest: Instant,
+    ): Instant? = this[key]?.let(Instant::fromEpochMilliseconds)?.takeIf { it <= latest + ConcurrentCallers }
 
     /** Records that the summary of [date] is handled. */
     suspend fun recordSummary(date: LocalDate) {
@@ -80,7 +83,7 @@ class AlarmState(
     }
 
     private companion object {
-        /** How far apart the clock readings of two callers at about the same time can be; a record further ahead is from a wrong clock. */
+        /** How far apart the clock readings of two callers at about the same time can be. */
         val ConcurrentCallers = 1.minutes
         val HeadsUpsHandledUntil = longPreferencesKey("headsUpsHandledUntil")
         val LastSummaryDate = stringPreferencesKey("lastSummaryDate")

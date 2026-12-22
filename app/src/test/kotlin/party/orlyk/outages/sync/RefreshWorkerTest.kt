@@ -6,13 +6,16 @@ import android.app.Application
 import android.content.Context
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
 import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkManager
+import androidx.work.Worker
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.impl.WorkManagerImpl
+import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
@@ -89,8 +92,8 @@ class RefreshWorkerTest {
         WorkManagerImpl.setDelegate(null)
     }
 
-    private fun startWorkManager(): WorkManager {
-        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+    private fun startWorkManager(configuration: Configuration = Configuration.Builder().build()): WorkManager {
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, configuration)
         workManager = WorkManagerImpl.getInstance(context)
         return WorkManager.getInstance(context)
     }
@@ -326,5 +329,37 @@ class RefreshWorkerTest {
 
         val queued = workManager.getWorkInfosForUniqueWork("refresh-now").get().single()
         assertEquals(NetworkType.CONNECTED, queued.constraints.requiredNetworkType)
+    }
+
+    @Test
+    fun refreshSourceTellsTheWorkerWhichSource() {
+        val requested = mutableListOf<String?>()
+        val recording =
+            object : WorkerFactory() {
+                override fun createWorker(
+                    appContext: Context,
+                    workerClassName: String,
+                    workerParameters: WorkerParameters,
+                ): ListenableWorker {
+                    requested += workerParameters.inputData.getString(RefreshWorker.SourceId)
+                    return object : Worker(appContext, workerParameters) {
+                        override fun doWork() = Result.success()
+                    }
+                }
+            }
+        val workManager =
+            startWorkManager(
+                Configuration
+                    .Builder()
+                    .setWorkerFactory(recording)
+                    .setExecutor(SynchronousExecutor())
+                    .build(),
+            )
+
+        RefreshScheduler(context, PushAvailability { false }).refreshSource("loe")
+        val queued = workManager.getWorkInfosForUniqueWork("refresh-source-loe").get().single()
+        WorkManagerTestInitHelper.getTestDriver(context)!!.setAllConstraintsMet(queued.id)
+
+        assertEquals(listOf<String?>("loe"), requested)
     }
 }

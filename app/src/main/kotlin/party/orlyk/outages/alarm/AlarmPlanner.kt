@@ -49,6 +49,9 @@ internal val PowerBackWindow = 30.minutes
 object AlarmPlanner {
     private val Margin = 5.minutes
 
+    /** The longest that [inexactTrigger] asks for an alarm before its target. */
+    internal val EarliestStage = Margin + 1.hours
+
     /**
      * The warnings that have not been handled and whose outage has not started, earliest first and by place id among
      * equal instants: one per outage of each place, [place's lead][party.orlyk.outages.data.db.Place.headsUpMinutes]
@@ -145,7 +148,7 @@ object AlarmPlanner {
         val remaining = target - now
         if (remaining <= Margin + 1.minutes) return target
         val byRatio = now + (remaining - Margin) / 1.75
-        val byCap = target - Margin - 1.hours
+        val byCap = target - EarliestStage
         return maxOf(byRatio, byCap)
     }
 

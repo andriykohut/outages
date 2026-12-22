@@ -125,22 +125,32 @@ class AlarmSchedulerTest {
             assertTrue(alarms.none { it.windowLengthMs == ShadowAlarmManager.WINDOW_EXACT }, "no exact alarm without the permission")
         }
 
-    /** From the Frequent bucket down Android allows an app one or two alarms an hour, which the stages would use up. */
+    /**
+     * From the Frequent bucket down Android allows an app one or two alarms an hour, which the stages would use up, so a
+     * heads-up has one alarm, and the hour it may be late has to end before the heads-up is due.
+     */
     @Test
     @Config(sdk = [34])
-    fun noStagesWhenTheAppIsSeldomUsed() =
+    fun oneAlarmForEachKindWhenTheAppIsSeldomUsed() =
         runTest {
             ShadowAlarmManager.setCanScheduleExactAlarms(false)
             shadowOf(application.getSystemService(UsageStatsManager::class.java))
                 .setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_FREQUENT)
             homeWithTodaysSchedule()
+            places.update(places.places().single().copy(powerBackAlerts = true))
+            clock.now = Instant.parse("2026-12-16T07:00:00Z")
 
             scheduler.reschedule()
 
             val headsUp = alarm(AlarmKind.HEADS_UP)!!
-            assertEquals(headsUpAt.toEpochMilliseconds(), headsUp.triggerAtMs)
+            assertEquals(Instant.parse("2026-12-16T12:55:00Z").toEpochMilliseconds(), headsUp.triggerAtMs)
+            assertEquals(headsUpAt.toEpochMilliseconds(), headsUp.intent.getLongExtra(AlarmKind.EXTRA_DUE_AT, 0))
             assertEquals(AlarmManager.RTC_WAKEUP, headsUp.getType())
             assertTrue(headsUp.isAllowWhileIdle)
+            for (kind in listOf(AlarmKind.POWER_BACK, AlarmKind.SUMMARY, AlarmKind.TRANSITION)) {
+                val alarm = alarm(kind)!!
+                assertEquals(alarm.intent.getLongExtra(AlarmKind.EXTRA_DUE_AT, 0), alarm.triggerAtMs, "$kind cannot come early")
+            }
         }
 
     /** The transition serves the widgets, and an app with a widget is always in the Active bucket. */
