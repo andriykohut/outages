@@ -2,6 +2,8 @@ package party.orlyk.outages.widget
 
 import android.app.Activity
 import android.app.Application
+import android.appwidget.AppWidgetManager
+import android.content.Intent
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
@@ -137,6 +139,13 @@ class PlaceWidgetTest {
         }
 
     @Test
+    fun widgetWithoutAPlaceAsksForOne() =
+        widget(MediumSize, card = null, setup = Intent()) {
+            onNode(hasTextEqualTo("Оберіть місце")).assertExists()
+            onNode(hasTextEqualTo("Місце видалено")).assertDoesNotExist()
+        }
+
+    @Test
     fun offHasItsOwnGlyphAndWords() =
         widget(SmallSize, card(at = now + 4.hours)) {
             onNode(hasTextEqualTo("до 20:00")).assertExists()
@@ -245,6 +254,10 @@ class PlaceWidgetTest {
                         cuts += widget.cuts().map { "$language ×$fontScale, $state, ${size.width} × ${size.height}: $it" }
                     }
                 }
+                for (size in Sizes) {
+                    val widget = inflate(size, card = null, setup = Intent()).also { it.layOut(size) }
+                    cuts += widget.cuts().map { "$language ×$fontScale, no place, ${size.width} × ${size.height}: $it" }
+                }
             }
         }
         assertEquals(emptyList(), cuts)
@@ -270,6 +283,15 @@ class PlaceWidgetTest {
         val started = shadowOf(context).nextStartedActivity
         assertEquals(MainActivity::class.java.name, started.component?.className)
         assertEquals(false, started.hasExtra(MainActivity.EXTRA_PLACE_ID))
+    }
+
+    @Test
+    fun widgetWithoutAPlaceOpensItsSetup() {
+        inflate(MediumSize, card = null, setup = setupIntent(context, appWidgetId = 7)).firstClickable().performClick()
+
+        val started = shadowOf(context).nextStartedActivity
+        assertEquals(WidgetConfigActivity::class.java.name, started.component?.className)
+        assertEquals(7, started.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID))
     }
 
     @Test
@@ -303,6 +325,9 @@ class PlaceWidgetTest {
     fun widget_small_font200() = shoot("widget_small_font200", SmallSize, card(tomorrow = HOME_TOMORROW, at = evening), fontScale = 2f)
 
     @Test
+    fun widget_small_unset() = shoot("widget_small_unset", SmallSize, card = null, setup = Intent())
+
+    @Test
     fun widget_medium() = shoot("widget_medium", MediumSize, card())
 
     @Test
@@ -313,6 +338,9 @@ class PlaceWidgetTest {
 
     @Test
     fun widget_medium_deleted() = shoot("widget_medium_deleted", MediumSize, card = null)
+
+    @Test
+    fun widget_medium_unset() = shoot("widget_medium_unset", MediumSize, card = null, setup = Intent())
 
     @Test
     fun widget_medium_tomorrow() = shoot("widget_medium_tomorrow", MediumSize, card(tomorrow = HOME_TOMORROW, at = evening))
@@ -363,11 +391,12 @@ class PlaceWidgetTest {
     private fun widget(
         size: DpSize,
         card: PlaceCard?,
+        setup: Intent? = null,
         assertions: GlanceAppWidgetUnitTest.() -> Unit,
     ) = runGlanceAppWidgetUnitTest(timeout = 10.seconds) {
         setContext(context)
         setAppWidgetSize(size)
-        provideComposable { PlaceWidgetContent(card) }
+        provideComposable { PlaceWidgetContent(card, setup) }
         assertions()
     }
 
@@ -376,8 +405,9 @@ class PlaceWidgetTest {
         size: DpSize,
         card: PlaceCard?,
         parent: FrameLayout = FrameLayout(context),
+        setup: Intent? = null,
     ): View {
-        val views = runBlocking { GlanceRemoteViews().compose(context, size) { PlaceWidgetContent(card) } }.remoteViews
+        val views = runBlocking { GlanceRemoteViews().compose(context, size) { PlaceWidgetContent(card, setup) } }.remoteViews
         return views.apply(context, parent).also { parent.addView(it, px(size.width), px(size.height)) }
     }
 
@@ -459,6 +489,7 @@ class PlaceWidgetTest {
         size: DpSize,
         card: PlaceCard?,
         fontScale: Float = 1f,
+        setup: Intent? = null,
     ) {
         for ((theme, qualifier, wallpaper) in listOf(Triple("light", "notnight", LightWallpaper), Triple("dark", "night", DarkWallpaper))) {
             RuntimeEnvironment.setQualifiers("+$qualifier")
@@ -470,7 +501,7 @@ class PlaceWidgetTest {
                     setBackgroundColor(wallpaper)
                     setPadding(px(Margin), px(Margin), px(Margin), px(Margin))
                 }
-            inflate(size, card, screen)
+            inflate(size, card, screen, setup)
             activity.setContentView(screen, ViewGroup.LayoutParams(px(size.width + Margin * 2), px(size.height + Margin * 2)))
             shadowOf(activity.mainLooper).idle()
             screen.captureRoboImage("src/test/screenshots/${name}_$theme.png")

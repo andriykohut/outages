@@ -1,5 +1,6 @@
 package party.orlyk.outages.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -28,6 +29,7 @@ import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
@@ -137,12 +139,13 @@ class PlaceWidget : GlanceAppWidget() {
         val graph = (context.applicationContext as OutagesApp).graph
         val shownFirst = getAppWidgetState<Preferences>(context, id)[PlaceIdKey]
         val firstCard = graph.widgetCard(shownFirst).first()
+        val setup = setupIntent(context, GlanceAppWidgetManager(context).getAppWidgetId(id))
         provideContent {
             // update() and updateAll() do not run this function again while the session lives, so the card is
             // observed here: a choice in the configuration activity changes the state, and an edit changes the data.
             val placeId = currentState(PlaceIdKey)
             val card by remember(placeId) { graph.widgetCard(placeId) }.collectAsState(firstCard)
-            PlaceWidgetContent(card)
+            PlaceWidgetContent(card, setup.takeIf { placeId == null })
         }
     }
 }
@@ -216,11 +219,15 @@ private fun WidgetType.placeholder(
  * The whole widget at the size in [LocalSize]. It shows the most that fits without cutting anything: the name and
  * the status alone, or with today's bar, or with today's and tomorrow's bars under their labels.
  *
- * A null [card] is a place that was deleted, which the widget says; a tap then opens the app. A tap on a card opens
- * the app on the place's screen.
+ * A null [card] is a place that was deleted, which the widget says; a tap then opens the app. With [setup] it is a
+ * widget whose place was never chosen: it asks for one, and a tap opens [setup], the choice of its place. A tap on a
+ * card opens the app on the place's screen.
  */
 @Composable
-fun PlaceWidgetContent(card: PlaceCard?) {
+fun PlaceWidgetContent(
+    card: PlaceCard?,
+    setup: Intent? = null,
+) {
     val size = LocalSize.current
     val context = LocalContext.current
     val type = WidgetType(context)
@@ -241,9 +248,10 @@ fun PlaceWidgetContent(card: PlaceCard?) {
             .appWidgetBackground()
             .background(ImageProvider(if (small) R.drawable.place_widget_surface_small else R.drawable.place_widget_surface))
             .cornerRadius(if (small) 24.dp else 26.dp)
-            .clickable(actionStartActivity(openIntent(context, card))),
+            .clickable(actionStartActivity(if (card == null && setup != null) setup else openIntent(context, card))),
     ) {
         when {
+            card == null && setup != null -> Message(context.getString(R.string.widget_choose_place), Ink, FontWeight.Medium, size, type)
             card == null -> Message(context.getString(R.string.widget_place_deleted), Ink2, FontWeight.Normal, size, type)
             measures == null || small -> Small(card, size, type)
             else -> Larger(card, size, type, measures, large = layout == Layout.Large)
@@ -266,6 +274,16 @@ private fun openIntent(
     }
     return intent
 }
+
+/** The intent that opens the choice of a place for the widget [appWidgetId], as the home screen does when it adds one. */
+internal fun setupIntent(
+    context: Context,
+    appWidgetId: Int,
+): Intent =
+    Intent(context, WidgetConfigActivity::class.java)
+        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+        // The URI keeps the pending intent of each widget its own, as in openIntent.
+        .setData("outages-widget://setup/$appWidgetId".toUri())
 
 /** One line in the middle of a widget that has no place to show, set smaller where the widget is narrow or low. */
 @Composable
