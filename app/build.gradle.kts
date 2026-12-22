@@ -55,14 +55,24 @@ android {
         buildConfigField("String", "REPOSITORY_URL", "\"https://github.com/andriykohut/outages\"")
     }
 
+    // The key that Google Play knows the uploads by. Its path and password are in ~/.gradle/gradle.properties.
+    val uploadStoreFile = providers.gradleProperty("outages.upload.storeFile")
+    if (uploadStoreFile.isPresent) {
+        signingConfigs.create("upload") {
+            storeFile = file(uploadStoreFile.get())
+            storePassword = providers.gradleProperty("outages.upload.password").get()
+            keyAlias = "upload"
+            keyPassword = storePassword
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Sideloaded until milestone 3 adds the Play signing key. Sharing the debug key lets a release build install
-            // over a debug build and back with `adb install -r`.
-            signingConfig = signingConfigs.getByName("debug")
+            // The debug key lets anyone build a release; Google Play refuses a bundle signed with it.
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
     }
 
