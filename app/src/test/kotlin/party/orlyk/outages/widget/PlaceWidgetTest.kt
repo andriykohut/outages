@@ -4,11 +4,15 @@ import android.app.Activity
 import android.app.Application
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.RemoteViews
 import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
@@ -48,6 +52,8 @@ import party.orlyk.outages.testing.WORK_TODAY
 import party.orlyk.outages.testing.place
 import party.orlyk.outages.ui.state.PlaceCard
 import party.orlyk.outages.ui.state.PlaceCardFactory
+import party.orlyk.outages.ui.theme.DarkColors
+import party.orlyk.outages.ui.theme.LightColors
 import kotlin.math.roundToInt
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.hours
@@ -264,6 +270,23 @@ class PlaceWidgetTest {
     }
 
     @Test
+    @Config(sdk = [30])
+    fun beforeAndroid12TheSurfaceKeepsTheThemeOfItsText() {
+        for ((updatedIn, shownIn, colors) in listOf(Triple("notnight", "night", LightColors), Triple("night", "notnight", DarkColors))) {
+            RuntimeEnvironment.setQualifiers("+$updatedIn")
+            val update = update(MediumSize, card())
+            // The home screen changes its theme, and shows what it has until the widget's next update.
+            RuntimeEnvironment.setQualifiers("+$shownIn")
+            val widget = update.apply(context, FrameLayout(context)).also { it.layOut(MediumSize) }
+            val picture = Bitmap.createBitmap(widget.width, widget.height, Bitmap.Config.ARGB_8888).also { widget.draw(Canvas(it)) }
+
+            assertEquals(colors.ink.toArgb(), widget.textView(PlaceName).currentTextColor, "the name, updated in $updatedIn")
+            // A point in the side padding, half way down: on the surface, clear of its corners and of everything on it.
+            assertEquals(colors.bg.toArgb(), picture.getPixel(px(10.dp), widget.height / 2), "the surface, updated in $updatedIn")
+        }
+    }
+
+    @Test
     fun tapOpensItsOwnPlace() {
         val homeWidget = inflate(MediumSize, card())
         // A widget of another place is built after it, as a home screen with two widgets has them.
@@ -400,16 +423,20 @@ class PlaceWidgetTest {
         assertions()
     }
 
+    /** What an update of the widget of [card] at [size] sends to the home screen. */
+    private fun update(
+        size: DpSize,
+        card: PlaceCard?,
+        setup: Intent? = null,
+    ): RemoteViews = runBlocking { GlanceRemoteViews().compose(context, size) { PlaceWidgetContent(card, setup) } }.remoteViews
+
     /** The views that a home screen builds from the widget of [card] at [size], in a parent of [size]. */
     private fun inflate(
         size: DpSize,
         card: PlaceCard?,
         parent: FrameLayout = FrameLayout(context),
         setup: Intent? = null,
-    ): View {
-        val views = runBlocking { GlanceRemoteViews().compose(context, size) { PlaceWidgetContent(card, setup) } }.remoteViews
-        return views.apply(context, parent).also { parent.addView(it, px(size.width), px(size.height)) }
-    }
+    ): View = update(size, card, setup).apply(context, parent).also { parent.addView(it, px(size.width), px(size.height)) }
 
     /** Lays this widget out at [size], as a home screen does when it shows it. */
     private fun View.layOut(size: DpSize) {
@@ -464,6 +491,12 @@ class PlaceWidgetTest {
         visit(this)
         return cuts
     }
+
+    private fun View.textView(text: String): TextView =
+        checkNotNull(textViews().firstOrNull { it.text.toString() == text }) { "the widget does not show «$text»" }
+
+    private fun View.textViews(): List<TextView> =
+        listOfNotNull(this as? TextView) + ((this as? ViewGroup)?.children?.flatMap { it.textViews() } ?: emptySequence())
 
     /** How many pictures this widget draws itself: its day bars, lamp and wells. */
     private fun View.bitmaps(): Int =

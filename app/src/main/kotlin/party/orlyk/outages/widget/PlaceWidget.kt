@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.ImageProvider
@@ -76,6 +77,7 @@ import kotlin.math.roundToInt
 /** The id of the place a widget shows, in the widget's Glance state; the configuration activity sets it. */
 internal val PlaceIdKey = longPreferencesKey("placeId")
 
+private val Surface = ColorProvider(day = LightColors.bg, night = DarkColors.bg)
 internal val Ink = ColorProvider(day = LightColors.ink, night = DarkColors.ink)
 internal val Ink2 = ColorProvider(day = LightColors.ink2, night = DarkColors.ink2)
 
@@ -242,12 +244,18 @@ fun PlaceWidgetContent(
             else -> Layout.Large
         }
     val small = layout == Layout.Small
+    // The home screen takes the colours of the surface's drawable from its theme of the moment. Before Android 12 it
+    // has the widget's text and pictures in the theme of the last update only, so there the surface is tinted with
+    // the colour of that update, which keeps its shape and gives up its rim.
+    val tint = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) ColorFilter.tint(Surface) else null
     Box(
         GlanceModifier
             .fillMaxSize()
             .appWidgetBackground()
-            .background(ImageProvider(if (small) R.drawable.place_widget_surface_small else R.drawable.place_widget_surface))
-            .cornerRadius(if (small) 24.dp else 26.dp)
+            .background(
+                ImageProvider(if (small) R.drawable.place_widget_surface_small else R.drawable.place_widget_surface),
+                colorFilter = tint,
+            ).cornerRadius(if (small) 24.dp else 26.dp)
             .clickable(actionStartActivity(if (card == null && setup != null) setup else openIntent(context, card))),
     ) {
         when {
