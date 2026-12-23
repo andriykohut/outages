@@ -39,8 +39,8 @@ import party.orlyk.outages.ui.state.PlaceCard
 import party.orlyk.outages.ui.state.PlaceCardFactory
 import party.orlyk.outages.ui.state.PlaceDraft
 import party.orlyk.outages.ui.state.PlaceFlowState
-import party.orlyk.outages.ui.state.RegionOption
 import party.orlyk.outages.ui.state.SettingsUiState
+import party.orlyk.outages.ui.state.regionOptions
 import party.orlyk.outages.ui.theme.OutagesTheme
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -166,7 +166,7 @@ class ScreenScreenshotTest {
             nowLabel = "14:05",
         )
 
-    private val regions = SourceList.BuiltIn.map { RegionOption(it.id, it.region, it.name) }
+    private val regions = regionOptions(SourceList.BuiltIn)
 
     private val newDraft =
         PlaceDraft(

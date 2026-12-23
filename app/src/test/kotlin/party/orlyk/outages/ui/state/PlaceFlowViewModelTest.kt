@@ -172,7 +172,7 @@ class PlaceFlowViewModelTest {
             viewModel.chooseRegion("loe")
             runCurrent()
             assertEquals(
-                listOf("loe", "dtek-kem", "dtek-dnem", "cek"),
+                listOf("dtek-dnem", "cek", "dtek-kem", "loe"),
                 viewModel.state.value.regions
                     .map { it.sourceId },
             )
@@ -183,9 +183,53 @@ class PlaceFlowViewModelTest {
             runCurrent()
 
             val state = viewModel.state.value
-            assertEquals(listOf("dtek-kem", "dtek-dnem", "cek", "loe", "new-region"), state.regions.map { it.sourceId })
+            assertEquals(listOf("dtek-dnem", "cek", "dtek-kem", "loe", "new-region"), state.regions.map { it.sourceId })
             assertEquals(RegionOption("new-region", "Нова область", "Оператор"), state.regions.last())
             assertEquals(listOf("1.1", "1.2"), state.groups)
+        }
+
+    @Test
+    fun regionsAreInUkrainianAlphabeticalOrder() =
+        runTest {
+            fun source(
+                region: String,
+                name: String,
+            ) = NEW_REGION.copy(id = "$region/$name", region = region, name = name)
+            serverSources =
+                sourcesBody(
+                    source("Львівська область", "Львівобленерго"),
+                    source("Київ", "ДТЕК Київські електромережі"),
+                    source("Івано-Франківська область", "Прикарпаттяобленерго"),
+                    source("Дніпропетровська область", "ЦЕК"),
+                    source("Дніпропетровська область", "ДТЕК Дніпровські електромережі"),
+                )
+            sources.refresh()
+            val viewModel = viewModel()
+            runCurrent()
+
+            assertEquals(
+                listOf(
+                    "Дніпропетровська область" to "ДТЕК Дніпровські електромережі",
+                    "Дніпропетровська область" to "ЦЕК",
+                    "Івано-Франківська область" to "Прикарпаттяобленерго",
+                    "Київ" to "ДТЕК Київські електромережі",
+                    "Львівська область" to "Львівобленерго",
+                ),
+                viewModel.state.value.regions
+                    .map { it.region to it.sourceName },
+            )
+        }
+
+    @Test
+    fun aPlaceOfASourceOutsideTheListIsNamedByItsId() =
+        runTest {
+            val id = db.placeDao().insert(place(0, "Дім", "3.1", sourceId = "gone"))
+            val viewModel = viewModel()
+
+            viewModel.startEdit(id)
+            runCurrent()
+
+            assertEquals("3.1 · gone", viewModel.state.value.groupLine)
         }
 
     @Test

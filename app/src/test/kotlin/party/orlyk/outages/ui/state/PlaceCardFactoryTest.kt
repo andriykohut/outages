@@ -111,4 +111,13 @@ class PlaceCardFactoryTest {
         assertNull(view.nowMinute)
         assertNull(view.nowLabel)
     }
+
+    @Test
+    fun aSourceOutsideTheListIsNamedByItsId() {
+        val sync = SourceSync("loe", checkedAt = now - 3.minutes)
+
+        val card = factory.card(PlaceDays(home, HOME_TODAY, null), sync, now, sources = emptyList())
+
+        assertEquals("loe · оновлено 3 хв тому", card.sourceLine)
+    }
 }

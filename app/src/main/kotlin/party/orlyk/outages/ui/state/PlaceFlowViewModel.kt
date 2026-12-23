@@ -28,6 +28,8 @@ import party.orlyk.outages.data.db.knownRanges
 import party.orlyk.outages.sync.RefreshScheduler
 import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.text.DayLabel
+import java.text.Collator
+import java.util.Locale
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -43,6 +45,14 @@ data class RegionOption(
     val region: String,
     val sourceName: String,
 )
+
+/** The regions to pick from, in Ukrainian alphabetical order by region and then operator, in every device language. */
+internal fun regionOptions(sources: List<SourceInfo>): List<RegionOption> {
+    val collator = Collator.getInstance(Locale.forLanguageTag("uk"))
+    return sources
+        .map { RegionOption(it.id, it.region, it.name) }
+        .sortedWith(compareBy<RegionOption, String>(collator) { it.region }.thenBy(collator) { it.sourceName })
+}
 
 /**
  * The place being added or edited. [placeId] is null for a place that is not saved yet; [sourceId] and [groupId] are
@@ -294,12 +304,12 @@ class PlaceFlowViewModel(
                 null
             }
         return PlaceFlowState(
-            regions = sources.map { RegionOption(it.id, it.region, it.name) },
+            regions = regionOptions(sources),
             draft = draft,
             groups = source?.groups.orEmpty(),
             regionLine = source?.let { resources.getString(R.string.region_line, it.region, it.name) }.orEmpty(),
             groupPreview = preview,
-            groupLine = if (source != null && groupId != null) resources.getString(R.string.group_line, groupId, source.name) else "",
+            groupLine = groupLine(draft, source),
             headsUpText = lead?.let { resources.getString(R.string.minutes_short, it) }.orEmpty(),
             canDecrease = lead != null && lead > HEADS_UP_STEPS.first(),
             canIncrease = lead != null && lead < HEADS_UP_STEPS.last(),
@@ -307,5 +317,14 @@ class PlaceFlowViewModel(
             isNew = draft?.placeId == null,
             loading = loading,
         )
+    }
+
+    private fun groupLine(
+        draft: PlaceDraft?,
+        source: SourceInfo?,
+    ): String {
+        val sourceId = draft?.sourceId ?: return ""
+        val groupId = draft.groupId ?: return ""
+        return resources.getString(R.string.group_line, groupId, source?.name ?: sourceId)
     }
 }
