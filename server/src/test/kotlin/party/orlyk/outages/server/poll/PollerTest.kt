@@ -202,6 +202,41 @@ class PollerTest {
         }
 
     @Test
+    fun emergencyIsPushedOnceEachWay() =
+        runTest {
+            val hours = scheduleVersion(today, at(15, 21, 30))
+            val emergency = hours.copy(groups = emptyMap(), emergency = LoeScheduleParser.GROUPS.toSet())
+            alreadyStored(hours)
+
+            fun changes(underEmergency: Boolean) =
+                LoeScheduleParser.GROUPS.map {
+                    "loe-$it" to
+                        PushPayload(
+                            type = PushType.SCHEDULE_CHANGED,
+                            sourceId = "loe",
+                            group = it,
+                            date = today,
+                            publishedAt = hours.publishedAt,
+                            ranges = if (underEmergency) emptyList() else baseRanges(it),
+                            previous = if (underEmergency) baseRanges(it) else null,
+                            emergency = underEmergency,
+                        )
+                }
+
+            source.serve(emergency)
+            poller.pollOnce()
+            assertEquals(changes(underEmergency = true), push.sent)
+
+            push.sent.clear()
+            poller.pollOnce()
+            assertEquals(emptyList(), push.sent)
+
+            source.serve(hours)
+            poller.pollOnce()
+            assertEquals(changes(underEmergency = false), push.sent)
+        }
+
+    @Test
     fun republishedSameContentDoesNotPush() =
         runTest {
             val original = scheduleVersion(today, at(15, 21, 30))

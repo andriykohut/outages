@@ -16,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.api.HealthResponse
 import party.orlyk.outages.core.api.ScheduleResponse
+import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.server.poll.FakeScheduleSource
@@ -56,11 +57,13 @@ class RoutesTest {
         hour: Int,
     ) = LocalDateTime(2026, 12, day, hour, 0)
 
-    private fun withApi(block: suspend ApplicationTestBuilder.() -> Unit) =
-        testApplication {
-            application { module(store, listOf(FakeScheduleSource()), pushMode = "logging", clock = clock) }
-            block()
-        }
+    private fun withApi(
+        sources: List<ScheduleSource> = listOf(FakeScheduleSource()),
+        block: suspend ApplicationTestBuilder.() -> Unit,
+    ) = testApplication {
+        application { module(store, sources, pushMode = "logging", clock = clock) }
+        block()
+    }
 
     private suspend fun HttpResponse.health() = ApiJson.json.decodeFromString(HealthResponse.serializer(), bodyAsText())
 
@@ -85,6 +88,19 @@ class RoutesTest {
                     .groups
                     .getValue("3.1"),
             )
+        }
+
+    @Test
+    fun scheduleMarksTheGroupUnderEmergency() =
+        withApi {
+            val hours = scheduleVersion(LocalDate(2026, 12, 16), at(15, 20))
+            store.record(hours.copy(groups = hours.groups - "3.1", emergency = setOf("3.1")), now)
+
+            val body = ApiJson.json.decodeFromString(ScheduleResponse.serializer(), client.get("/v1/sources/loe/schedule").bodyAsText())
+
+            val day = body.days.single()
+            assertEquals(setOf("3.1"), day.emergency)
+            assertEquals(hours.groups.keys - "3.1", day.groups.keys)
         }
 
     @Test
@@ -171,6 +187,18 @@ class RoutesTest {
                     .single()
                     .lastSuccess,
             )
+        }
+
+    @Test
+    fun healthFailsWhenOneOfTwoSourcesIsStale() =
+        withApi(listOf(FakeScheduleSource(), FakeScheduleSource(LoeSource.INFO.copy(id = "other")))) {
+            store.markSuccess("loe", now - 5.minutes)
+            store.markSuccess("other", now - 40.minutes)
+
+            val response = client.get("/health")
+
+            assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+            assertEquals(listOf("loe", "other"), response.health().sources.map { it.id })
         }
 
     @Test

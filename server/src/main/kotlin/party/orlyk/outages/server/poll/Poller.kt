@@ -36,7 +36,7 @@ class Poller(
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(Poller::class.java)
-    private val sourceId get() = source.info.id
+    val sourceId get() = source.info.id
 
     /**
      * Fetches the source's current schedules, stores the new ones and sends the pushes they call for.
@@ -112,7 +112,7 @@ class Poller(
     private suspend fun handle(version: ScheduleVersion): Boolean {
         val result = store.record(version, clock.now())
         if (result !is RecordResult.Inserted) return false
-        log.info("Stored the schedule for {} published at {}", version.date, version.publishedAt)
+        log.info("{}: stored the schedule for {} published at {}", sourceId, version.date, version.publishedAt)
         if (result.isNewLatest) pushChanges(result.previousLatest, version)
         return true
     }
@@ -123,10 +123,12 @@ class Poller(
      * - a date before today gets no push, because a schedule for a past day is of no use to a device;
      * - the first version of today or a later date is a PUBLISHED push for every group, because no device
      *   has seen a schedule for that date yet;
-     * - otherwise each group whose ranges differ from [previous] gets a SCHEDULE_CHANGED push.
+     * - otherwise each group whose ranges differ from [previous], or that has come under emergency, gets a
+     *   SCHEDULE_CHANGED push.
      *
-     * A server started on an empty database does not announce the schedules LOE published before it
-     * started: [backfillIfEmpty] stores them first, so the polls that follow find them already stored.
+     * A server started on an empty database does not announce the archived schedules of a source that has an
+     * archive: [backfillIfEmpty] stores them first, so the polls that follow find them already stored. Without
+     * an archive, the first poll pushes what the source publishes.
      */
     private suspend fun pushChanges(
         previous: ScheduleVersion?,
@@ -145,6 +147,7 @@ class Poller(
                     publishedAt = version.publishedAt,
                     ranges = change.new,
                     previous = change.old,
+                    emergency = change.emergency,
                 )
             push.send(topicFor(version.sourceId, change.group), payload)
         }

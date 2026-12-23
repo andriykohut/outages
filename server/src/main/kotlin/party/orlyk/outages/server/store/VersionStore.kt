@@ -5,6 +5,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.format.char
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.api.SourceHealth
@@ -17,7 +18,10 @@ import kotlin.time.Instant
 
 /** The outcome of [VersionStore.record]. */
 sealed interface RecordResult {
-    /** The store already held this content as its latest version, or this exact version. Nothing was stored. */
+    /**
+     * The store already held this content as its latest version, or this exact version and
+     * [VersionStore.record] does not store it again. Nothing was stored.
+     */
     data object Unchanged : RecordResult
 
     /**
@@ -55,10 +59,18 @@ class VersionStore(
                     content_hash TEXT NOT NULL,
                     groups_json TEXT NOT NULL,
                     fetched_at TEXT NOT NULL,
+                    emergency_json TEXT NOT NULL DEFAULT '[]',
                     UNIQUE (source, date, published_at, content_hash)
                 )
                 """,
                 )
+                val hasEmergency =
+                    statement.executeQuery("PRAGMA table_info(versions)").use { columns ->
+                        generateSequence { if (columns.next()) columns.getString("name") else null }.any { it == "emergency_json" }
+                    }
+                // The default lets an insert that does not name the column succeed, so a server without it can
+                // run on the same file.
+                if (!hasEmergency) statement.execute("ALTER TABLE versions ADD COLUMN emergency_json TEXT NOT NULL DEFAULT '[]'")
                 statement.execute("CREATE INDEX IF NOT EXISTS versions_by_date ON versions (source, date, published_at)")
                 statement.execute(
                     """
@@ -78,10 +90,13 @@ class VersionStore(
      *
      * Returns [RecordResult.Unchanged], storing nothing, when the latest version for the same source and date has
      * the same content (regardless of `publishedAt`), or when a row with the same source, date, `publishedAt`
-     * and content exists. Otherwise inserts the version and returns [RecordResult.Inserted]. A version published
-     * earlier than the latest one is kept in the history without becoming the latest. One published at the same
-     * time as the latest does become the latest, because the source can correct a schedule without changing
-     * its publication time.
+     * and content exists. The exception to the latter: a version with the latest one's `publishedAt` but other
+     * [ScheduleVersion.emergency] groups is stored even if it was stored before, and becomes the latest, because
+     * emergency shutdowns can start and end without the source changing its publication time.
+     *
+     * Otherwise inserts the version and returns [RecordResult.Inserted]. A version published earlier than the
+     * latest one is kept in the history without becoming the latest. One published at the same time as the latest
+     * does become the latest, because the source can correct a schedule without changing its publication time.
      */
     @Synchronized
     fun record(
@@ -92,13 +107,19 @@ class VersionStore(
         val previousLatest = latest(version.sourceId, version.date)
         if (previousLatest?.contentHash == contentHash) return RecordResult.Unchanged
 
+        val emergencyChangedInPlace =
+            previousLatest != null &&
+                previousLatest.publishedAt == version.publishedAt &&
+                previousLatest.emergency != version.emergency
+        // REPLACE gives the returning version a new id, which wins the publishedAt tie.
+        val onConflict = if (emergencyChangedInPlace) "REPLACE" else "IGNORE"
         val inserted =
             connection
                 .prepareStatement(
                     """
-            INSERT INTO versions (source, date, published_at, content_hash, groups_json, fetched_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT DO NOTHING
+            INSERT OR $onConflict INTO versions
+                (source, date, published_at, content_hash, groups_json, fetched_at, emergency_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
                 ).use { statement ->
                     statement.setString(1, version.sourceId)
@@ -107,6 +128,7 @@ class VersionStore(
                     statement.setString(4, contentHash)
                     statement.setString(5, ApiJson.json.encodeToString(GROUPS_SERIALIZER, version.groups))
                     statement.setString(6, fetchedAt.toString())
+                    statement.setString(7, ApiJson.json.encodeToString(EMERGENCY_SERIALIZER, version.emergency))
                     statement.executeUpdate()
                 }
         if (inserted == 0) return RecordResult.Unchanged
@@ -126,7 +148,7 @@ class VersionStore(
         connection
             .prepareStatement(
                 """
-            SELECT source, date, published_at, groups_json FROM versions
+            SELECT source, date, published_at, groups_json, emergency_json FROM versions
             WHERE source = ? AND date = ?
             ORDER BY published_at DESC, id DESC
             LIMIT 1
@@ -146,8 +168,8 @@ class VersionStore(
         connection
             .prepareStatement(
                 """
-            SELECT source, date, published_at, groups_json FROM (
-                SELECT source, date, published_at, groups_json,
+            SELECT source, date, published_at, groups_json, emergency_json FROM (
+                SELECT source, date, published_at, groups_json, emergency_json,
                     ROW_NUMBER() OVER (PARTITION BY date ORDER BY published_at DESC, id DESC) AS row_num
                 FROM versions
                 WHERE source = ? AND date >= ?
@@ -242,7 +264,7 @@ class VersionStore(
     @Synchronized
     override fun close() = connection.close()
 
-    /** Reads the remaining rows of a query selecting `source, date, published_at, groups_json`. */
+    /** Reads the remaining rows of a query selecting `source, date, published_at, groups_json, emergency_json`. */
     private fun ResultSet.versions(): List<ScheduleVersion> =
         buildList {
             while (next()) {
@@ -252,6 +274,7 @@ class VersionStore(
                         date = LocalDate.parse(getString(2)),
                         publishedAt = PUBLISHED_AT_FORMAT.parse(getString(3)),
                         groups = ApiJson.json.decodeFromString(GROUPS_SERIALIZER, getString(4)),
+                        emergency = ApiJson.json.decodeFromString(EMERGENCY_SERIALIZER, getString(5)),
                     ),
                 )
             }
@@ -277,5 +300,6 @@ class VersionStore(
             }
 
         val GROUPS_SERIALIZER = MapSerializer(String.serializer(), ListSerializer(TimeRange.serializer()))
+        val EMERGENCY_SERIALIZER = SetSerializer(String.serializer())
     }
 }

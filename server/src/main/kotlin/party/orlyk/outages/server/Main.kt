@@ -13,8 +13,12 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
+import party.orlyk.outages.core.source.ArchiveSource
+import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.loe.LoeClient
 import party.orlyk.outages.core.source.loe.LoeSource
+import party.orlyk.outages.core.source.yasno.YasnoClient
+import party.orlyk.outages.core.source.yasno.YasnoSource
 import party.orlyk.outages.server.api.module
 import party.orlyk.outages.server.poll.PollLoop
 import party.orlyk.outages.server.poll.Poller
@@ -27,6 +31,8 @@ import party.orlyk.outages.server.store.VersionStore
 import java.io.File
 import kotlin.system.exitProcess
 import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import io.ktor.client.engine.cio.CIO as ClientCIO
 import io.ktor.server.cio.CIO as ServerCIO
 
@@ -38,13 +44,16 @@ private const val SOCKET_TIMEOUT_MILLIS = 30_000L
 /** Enough for LOE's 2.6 MB archive over a slow link. */
 private const val REQUEST_TIMEOUT_MILLIS = 90_000L
 
+private val YASNO_POLL_INTERVAL = 3.minutes
+
 /**
- * Runs the server until the process is stopped: polls LOE in the background and serves the HTTP API on the
- * configured port, with settings from the environment (see [Config.fromEnv]).
+ * Runs the server until the process is stopped: polls LOE and YASNO's operators in the background, each on its
+ * own loop, and serves the HTTP API on the configured port, with settings from the environment (see
+ * [Config.fromEnv]).
  *
  * Exits with status 1 when the configuration is invalid, when a service-account file is present but unusable (the
  * server never falls back to logging pushes silently, because that would hide a broken production setup), or when
- * the HTTP server cannot start. On SIGTERM Ktor's shutdown hook stops the server, after which the poll loop is
+ * the HTTP server cannot start. On SIGTERM Ktor's shutdown hook stops the server, after which the poll loops are
  * cancelled and the HTTP client and the store are closed.
  */
 fun main() {
@@ -65,18 +74,30 @@ fun main() {
         }
     val store = VersionStore(config.dbPath)
 
-    val source = LoeSource(LoeClient(http, config.userAgent))
-    val loop = PollLoop(Poller(source, store, push, clock), source, store, clock, config.pollInterval)
-    // The store is blocking JDBC, so the loop runs on the IO dispatcher.
-    val pollJob = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { loop.run() }
+    val loe = LoeSource(LoeClient(http, config.userAgent))
+    // One client for all of YASNO's operators: it sends their requests one at a time.
+    val yasnoClient = YasnoClient(http, config.userAgent)
+    val yasno = YasnoSource.OPERATORS.map { YasnoSource(yasnoClient, it) }
+
+    fun pollLoop(
+        source: ScheduleSource,
+        archive: ArchiveSource?,
+        interval: Duration,
+    ) = PollLoop(Poller(source, store, push, clock), archive, store, clock, interval)
+
+    val loops = listOf(pollLoop(loe, loe, config.pollInterval)) + yasno.map { pollLoop(it, null, YASNO_POLL_INTERVAL) }
+    // The store is blocking JDBC, so the loops run on the IO dispatcher.
+    val polling = SupervisorJob()
+    val pollScope = CoroutineScope(polling + Dispatchers.IO)
+    loops.forEach { pollScope.launch { it.run() } }
 
     val server =
         embeddedServer(ServerCIO, port = config.port, host = "0.0.0.0") {
-            module(store, listOf(source), push.mode, clock)
+            module(store, listOf(loe) + yasno, push.mode, clock)
         }
     server.monitor.subscribe(ApplicationStopped) {
         log.info("Shutting down")
-        runBlocking { pollJob.cancelAndJoin() }
+        runBlocking { polling.cancelAndJoin() }
         http.close()
         store.close()
     }
@@ -89,9 +110,9 @@ fun main() {
 }
 
 /**
- * Configures the one HTTP client the server uses for LOE and FCM. Both read status codes themselves, so it keeps
- * the default of not throwing on non-2xx answers. It asks for gzip or deflate responses and decodes them before
- * the caller reads the body, so [LoeClient]'s byte cap counts decoded bytes.
+ * Configures the one HTTP client the server uses for LOE, YASNO and FCM. All read status codes themselves, so
+ * it keeps the default of not throwing on non-2xx answers. It asks for gzip or deflate responses and decodes
+ * them before the caller reads the body, so the byte caps of [LoeClient] and [YasnoClient] count decoded bytes.
  */
 internal fun HttpClientConfig<*>.configureOutboundClient() {
     // The timeouts stop a response that trickles in from stalling a poll for good.

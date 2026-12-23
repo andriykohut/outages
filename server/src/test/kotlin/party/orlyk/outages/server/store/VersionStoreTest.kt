@@ -9,6 +9,7 @@ import party.orlyk.outages.core.api.SourceHealth
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import java.nio.file.Path
+import java.sql.DriverManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -129,6 +130,65 @@ class VersionStoreTest {
             assertEquals(sameMinuteCorrection, store.latest("loe", today))
             assertEquals(listOf(sameMinuteCorrection), store.currentDays("loe", today))
         }
+
+    @Test
+    fun scheduleThatReturnsAtTheSamePublicationTimeIsTheLatest() =
+        withStore { store ->
+            val hours = version(at(16, 18))
+            val emergency = version(at(16, 18), groups = emptyMap()).copy(emergency = setOf("3.1"))
+            store.record(hours, fetchedAt)
+            store.record(emergency, fetchedAt)
+
+            assertEquals(RecordResult.Inserted(previousLatest = emergency, isNewLatest = true), store.record(hours, fetchedAt))
+            assertEquals(hours, store.latest("loe", today))
+            assertEquals(listOf(hours), store.currentDays("loe", today))
+        }
+
+    @Test
+    fun emergencyRoundTrips() =
+        withStore { store ->
+            val v = version(at(16, 18)).copy(emergency = setOf("1.1", "6.2"))
+            store.record(v, fetchedAt)
+
+            assertEquals(v, store.latest("loe", today))
+            assertEquals(listOf(v), store.currentDays("loe", today))
+        }
+
+    @Test
+    fun opensADatabaseFromBeforeEmergency() {
+        val v = version(at(16, 18))
+        DriverManager.getConnection("jdbc:sqlite:${tempDir.resolve("outages.db")}").use { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute(
+                    """
+                    CREATE TABLE versions (
+                        id INTEGER PRIMARY KEY,
+                        source TEXT NOT NULL,
+                        date TEXT NOT NULL,
+                        published_at TEXT NOT NULL,
+                        content_hash TEXT NOT NULL,
+                        groups_json TEXT NOT NULL,
+                        fetched_at TEXT NOT NULL,
+                        UNIQUE (source, date, published_at, content_hash)
+                    )
+                    """,
+                )
+                statement.execute(
+                    """
+                    INSERT INTO versions (source, date, published_at, content_hash, groups_json, fetched_at)
+                    VALUES ('loe', '2026-12-17', '2026-12-16T18:00:00.000000000', '${v.contentHash}',
+                        '{"3.1":[{"start":360,"end":570}]}', '$fetchedAt')
+                    """,
+                )
+            }
+        }
+
+        withStore { store ->
+            assertEquals(v, store.latest("loe", today))
+            assertEquals(RecordResult.Unchanged, store.record(v, fetchedAt))
+        }
+        withStore { assertEquals(v, it.latest("loe", today)) }
+    }
 
     @Test
     fun publishedAtRoundTripsAndOrdersByTime() =

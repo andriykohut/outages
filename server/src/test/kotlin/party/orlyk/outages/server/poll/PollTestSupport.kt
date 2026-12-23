@@ -13,6 +13,7 @@ import party.orlyk.outages.core.source.ArchiveResult
 import party.orlyk.outages.core.source.ArchiveSource
 import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.ScheduleSource
+import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.loe.LoeScheduleParser
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.server.push.PushSender
@@ -37,9 +38,9 @@ internal fun scheduleVersion(
 internal fun baseRanges(group: String): List<TimeRange> = BASE_GROUPS.getValue(group)
 
 /** A [ScheduleSource] that answers each fetch with whatever [respond] returns or throws. */
-internal class FakeScheduleSource : ScheduleSource {
-    override val info = LoeSource.INFO
-
+internal class FakeScheduleSource(
+    override val info: SourceInfo = LoeSource.INFO,
+) : ScheduleSource {
     var calls = 0
         private set
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Starts the server image with an empty database and LOE unreachable, checks that it serves /v1/sources, an empty
-# schedule for loe and 404 for an unknown source, and that the container uses at most 100 MiB after 30 seconds, then
-# removes the container. Exits non-zero, printing the server's log, on any failure.
+# Starts the server image with an empty database and LOE and YASNO unreachable, checks that it serves /v1/sources,
+# an empty schedule for loe and cek and 404 for an unknown source, and that the container uses at most 100 MiB after
+# 30 seconds, then removes the container. Exits non-zero, printing the server's log, on any failure.
 #
 # Usage: server/scripts/smoke.sh <image>
 set -euo pipefail
@@ -24,9 +24,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# LOE's API host resolves to the container itself, so the test neither depends on LOE nor sends it any requests.
+# The API hosts of LOE and YASNO resolve to the container itself, so the test neither depends on them nor sends
+# them any requests.
 container=$(docker run --detach --memory=128m --mount type=volume,dst=/data \
-  --add-host=api.loe.lviv.ua:127.0.0.1 --publish 127.0.0.1::8080 "$image")
+  --add-host=api.loe.lviv.ua:127.0.0.1 --add-host=app.yasno.ua:127.0.0.1 --publish 127.0.0.1::8080 "$image")
 
 base="http://$(docker port "$container" 8080/tcp | head -n 1)"
 deadline=$((SECONDS + 20))
@@ -37,11 +38,13 @@ until [ "$(curl --silent --max-time 2 --output "$body" --write-out '%{http_code}
   fi
   sleep 0.5
 done
-if ! grep -q '"loe"' "$body"; then
-  echo "FAIL: /v1/sources does not list loe: $(cat "$body")" >&2
-  exit 1
-fi
-echo "OK: /v1/sources answers 200 and lists loe"
+for id in loe dtek-kem dtek-dnem cek; do
+  if ! grep -q "\"$id\"" "$body"; then
+    echo "FAIL: /v1/sources does not list $id: $(cat "$body")" >&2
+    exit 1
+  fi
+done
+echo "OK: /v1/sources answers 200 and lists loe, dtek-kem, dtek-dnem and cek"
 
 # Fails unless GET <path> answers <status>, leaving the response body in $body.
 expect_status() {
@@ -61,6 +64,13 @@ if ! grep -q '"checkedAt":null' "$body" || ! grep -q '"days":\[\]' "$body"; then
   exit 1
 fi
 echo "OK: /v1/sources/loe/schedule answers 200 with no days"
+
+expect_status /v1/sources/cek/schedule 200
+if ! grep -q '"days":\[\]' "$body"; then
+  echo "FAIL: /v1/sources/cek/schedule has days: $(cat "$body")" >&2
+  exit 1
+fi
+echo "OK: /v1/sources/cek/schedule answers 200 with no days"
 
 expect_status /v1/sources/x/schedule 404
 echo "OK: /v1/sources/x/schedule answers 404"

@@ -19,7 +19,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Drives [poller] for the lifetime of the server: one poll every [pollInterval], an archive sync every
- * [archiveInterval], and a once-a-day prune of versions dated more than [RETENTION_DAYS] days before today.
+ * [archiveInterval] when the source has an [archive] (null means no backfill and no sync), and a once-a-day
+ * prune of versions dated more than [RETENTION_DAYS] days before today.
  *
  * After each consecutive [SourceFetchException] (a rate-limited answer included), whether from a poll, the
  * archive backfill or an archive sync, the wait before the next poll doubles, up to 15 minutes, and returns
@@ -32,7 +33,7 @@ import kotlin.time.Duration.Companion.seconds
  */
 class PollLoop(
     private val poller: Poller,
-    private val archive: ArchiveSource,
+    private val archive: ArchiveSource?,
     private val store: VersionStore,
     private val clock: Clock,
     private val pollInterval: Duration = 120.seconds,
@@ -41,10 +42,10 @@ class PollLoop(
     private val log = LoggerFactory.getLogger(PollLoop::class.java)
 
     /**
-     * Backfills an empty store, then polls forever. The first poll follows the backfill at once unless the
-     * backfill failed with a [SourceFetchException]; the archive sync and the prune run after a poll when
-     * they are due, a sync [archiveInterval] after the previous attempt and a prune on the first poll of each
-     * Kyiv day.
+     * Backfills an empty store from the [archive], then polls forever. The first poll follows the backfill at
+     * once unless the backfill failed with a [SourceFetchException]; the archive sync and the prune run after a
+     * poll when they are due, a sync [archiveInterval] after the previous attempt and a prune on the first poll
+     * of each Kyiv day.
      */
     suspend fun run() {
         var backoff = pollInterval
@@ -55,14 +56,16 @@ class PollLoop(
             failure: SourceFetchException,
         ): Duration {
             backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF)
-            log.warn("{} failed: {}; next poll in {}", what, failure.message, backoff)
+            log.warn("{}: {} failed: {}; next poll in {}", poller.sourceId, what, failure.message, backoff)
             return backoff
         }
 
-        attempt("Archive backfill") {
-            val stored = poller.backfillIfEmpty(archive)
-            if (stored > 0) log.info("Backfilled {} archived schedules", stored)
-        }?.let { delay(backOff("Archive backfill", it)) }
+        if (archive != null) {
+            attempt("Archive backfill") {
+                val stored = poller.backfillIfEmpty(archive)
+                if (stored > 0) log.info("{}: backfilled {} archived schedules", poller.sourceId, stored)
+            }?.let { delay(backOff("Archive backfill", it)) }
+        }
         var lastArchiveSync = clock.now()
         var lastPruneDay: LocalDate? = null
         while (true) {
@@ -77,16 +80,16 @@ class PollLoop(
                 wait = backOff("Poll", e)
                 pollFetchFailed = true
             } catch (e: ScheduleParseException) {
-                log.warn("The source's schedule format is not understood: {}", e.message)
+                log.warn("{}: the schedule format is not understood: {}", poller.sourceId, e.message)
             } catch (e: Exception) {
-                log.error("Poll failed", e)
+                log.error("{}: poll failed", poller.sourceId, e)
             }
 
-            if (!pollFetchFailed && clock.now() - lastArchiveSync >= archiveInterval) {
+            if (archive != null && !pollFetchFailed && clock.now() - lastArchiveSync >= archiveInterval) {
                 lastArchiveSync = clock.now()
                 attempt("Archive sync") {
                     val stored = poller.syncArchive(archive)
-                    if (stored > 0) log.info("Archive sync stored {} schedules", stored)
+                    if (stored > 0) log.info("{}: archive sync stored {} schedules", poller.sourceId, stored)
                 }?.let { wait = backOff("Archive sync", it) }
             }
 
@@ -118,7 +121,7 @@ class PollLoop(
         } catch (e: SourceFetchException) {
             return e
         } catch (e: Exception) {
-            log.error("{} failed", what, e)
+            log.error("{}: {} failed", poller.sourceId, what, e)
         }
         return null
     }
