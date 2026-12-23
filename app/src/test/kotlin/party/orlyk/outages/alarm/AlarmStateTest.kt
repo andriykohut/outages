@@ -142,6 +142,8 @@ class AlarmStateTest {
             assertEquals(now, state.read(now).powerBacksHandledUntil)
         }
 
+    private suspend fun AlarmState.dismissedCountdowns(at: Instant = now) = updateDismissedCountdowns(at) { it }
+
     private val hidden = DismissedCountdown(7, LocalDateTime(2026, 12, 16, 21, 30), LocalDateTime(2026, 12, 17, 2, 0))
 
     @Test
@@ -151,9 +153,9 @@ class AlarmStateTest {
 
             state.dismissCountdown(hidden, now)
 
-            assertEquals(setOf(hidden), state.read(now).dismissedCountdowns)
-            assertEquals(setOf(hidden), state.read(Instant.parse("2026-12-16T23:59:59Z")).dismissedCountdowns)
-            assertEquals(emptySet(), state.read(Instant.parse("2026-12-17T00:00:00Z")).dismissedCountdowns)
+            assertEquals(setOf(hidden), state.dismissedCountdowns())
+            assertEquals(setOf(hidden), state.dismissedCountdowns(Instant.parse("2026-12-16T23:59:59Z")))
+            assertEquals(emptySet(), state.dismissedCountdowns(Instant.parse("2026-12-17T00:00:00Z")))
         }
 
     @Test
@@ -164,23 +166,25 @@ class AlarmStateTest {
             val later = DismissedCountdown(7, LocalDateTime(2026, 12, 17, 14, 0), LocalDateTime(2026, 12, 17, 17, 30))
             state.dismissCountdown(hidden, now)
             state.dismissCountdown(other, now)
-            assertEquals(setOf(hidden, other), state.read(now).dismissedCountdowns)
+            assertEquals(setOf(hidden, other), state.dismissedCountdowns())
 
             state.dismissCountdown(later, Instant.parse("2026-12-17T12:00:00Z"))
 
-            assertEquals(setOf(later), state.read(now).dismissedCountdowns)
+            assertEquals(setOf(later), state.dismissedCountdowns())
         }
 
     @Test
-    fun countdownDismissalsOfOtherPlacesAreForgottenOnRequest() =
+    fun anUpdateOfTheDismissedCountdownsIsKept() =
         runTest {
             val state = state()
             state.dismissCountdown(hidden, now)
-            state.dismissCountdown(hidden.copy(placeId = 8), now)
 
-            state.keepCountdownDismissals(setOf(7))
+            assertEquals(
+                setOf(hidden.copy(placeId = 8)),
+                state.updateDismissedCountdowns(now) { old -> old.map { it.copy(placeId = 8) }.toSet() },
+            )
 
-            assertEquals(setOf(hidden), state.read(now).dismissedCountdowns)
+            assertEquals(setOf(hidden.copy(placeId = 8)), state.dismissedCountdowns())
         }
 
     @Test
@@ -195,7 +199,7 @@ class AlarmStateTest {
                 ] = setOf("", "7 noon 2026-12-17T02:00", "7 2026-12-16T21:30")
             }
 
-            assertEquals(emptySet(), AlarmState(dataStore).read(now).dismissedCountdowns)
+            assertEquals(emptySet(), AlarmState(dataStore).dismissedCountdowns())
         }
 
     @Test

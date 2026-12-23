@@ -3,6 +3,7 @@ package party.orlyk.outages.alarm
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.core.net.toUri
 import kotlinx.datetime.LocalDateTime
 import party.orlyk.outages.OutagesApp
 import kotlin.time.Duration.Companion.seconds
@@ -17,7 +18,11 @@ enum class CountdownEvent {
     REMOVED,
 }
 
-/** The intent that tells [CountdownReceiver] of [event] on the notification of [countdown], which expires at [expiresAt]. */
+/**
+ * The intent that tells [CountdownReceiver] of [event] on the notification of [countdown], which expires at [expiresAt].
+ * Its data is different for each outage and for its start and end: pending intents that differ only in their extras are
+ * the same one, and the expiry of one countdown would then be reported with the times of the next.
+ */
 internal fun countdownIntent(
     context: Context,
     event: CountdownEvent,
@@ -26,6 +31,7 @@ internal fun countdownIntent(
 ): Intent =
     Intent(context, CountdownReceiver::class.java)
         .setAction(event.name)
+        .setData(with(countdown) { "countdown:$placeId/${outage.start}/${outage.end}/$started" }.toUri())
         .putExtra(CountdownReceiver.EXTRA_PLACE_ID, countdown.placeId)
         .putExtra(CountdownReceiver.EXTRA_START, countdown.outage.start.toString())
         .putExtra(CountdownReceiver.EXTRA_END, countdown.outage.end.toString())

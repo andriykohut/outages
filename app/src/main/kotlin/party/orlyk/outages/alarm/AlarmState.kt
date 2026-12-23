@@ -22,14 +22,12 @@ import kotlin.time.Instant
  * What the alarms have already announced. [headsUps] are the heads-ups that have been posted or passed over and whose
  * outage has not started, and [powerBacksHandledUntil] is the instant up to which the power-back alerts that
  * came due have been; each is null until the first plan. [lastSummaryDate] is the date, in the device zone, of the last
- * morning summary that was posted or passed over, and is null until one was. [dismissedCountdowns] are the countdowns
- * that the user put away and whose outage is not over.
+ * morning summary that was posted or passed over, and is null until one was.
  */
 data class HandledAlarms(
     val headsUps: Set<HeadsUpKey>?,
     val lastSummaryDate: LocalDate?,
     val powerBacksHandledUntil: Instant?,
-    val dismissedCountdowns: Set<DismissedCountdown> = emptySet(),
 )
 
 /**
@@ -49,7 +47,6 @@ class AlarmState(
             headsUps = preferences[HeadsUps]?.let { entries -> entries.standing(now).mapTo(mutableSetOf()) { it.key } },
             lastSummaryDate = preferences[LastSummaryDate]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             powerBacksHandledUntil = preferences.powerBacksHandledUntil(now),
-            dismissedCountdowns = preferences.dismissedCountdowns().filterTo(mutableSetOf()) { !it.isOver(now) },
         )
     }
 
@@ -104,12 +101,20 @@ class AlarmState(
         }
     }
 
-    /** Forgets the countdowns that were put away for any place that is not in [placeIds]. */
-    suspend fun keepCountdownDismissals(placeIds: Set<Long>) {
+    /**
+     * Replaces the countdowns that the user put away and whose outage is not over by [now] with what [update] makes of
+     * them, and returns the result. One that is put away at the same time is either given to [update] or recorded after it.
+     */
+    suspend fun updateDismissedCountdowns(
+        now: Instant,
+        update: (Set<DismissedCountdown>) -> Set<DismissedCountdown>,
+    ): Set<DismissedCountdown> {
+        var updated = emptySet<DismissedCountdown>()
         dataStore.edit { preferences ->
-            preferences[DismissedCountdowns] =
-                preferences.dismissedCountdowns().filter { it.placeId in placeIds }.mapTo(mutableSetOf()) { it.encoded() }
+            updated = update(preferences.dismissedCountdowns().filterNotTo(mutableSetOf()) { it.isOver(now) })
+            preferences[DismissedCountdowns] = updated.mapTo(mutableSetOf()) { it.encoded() }
         }
+        return updated
     }
 
     private fun DismissedCountdown.isOver(now: Instant) = end.toInstant(Kyiv.zone) <= now

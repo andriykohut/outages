@@ -90,6 +90,76 @@ class CountdownPlannerTest {
         )
     }
 
+    private fun followed(
+        at: String,
+        places: List<PlaceDays>,
+        vararg dismissed: DismissedCountdown,
+    ) = CountdownPlanner.follow(Instant.parse(at), places, dismissed.toSet())
+
+    private fun dismissed(
+        start: LocalDateTime,
+        end: LocalDateTime,
+    ) = DismissedCountdown(7, start, end)
+
+    @Test
+    fun dismissalFollowsAnOutageWhoseEndMoves() {
+        assertEquals(
+            setOf(dismissed(evening.start, LocalDateTime(2026, 12, 16, 21, 0))),
+            followed("2026-12-16T15:00:00Z", days(listOf(TimeRange(990, 1260))), dismissed(evening.start, evening.end)),
+        )
+    }
+
+    @Test
+    fun dismissalFollowsAnOutageThatTomorrowsScheduleContinues() {
+        val start = LocalDateTime(2026, 12, 16, 20, 0)
+        val days = days(listOf(TimeRange(1200, 1440)), tomorrow = listOf(TimeRange(0, 120)))
+
+        assertEquals(
+            setOf(dismissed(start, LocalDateTime(2026, 12, 17, 2, 0))),
+            followed("2026-12-16T18:30:00Z", days, dismissed(start, LocalDateTime(2026, 12, 17, 0, 0))),
+        )
+    }
+
+    /** The second part is an outage that the user has not seen a countdown for. */
+    @Test
+    fun dismissalKeepsToTheFirstPartOfAnOutageThatIsSplit() {
+        val split = days(listOf(TimeRange(990, 1080), TimeRange(1140, 1260)))
+
+        assertEquals(
+            setOf(dismissed(evening.start, LocalDateTime(2026, 12, 16, 18, 0))),
+            followed("2026-12-16T15:00:00Z", split, dismissed(evening.start, evening.end)),
+        )
+    }
+
+    @Test
+    fun dismissalStaysAsItIsWhileItsOutageIsNotInTheSchedule() {
+        val old = dismissed(evening.start, evening.end)
+
+        assertEquals(setOf(old), followed("2026-12-16T15:00:00Z", days(emptyList()), old))
+        assertEquals(setOf(old), followed("2026-12-16T15:00:00Z", days(null), old))
+    }
+
+    @Test
+    fun dismissalGoesWithItsPlaceOrItsSwitch() {
+        val old = dismissed(evening.start, evening.end)
+        val off = listOf(PlaceDays(home.copy(countdown = false), HOME_TODAY, null))
+
+        assertEquals(emptySet(), followed("2026-12-16T15:00:00Z", off, old))
+        assertEquals(emptySet(), followed("2026-12-16T15:00:00Z", emptyList(), old))
+    }
+
+    /** The text names a time of the next day as tomorrow's, which it no longer is after midnight. */
+    @Test
+    fun midnightIsAChangeOnlyWhileACountdownCrossesIt() {
+        val crossing = days(listOf(TimeRange(1380, 1440)), tomorrow = listOf(TimeRange(0, 120)))
+        val later = days(emptyList(), tomorrow = listOf(TimeRange(120, 240)))
+
+        assertEquals(
+            listOf("2026-12-16T22:00:00Z", "2026-12-16T23:00:00Z"),
+            listOf(crossing, later).map { CountdownPlanner.nextChange(Instant.parse("2026-12-16T21:00:00Z"), it).toString() },
+        )
+    }
+
     @Test
     fun dismissalIsForOnePlace() {
         val dismissed = setOf(DismissedCountdown(7, evening.start, evening.end))

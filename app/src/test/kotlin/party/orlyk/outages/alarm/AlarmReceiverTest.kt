@@ -704,6 +704,77 @@ class AlarmReceiverTest {
         assertEquals(emptyList(), countdowns)
     }
 
+    private fun hideAt(at: String) =
+        press(
+            countdowns
+                .single()
+                .actions
+                .single()
+                .actionIntent,
+            at,
+        )
+
+    @Test
+    fun hiddenCountdownStaysAwayWhenItsOutageGrows() {
+        seed(Triple("Дім", "3.1", 30))
+        setCountdown(true, "Дім")
+        rescheduleAt("2026-12-16T13:40:00Z")
+        hideAt("2026-12-16T13:41:00Z")
+        clock.now = Instant.parse("2026-12-16T15:00:00Z")
+
+        republish("3.1" to listOf(TimeRange(360, 570), TimeRange(990, 1260)))
+        rescheduleAt("2026-12-16T18:05:00Z")
+
+        assertEquals(emptyList(), countdowns.map(::title))
+    }
+
+    @Test
+    fun hiddenCountdownStaysAwayWhenTomorrowsScheduleContinuesItsOutage() {
+        seed(Triple("Дім", "3.1", 30))
+        republish("3.1" to listOf(TimeRange(1200, 1440)))
+        setCountdown(true, "Дім")
+        rescheduleAt("2026-12-16T17:20:00Z")
+        hideAt("2026-12-16T17:30:00Z")
+
+        val tomorrow = version(LocalDate(2026, 12, 17), LocalDateTime(2026, 12, 16, 20, 0), "3.1" to listOf(TimeRange(0, 120)))
+        runBlocking { app.graph.scheduleStore.apply(tomorrow.groupSchedules()) }
+
+        for (at in listOf("2026-12-16T18:30:00Z", "2026-12-16T21:59:00Z", "2026-12-16T22:01:00Z")) {
+            rescheduleAt(at)
+            assertEquals(emptyList(), countdowns.map(::title), at)
+        }
+    }
+
+    @Test
+    fun hiddenCountdownDoesNotSilenceAnOutageThatWasSplitFromItsOwn() {
+        seed(Triple("Дім", "3.1", 30))
+        setCountdown(true, "Дім")
+        rescheduleAt("2026-12-16T13:40:00Z")
+        hideAt("2026-12-16T13:41:00Z")
+        clock.now = Instant.parse("2026-12-16T15:00:00Z")
+
+        republish("3.1" to listOf(TimeRange(990, 1080), TimeRange(1140, 1260)))
+        assertEquals(emptyList(), countdowns.map(::title))
+        rescheduleAt("2026-12-16T16:30:00Z")
+
+        assertEquals(listOf("Світло вимкнуть о 19:00"), countdowns.map(::title))
+    }
+
+    /** Android expires the one at about the time that the app posts the other, and either can come first. */
+    @Test
+    fun expiryOfOneOutagesCountdownDoesNotHideTheNextOne() {
+        seed(Triple("Дім", "3.1", 30))
+        republish("3.1" to listOf(TimeRange(960, 1080), TimeRange(1110, 1200)))
+        setCountdown(true, "Дім")
+        rescheduleAt("2026-12-16T14:05:00Z")
+        val first = countdowns.single().deleteIntent
+        rescheduleAt("2026-12-16T16:00:00Z")
+
+        press(first, at = "2026-12-16T16:00:00.057Z")
+
+        assertEquals(listOf("Світло вимкнуть о 18:30"), countdowns.map(::title))
+    }
+
     /** The countdown to the start expires when the alarm that turns it to the end is late. */
     @Test
     fun countdownThatExpiredTurnsToTheEnd() {
