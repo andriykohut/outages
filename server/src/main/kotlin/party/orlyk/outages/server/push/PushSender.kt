@@ -11,8 +11,9 @@ interface PushSender {
     /**
      * Sends [payload] to [topic] (see [party.orlyk.outages.core.api.topicFor]).
      *
-     * Delivery problems are the sender's to handle: it never throws for them, so one failed push does
-     * not stop the pushes after it. Coroutine cancellation still propagates.
+     * Pushes to several topics are sent at the same time. Delivery problems are the sender's to handle: it
+     * never throws for them, so one failed push does not stop the others. Coroutine cancellation still
+     * propagates.
      */
     suspend fun send(
         topic: String,

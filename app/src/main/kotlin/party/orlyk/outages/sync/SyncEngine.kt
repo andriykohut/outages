@@ -13,7 +13,6 @@ import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
-import party.orlyk.outages.data.groupSchedules
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -47,6 +46,7 @@ class SyncEngine(
      * old. If the server failed or was not fresh, the source itself is read directly, but only when the server has
      * given no fresh answer for 10 minutes and the device has not tried the source in the last 15 minutes. A source is in
      * [SyncResult.failedSources] when neither path gave it data; a server answer that is stale still counts as data.
+     * A server answer is not applied when the server read the source before the device's last known reading of it.
      *
      * Calls are serialised, so a call that arrives during another waits for it and then refreshes again.
      */
@@ -75,7 +75,14 @@ class SyncEngine(
                 null
             }
         if (response != null) {
-            changes += store.apply(response.days.flatMap { it.groupSchedules() })
+            // A source can change a day without moving its publication time, so an older answer can carry the same
+            // time as a later direct reading and would replace it. A reading stored as later than now was taken
+            // while the device's clock was ahead, and does not count.
+            val lastRead = store.sync(sourceId).checkedAt?.takeIf { it <= now }
+            val readAt = response.checkedAt
+            if (lastRead == null || (readAt != null && readAt >= lastRead)) {
+                changes += store.applyVersions(response.days)
+            }
             val fresh = response.checkedAt?.let { now - it <= FreshWindow } == true
             store.updateSync(sourceId) {
                 it.copy(
@@ -109,7 +116,7 @@ class SyncEngine(
             }
         result.parseFailures.forEach { Log.w(Tag, "A $sourceId document did not parse", it) }
         if (result.versions.isEmpty()) return false
-        changes += store.apply(result.versions.flatMap { it.groupSchedules() })
+        changes += store.applyVersions(result.versions)
         store.updateSync(sourceId) { it.copy(checkedAt = now) }
         return true
     }

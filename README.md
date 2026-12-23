@@ -1,20 +1,22 @@
 # Ukrainian power-outage schedules
 
-Ukrainian power companies split their customers into outage groups and publish, several times a day, the hours each group will be without power (графіки погодинних відключень). This project reads those schedules, keeps every version, and tells phones by push notification when a group's schedule changes or tomorrow's appears. It starts with Lvivoblenergo (Lviv oblast, groups 1.1 to 6.2); other regions' companies can be added as schedule sources.
+Ukrainian power companies split their customers into outage groups and publish, several times a day, the hours each group will be without power (графіки погодинних відключень). This project reads those schedules, keeps every version, and tells phones by push notification when a group's schedule changes or tomorrow's appears. It covers Lvivoblenergo (Lviv oblast, groups 1.1 to 6.2), DTEK Kyiv Electric Grids (Kyiv city, 60 groups, 1.1 to 60.1), and in Dnipropetrovsk oblast DTEK Dnipro Electric Grids (18 groups, 1.1 to 18.1) and ЦЕК (12 groups, 1.1 to 6.2). Lvivoblenergo is read from its own API, the other three through YASNO. For those three it also tells when emergency shutdowns replace the schedule; Lvivoblenergo's API does not report them. Another company is added as a schedule source in `core` and the server. The app takes its region list from the server, so it offers an added source without an update, but it can read directly only the sources it was built with.
 
 Status: in development.
 
-## Not affiliated with Lvivoblenergo
+## Not affiliated with the power companies
 
-This is an independent project. It is not affiliated with or endorsed by Lvivoblenergo (ПрАТ «Львівобленерго»). It reads the schedules from the public API behind LOE's website, which is not documented and can change without notice. LOE's own website and channels are the official source.
+This is an independent project. It is not affiliated with or endorsed by Lvivoblenergo (ПрАТ «Львівобленерго»), DTEK, ЦЕК or YASNO. It reads the schedules from the public APIs behind the websites of LOE and YASNO, which are not documented and can change without notice. The companies' own websites and channels are the official sources.
 
-Towards LOE the server identifies itself with its own User-Agent, sends one request at a time, polls the current schedules every two minutes, fetches the larger menu only when it needs to and the archive at most every six hours, and backs off when LOE answers with an error or asks it to slow down. It never tries to get around bot protection.
+The YASNO endpoints were found with the help of [ukraine-energy-monitor](https://github.com/fastiuk/ukraine-energy-monitor) (MIT).
+
+Towards LOE and YASNO the server identifies itself with its own User-Agent. It sends LOE one request at a time, polls the current schedules every two minutes, and fetches the larger menu only when it needs to and the archive at most every six hours. It polls YASNO every three minutes, one request at a time. When a source (LOE or one of the three operators read through YASNO) answers with an error or asks it to slow down, it backs off from that source alone. It never tries to get around bot protection.
 
 ## What is in the repository
 
-- `core/`: a Kotlin library shared by the server and the Android app. It holds the schedule model, the plug-in interface for schedule sources, the Lvivoblenergo source with its strict parser, the per-group comparison of two schedules, and the JSON models of the HTTP API and the push messages.
-- `server/`: a Ktor server, built as a GraalVM native image. It polls Lvivoblenergo, stores every published version for twelve months in SQLite, serves the current schedules over a small read-only HTTP API, and sends Firebase Cloud Messaging pushes.
-- `app/`: the Android app, built with Jetpack Compose and the Metro dependency injection framework. It shows the current power status and schedules of the places you add, notifies you of schedule changes, upcoming outages, power return and a morning summary, pins a countdown to an outage and to its end, syncs in the background with push and an LOE fallback, and provides a home-screen widget.
+- `core/`: a Kotlin library shared by the server and the Android app. It holds the schedule model, the plug-in interface for schedule sources, the Lvivoblenergo and YASNO sources with their strict parsers, the per-group comparison of two schedules, and the JSON models of the HTTP API and the push messages.
+- `server/`: a Ktor server, built as a GraalVM native image. It polls Lvivoblenergo and YASNO, stores every published version for twelve months in SQLite, serves the current schedules over a small read-only HTTP API, and sends Firebase Cloud Messaging pushes.
+- `app/`: the Android app, built with Jetpack Compose and the Metro dependency injection framework. It shows the current power status and schedules of the places you add, notifies you of schedule changes, upcoming outages, power return and a morning summary, pins a countdown to an outage and to its end, syncs in the background with push, reads the operator directly when the server gives no fresh answer, and provides a home-screen widget.
 - `docs/design/`: the approved mockups of the app.
 - `store/`: the script that builds the app's Google Play graphics (icon, feature graphic, screenshots) from the current code.
 
@@ -32,7 +34,7 @@ Building the app needs the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `local.p
 
 ## Run the server
 
-The server starts polling LOE as soon as it runs. With Gradle:
+The server starts polling LOE and YASNO as soon as it runs. With Gradle:
 
 ```sh
 DB_PATH=/tmp/outages.db ./gradlew :server:run
@@ -55,7 +57,7 @@ The server reads these environment variables; an unset or blank variable takes i
 | `DB_PATH` | `/data/outages.db` | SQLite database file, created on first start. |
 | `FCM_SERVICE_ACCOUNT` | `/run/secrets/fcm-service-account.json` | Firebase service-account key. Without a file at this path, pushes are only logged; a file that is not a usable key stops the server at startup. |
 | `POLL_INTERVAL_SECONDS` | `120` | Time between polls of LOE, at least 60. |
-| `USER_AGENT` | `outages-server/0.1 (+https://github.com/andriykohut/outages)` | Sent with every request to LOE. |
+| `USER_AGENT` | `outages-server/0.1 (+https://github.com/andriykohut/outages)` | Sent with every request to the operators. |
 
 The HTTP API:
 

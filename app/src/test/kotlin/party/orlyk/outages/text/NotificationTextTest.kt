@@ -11,10 +11,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import party.orlyk.outages.alarm.Countdown
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.status.Outage
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.WORK_TODAY
+import party.orlyk.outages.testing.place
 import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
@@ -48,6 +50,21 @@ class NotificationTextTest {
             NotificationText("Дім · 3.1: графік на сьогодні", "06:00–09:30, 16:30–20:00"),
             res.publishedNotification(label, DayLabel.TODAY, HOME_TODAY),
         )
+    }
+
+    @Test
+    fun emergency() {
+        val title = "Дім · 3.1: екстрені відключення"
+
+        assertEquals(NotificationText(title, "Графік сьогодні не діє"), res.emergencyNotification(label, DayLabel.TODAY))
+        assertEquals(NotificationText(title, "Графік на завтра не діє"), res.emergencyNotification(label, DayLabel.TOMORROW))
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun emergencyInEnglish() {
+        assertEquals("Today's schedule does not apply", res.emergencyNotification(label, DayLabel.TODAY).text)
+        assertEquals("Tomorrow's schedule does not apply", res.emergencyNotification(label, DayLabel.TOMORROW).text)
     }
 
     @Test
@@ -113,10 +130,10 @@ class NotificationTextTest {
     fun summary() {
         val entries =
             listOf(
-                "Дім · 3.1" to HOME_TODAY,
-                "Робота · 2.1" to WORK_TODAY,
-                "Дача · 1.1" to emptyList(),
-                "Батьки · 4.2" to null,
+                "Дім · 3.1" to today(HOME_TODAY),
+                "Робота · 2.1" to today(WORK_TODAY),
+                "Дача · 1.1" to today(emptyList()),
+                "Батьки · 4.2" to today(null),
             )
 
         assertEquals(
@@ -130,4 +147,29 @@ class NotificationTextTest {
             res.summaryNotification(entries),
         )
     }
+
+    @Test
+    fun summaryNamesEmergency() {
+        val entries = listOf("Робота · 2.1" to today(WORK_TODAY), label to today(null, emergency = true))
+
+        assertEquals(
+            NotificationText(
+                "Графік на сьогодні",
+                "Робота · 2.1 — 09:30–12:30, 18:30–20:30\n" +
+                    "Дім · 3.1 — екстрені відключення, графік не діє",
+            ),
+            res.summaryNotification(entries),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun summaryNamesEmergencyInEnglish() {
+        assertEquals("Today's schedule", res.summaryNotification(listOf(label to today(null, emergency = true))).title)
+    }
+
+    private fun today(
+        ranges: List<TimeRange>?,
+        emergency: Boolean = false,
+    ) = PlaceDays(place(1, "Дім", "3.1"), ranges, tomorrow = null, todayEmergency = emergency)
 }

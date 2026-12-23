@@ -13,6 +13,8 @@
     <string name="status_on">Світло є</string>
     <string name="status_off">Світла немає</string>
     <string name="status_unknown">Графік невідомий</string>
+    <string name="status_emergency">Екстрені відключення</string>
+    <string name="status_emergency_until">Графік не діє, час увімкнення невідомий</string>
     <string name="until_on">до %1$s</string>
     <string name="until_off">повернеться о %1$s</string>
     <string name="time_tomorrow">%1$s завтра</string>
@@ -36,6 +38,7 @@
     <string name="bar_none">%1$s без відключень</string>
     <string name="today_unknown">Графік на сьогодні ще не отримано</string>
     <string name="tomorrow_unpublished">Графік на завтра ще не опубліковано</string>
+    <string name="day_emergency">Екстрені відключення: графік не діє</string>
 
     <string name="fresh_never">ще не оновлено</string>
     <string name="fresh_now">оновлено щойно</string>
@@ -49,6 +52,10 @@
     <string name="notif_change_title">%1$s: графік змінився</string>
     <string name="notif_published_today_title">%1$s: графік на сьогодні</string>
     <string name="notif_published_tomorrow_title">%1$s: графік на завтра</string>
+    <string name="notif_emergency_title">%1$s: екстрені відключення</string>
+    <string name="notif_emergency_text">Графік сьогодні не діє</string>
+    <string name="notif_emergency_tomorrow_text">Графік на завтра не діє</string>
+    <string name="notif_schedule_back_title">%1$s: графік знову діє</string>
     <string name="notif_heads_up_title">%1$s: світло вимкнуть о %2$s</string>
     <string name="notif_heads_up_text">Без світла з %1$s до %2$s</string>
     <string name="notif_power_back_title">%1$s: за графіком світло вже є</string>
@@ -59,8 +66,10 @@
     <string name="notif_countdown_during_text">%1$s · за графіком</string>
     <string name="countdown_hide">Прибрати</string>
     <string name="notif_summary_title">Сьогодні без світла</string>
+    <string name="notif_summary_title_emergency">Графік на сьогодні</string>
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">графік ще не отримано</string>
+    <string name="summary_emergency">екстрені відключення, графік не діє</string>
     <string name="channel_changes">Зміни графіка</string>
     <string name="channel_published">Опублікований графік</string>
     <string name="channel_heads_up">Попередження про відключення</string>

@@ -39,6 +39,8 @@ import party.orlyk.outages.alarm.AlarmScheduler
 import party.orlyk.outages.alarm.AlarmState
 import party.orlyk.outages.core.source.loe.LoeClient
 import party.orlyk.outages.core.source.loe.LoeSource
+import party.orlyk.outages.core.source.yasno.YasnoClient
+import party.orlyk.outages.core.source.yasno.YasnoSource
 import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.data.ChangeListener
 import party.orlyk.outages.data.PlaceRepository
@@ -54,6 +56,7 @@ import party.orlyk.outages.push.TopicSync
 import party.orlyk.outages.sync.FallbackReaders
 import party.orlyk.outages.sync.PushAvailability
 import party.orlyk.outages.sync.RefreshScheduler
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.ui.state.AndroidSystemPermissions
 import party.orlyk.outages.ui.state.PlaceCardFactory
 import party.orlyk.outages.ui.state.SystemPermissions
@@ -102,6 +105,8 @@ interface AppGraph : ViewModelGraph {
     val placeRepository: PlaceRepository
 
     val placeCardFactory: PlaceCardFactory
+
+    val sourceList: SourceList
 
     val settingsStore: SettingsStore
 
@@ -173,8 +178,22 @@ interface AppGraph : ViewModelGraph {
         @Named("userAgent") userAgent: String,
     ): LoeSource = LoeSource(LoeClient(http, userAgent))
 
+    /** One client for the three YASNO sources, so that their requests take turns. */
     @Provides
-    fun fallbackReaders(loe: LoeSource): FallbackReaders = FallbackReaders { sourceId -> loe.takeIf { sourceId == LoeSource.INFO.id } }
+    @SingleIn(AppScope::class)
+    fun yasnoClient(
+        http: HttpClient,
+        @Named("userAgent") userAgent: String,
+    ): YasnoClient = YasnoClient(http, userAgent)
+
+    @Provides
+    fun fallbackReaders(
+        loe: LoeSource,
+        yasno: YasnoClient,
+    ): FallbackReaders {
+        val readers = (listOf(loe) + YasnoSource.OPERATORS.map { YasnoSource(yasno, it) }).associateBy { it.info.id }
+        return FallbackReaders { readers[it] }
+    }
 
     @Provides
     fun systemPermissions(application: Application): SystemPermissions = AndroidSystemPermissions(application)
@@ -222,6 +241,12 @@ interface AppGraph : ViewModelGraph {
     @Named("alarmState")
     fun alarmStateDataStore(application: Application): DataStore<Preferences> =
         preferencesDataStore { application.preferencesDataStoreFile("alarm_state") }
+
+    @Provides
+    @SingleIn(AppScope::class)
+    @Named("sources")
+    fun sourcesDataStore(application: Application): DataStore<Preferences> =
+        preferencesDataStore { application.preferencesDataStoreFile("sources") }
 
     @DependencyGraph.Factory
     fun interface Factory {

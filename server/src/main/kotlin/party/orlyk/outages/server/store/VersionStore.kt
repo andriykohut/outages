@@ -5,6 +5,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.format.char
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.api.SourceHealth
@@ -55,10 +56,18 @@ class VersionStore(
                     content_hash TEXT NOT NULL,
                     groups_json TEXT NOT NULL,
                     fetched_at TEXT NOT NULL,
+                    emergency_json TEXT NOT NULL DEFAULT '[]',
                     UNIQUE (source, date, published_at, content_hash)
                 )
                 """,
                 )
+                val hasEmergency =
+                    statement.executeQuery("PRAGMA table_info(versions)").use { columns ->
+                        generateSequence { if (columns.next()) columns.getString("name") else null }.any { it == "emergency_json" }
+                    }
+                // The default lets an insert that does not name the column succeed, so a server without it can
+                // run on the same file.
+                if (!hasEmergency) statement.execute("ALTER TABLE versions ADD COLUMN emergency_json TEXT NOT NULL DEFAULT '[]'")
                 statement.execute("CREATE INDEX IF NOT EXISTS versions_by_date ON versions (source, date, published_at)")
                 statement.execute(
                     """
@@ -96,8 +105,8 @@ class VersionStore(
             connection
                 .prepareStatement(
                     """
-            INSERT INTO versions (source, date, published_at, content_hash, groups_json, fetched_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO versions (source, date, published_at, content_hash, groups_json, fetched_at, emergency_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT DO NOTHING
             """,
                 ).use { statement ->
@@ -107,6 +116,7 @@ class VersionStore(
                     statement.setString(4, contentHash)
                     statement.setString(5, ApiJson.json.encodeToString(GROUPS_SERIALIZER, version.groups))
                     statement.setString(6, fetchedAt.toString())
+                    statement.setString(7, ApiJson.json.encodeToString(EMERGENCY_SERIALIZER, version.emergency))
                     statement.executeUpdate()
                 }
         if (inserted == 0) return RecordResult.Unchanged
@@ -126,7 +136,7 @@ class VersionStore(
         connection
             .prepareStatement(
                 """
-            SELECT source, date, published_at, groups_json FROM versions
+            SELECT source, date, published_at, groups_json, emergency_json FROM versions
             WHERE source = ? AND date = ?
             ORDER BY published_at DESC, id DESC
             LIMIT 1
@@ -146,8 +156,8 @@ class VersionStore(
         connection
             .prepareStatement(
                 """
-            SELECT source, date, published_at, groups_json FROM (
-                SELECT source, date, published_at, groups_json,
+            SELECT source, date, published_at, groups_json, emergency_json FROM (
+                SELECT source, date, published_at, groups_json, emergency_json,
                     ROW_NUMBER() OVER (PARTITION BY date ORDER BY published_at DESC, id DESC) AS row_num
                 FROM versions
                 WHERE source = ? AND date >= ?
@@ -242,7 +252,7 @@ class VersionStore(
     @Synchronized
     override fun close() = connection.close()
 
-    /** Reads the remaining rows of a query selecting `source, date, published_at, groups_json`. */
+    /** Reads the remaining rows of a query selecting `source, date, published_at, groups_json, emergency_json`. */
     private fun ResultSet.versions(): List<ScheduleVersion> =
         buildList {
             while (next()) {
@@ -252,6 +262,7 @@ class VersionStore(
                         date = LocalDate.parse(getString(2)),
                         publishedAt = PUBLISHED_AT_FORMAT.parse(getString(3)),
                         groups = ApiJson.json.decodeFromString(GROUPS_SERIALIZER, getString(4)),
+                        emergency = ApiJson.json.decodeFromString(EMERGENCY_SERIALIZER, getString(5)),
                     ),
                 )
             }
@@ -277,5 +288,6 @@ class VersionStore(
             }
 
         val GROUPS_SERIALIZER = MapSerializer(String.serializer(), ListSerializer(TimeRange.serializer()))
+        val EMERGENCY_SERIALIZER = SetSerializer(String.serializer())
     }
 }

@@ -73,7 +73,7 @@ class FcmPushSender(
                 }
                 if (status == HttpStatusCode.Unauthorized && !tokenRefreshed) {
                     tokenRefreshed = true
-                    tokens.invalidate()
+                    tokens.invalidate(token)
                     log.warn("FCM refused the access token for the push to topic {}; retrying with a new one", topic)
                     continue
                 }

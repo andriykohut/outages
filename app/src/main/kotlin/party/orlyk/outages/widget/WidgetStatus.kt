@@ -51,7 +51,8 @@ internal class StatusStyle(
 /**
  * What a status line says. [main] is the time of the next change, such as «до 16:30», or the state itself when no
  * change is known, and [day] names the day of that time when it is not today. [glyph] is the drawable of the state,
- * null for an unknown state; [glyphDescription] is the state in words for a screen reader, null when [main] says it.
+ * null for an unknown or emergency state; [glyphDescription] is the state in words for a screen reader, null when
+ * [main] says it.
  */
 internal class StatusWords(
     val glyph: Int?,
@@ -80,7 +81,7 @@ internal fun PlaceCard.statusWords(context: Context): StatusWords {
         when (status) {
             is PowerStatus.On -> R.drawable.ic_widget_bolt
             is PowerStatus.Off -> R.drawable.ic_widget_bolt_off
-            PowerStatus.Unknown -> null
+            PowerStatus.Unknown, PowerStatus.Emergency -> null
         }
     return if (time != null) {
         StatusWords(glyph, glyphDescription = lines.headline, main = context.getString(R.string.widget_until, time), day = lines.nextDay)

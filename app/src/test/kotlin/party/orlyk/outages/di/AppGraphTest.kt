@@ -33,6 +33,7 @@ import party.orlyk.outages.data.Settings
 import party.orlyk.outages.push.TopicSyncListener
 import party.orlyk.outages.push.TopicSyncWorker
 import party.orlyk.outages.sync.RefreshWorker
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MutableClock
 import party.orlyk.outages.testing.alarmOf
@@ -45,6 +46,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -100,6 +102,15 @@ class AppGraphTest {
             assertEquals(1, shadowOf(application.getSystemService(NotificationManager::class.java)).size())
             graph.database.close()
         }
+
+    @Test
+    fun everyBuiltInSourceHasAFallbackReader() {
+        val http = graph.httpClient
+        val readers = graph.fallbackReaders(graph.loeSource(http, "agent"), graph.yasnoClient(http, "agent"))
+
+        assertEquals(SourceList.BuiltIn.map { it.id }, SourceList.BuiltIn.map { readers.reader(it.id)?.info?.id })
+        assertNull(readers.reader("new-region"))
+    }
 
     @Test
     fun viewModelFactoryBuildsTheScreenViewModels() {

@@ -34,6 +34,14 @@ class StatusTextTest {
     }
 
     @Test
+    fun emergencyLines() {
+        val lines = res.statusLines(PowerStatus.Emergency, at1405)
+
+        val headline = "Екстрені відключення"
+        assertEquals(StatusLines(headline, "Графік не діє, час увімкнення невідомий", null, headline, null, null), lines)
+    }
+
+    @Test
     fun tomorrowTime() {
         val lines = res.statusLines(PowerStatus.On(LocalDateTime(2026, 12, 17, 3, 30)), Instant.parse("2026-12-16T20:00:00Z"))
 

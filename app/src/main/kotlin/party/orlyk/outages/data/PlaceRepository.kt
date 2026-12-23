@@ -13,18 +13,21 @@ import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.data.db.GroupDay
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.db.Place
+import party.orlyk.outages.data.db.knownRanges
 import kotlin.time.Clock
 
 /**
  * A [place] with the outage ranges stored for its group today, tomorrow and yesterday. A null list means no schedule is
  * stored for that day (not fetched yet, not published yet, or pruned); an empty list means a published day without
- * outages.
+ * outages. A day under emergency shutdowns has a null list too, and today and tomorrow have a flag that tells it apart.
  */
 data class PlaceDays(
     val place: Place,
     val today: List<TimeRange>?,
     val tomorrow: List<TimeRange>?,
     val yesterday: List<TimeRange>? = null,
+    val todayEmergency: Boolean = false,
+    val tomorrowEmergency: Boolean = false,
 )
 
 /**
@@ -95,13 +98,17 @@ class PlaceRepository(
         today: LocalDate,
     ): List<PlaceDays> {
         val tomorrow = today.plus(1, DateTimeUnit.DAY)
-        val rangesByDay = days.associate { Triple(it.sourceId, it.groupId, it.date) to it.ranges }
+        val byDay = days.associateBy { Triple(it.sourceId, it.groupId, it.date) }
         return places.map { place ->
+            val todays = byDay[Triple(place.sourceId, place.groupId, today)]
+            val tomorrows = byDay[Triple(place.sourceId, place.groupId, tomorrow)]
             PlaceDays(
                 place = place,
-                today = rangesByDay[Triple(place.sourceId, place.groupId, today)],
-                tomorrow = rangesByDay[Triple(place.sourceId, place.groupId, tomorrow)],
-                yesterday = rangesByDay[Triple(place.sourceId, place.groupId, today.minus(1, DateTimeUnit.DAY))],
+                today = todays?.knownRanges,
+                tomorrow = tomorrows?.knownRanges,
+                yesterday = byDay[Triple(place.sourceId, place.groupId, today.minus(1, DateTimeUnit.DAY))]?.knownRanges,
+                todayEmergency = todays?.emergency == true,
+                tomorrowEmergency = tomorrows?.emergency == true,
             )
         }
     }

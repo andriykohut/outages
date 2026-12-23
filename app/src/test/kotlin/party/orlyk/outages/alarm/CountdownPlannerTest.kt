@@ -39,6 +39,14 @@ class CountdownPlannerTest {
     }
 
     @Test
+    fun emergencyEndsTheCountdown() {
+        val underEmergency = listOf(PlaceDays(home, null, null, todayEmergency = true))
+
+        assertEquals(listOf(Countdown(7, evening, started = false)), active("2026-12-16T14:00:00Z", days(HOME_TODAY)))
+        assertEquals(emptyList(), active("2026-12-16T14:00:00Z", underEmergency))
+    }
+
+    @Test
     fun onlyPlacesWithTheSwitchOn() {
         val off = listOf(PlaceDays(home.copy(countdown = false), HOME_TODAY, null))
 

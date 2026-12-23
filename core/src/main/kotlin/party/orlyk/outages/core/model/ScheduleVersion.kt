@@ -9,8 +9,18 @@ import java.security.MessageDigest
  * One published schedule for one [date] from the source [sourceId].
  *
  * [groups] maps a group id such as "3.1" to its outage ranges in chronological order;
- * a group with no outages maps to an empty list. [publishedAt] is the source's own
- * publication time in Europe/Kyiv wall-clock time.
+ * a group with no outages maps to an empty list. [publishedAt] is the publication time in
+ * Europe/Kyiv wall-clock time that versions of a date are ordered by. It is the source's own, except
+ * where the current answer of a source without an archive has no later time than the version it
+ * replaces: our server then publishes a time slightly later than that version's.
+ *
+ * [emergency] holds the groups for which the source says the day's schedule does not apply because
+ * emergency shutdowns are in force. Their hours are unknown, so none of them is a key of [groups].
+ *
+ * A group of the source that is in neither has no published schedule for the day. A version without
+ * any group says so of the whole day.
+ *
+ * @throws IllegalArgumentException if a group is both in [emergency] and in [groups].
  */
 @Serializable
 data class ScheduleVersion(
@@ -18,12 +28,17 @@ data class ScheduleVersion(
     val date: LocalDate,
     val publishedAt: LocalDateTime,
     val groups: Map<String, List<TimeRange>>,
+    val emergency: Set<String> = emptySet(),
 ) {
+    init {
+        require(emergency.none { it in groups }) { "Groups with both hours and emergency: ${emergency.filter { it in groups }}" }
+    }
+
     /**
-     * Lowercase hex SHA-256 of the schedule's content: [sourceId], [date] and the
-     * ranges of each group, taken in group-id order. [publishedAt] and the map's
-     * iteration order do not affect it, so two versions with equal content hash equally.
-     * Computed on access and not serialized.
+     * Lowercase hex SHA-256 of the schedule's content: [sourceId], [date], the
+     * ranges of each group and the groups under [emergency], each taken in group-id order.
+     * [publishedAt] and the iteration order of the map and the set do not affect it, so two
+     * versions with equal content hash equally. Computed on access and not serialized.
      */
     val contentHash: String
         get() {
@@ -33,6 +48,11 @@ data class ScheduleVersion(
                     for ((group, ranges) in groups.entries.sortedBy { it.key }) {
                         append('\n').append(group).append(':')
                         ranges.joinTo(this, ",") { "${it.start}-${it.end}" }
+                    }
+                    // Appended only when present: stored hashes of days without emergency have no such line.
+                    if (emergency.isNotEmpty()) {
+                        append("\n!")
+                        emergency.sorted().joinTo(this, ",")
                     }
                 }
             return MessageDigest

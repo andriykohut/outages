@@ -114,7 +114,20 @@ class GoogleAccessTokenProviderTest {
         runTest {
             assertEquals("t1", provider.token())
 
-            provider.invalidate()
+            provider.invalidate("t1")
+
+            assertEquals("t2", provider.token())
+            assertEquals(2, requests.size)
+        }
+
+    @Test
+    fun refusalOfAnOlderTokenKeepsTheCurrentOne() =
+        runTest {
+            assertEquals("t1", provider.token())
+            provider.invalidate("t1")
+            assertEquals("t2", provider.token())
+
+            provider.invalidate("t1")
 
             assertEquals("t2", provider.token())
             assertEquals(2, requests.size)

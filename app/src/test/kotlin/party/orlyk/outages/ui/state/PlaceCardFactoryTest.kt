@@ -11,6 +11,7 @@ import org.robolectric.annotation.Config
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.db.SourceSync
 import party.orlyk.outages.status.PowerStatus
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.place
 import party.orlyk.outages.text.DayLabel
@@ -32,7 +33,7 @@ class PlaceCardFactoryTest {
     fun mockupCard() {
         val sync = SourceSync("loe", checkedAt = now - 3.minutes)
 
-        val card = factory.card(PlaceDays(home, HOME_TODAY, null), sync, now)
+        val card = factory.card(PlaceDays(home, HOME_TODAY, null), sync, now, sources = SourceList.BuiltIn)
 
         assertEquals(1, card.placeId)
         assertEquals("Дім", card.name)
@@ -54,7 +55,7 @@ class PlaceCardFactoryTest {
 
     @Test
     fun unknownTodayIsNotAnEmptyBar() {
-        val card = factory.card(PlaceDays(home, null, null), sync = null, now = now)
+        val card = factory.card(PlaceDays(home, null, null), sync = null, now = now, sources = SourceList.BuiltIn)
 
         assertNull(card.today.ranges)
         assertEquals("Графік на сьогодні ще не отримано", card.today.text)
@@ -65,8 +66,36 @@ class PlaceCardFactoryTest {
     }
 
     @Test
+    fun emergencyToday() {
+        val card = factory.card(PlaceDays(home, null, null, todayEmergency = true), sync = null, now = now, sources = SourceList.BuiltIn)
+
+        assertEquals(PowerStatus.Emergency, card.status)
+        assertNull(card.today.ranges)
+        assertEquals("Екстрені відключення: графік не діє", card.today.text)
+        assertEquals("Екстрені відключення: графік не діє", card.today.description)
+        assertEquals(845, card.today.nowMinute)
+    }
+
+    @Test
+    fun emergencyTomorrowLeavesTodaysHours() {
+        val card =
+            factory.card(
+                PlaceDays(home, HOME_TODAY, null, tomorrowEmergency = true),
+                sync = null,
+                now = now,
+                sources = SourceList.BuiltIn,
+            )
+
+        assertEquals(PowerStatus.On(LocalDateTime(2026, 12, 16, 16, 30)), card.status)
+        assertEquals(HOME_TODAY, card.today.ranges)
+        assertNull(card.tomorrow.ranges)
+        assertEquals("Екстрені відключення: графік не діє", card.tomorrow.text)
+        assertEquals("Екстрені відключення: графік не діє", card.tomorrow.description)
+    }
+
+    @Test
     fun publishedEmptyDay() {
-        val card = factory.card(PlaceDays(home, emptyList(), null), sync = null, now = now)
+        val card = factory.card(PlaceDays(home, emptyList(), null), sync = null, now = now, sources = SourceList.BuiltIn)
 
         assertEquals(emptyList(), card.today.ranges)
         assertEquals("без відключень", card.today.text)
@@ -81,5 +110,14 @@ class PlaceCardFactoryTest {
         assertEquals("Завтра без світла з 06:00 до 09:30 і з 16:30 до 20:00", view.description)
         assertNull(view.nowMinute)
         assertNull(view.nowLabel)
+    }
+
+    @Test
+    fun aSourceOutsideTheListIsNamedByItsId() {
+        val sync = SourceSync("loe", checkedAt = now - 3.minutes)
+
+        val card = factory.card(PlaceDays(home, HOME_TODAY, null), sync, now, sources = emptyList())
+
+        assertEquals("loe · оновлено 3 хв тому", card.sourceLine)
     }
 }

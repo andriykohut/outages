@@ -322,4 +322,16 @@ class AlarmPlannerTest {
         assertEquals(target, AlarmPlanner.inexactTrigger(now, target))
         assertEquals(now - 1.minutes, AlarmPlanner.inexactTrigger(now, now - 1.minutes))
     }
+
+    @Test
+    fun emergencyDayHasNoAlarms() {
+        val places = listOf(PlaceDays(lit, null, null, listOf(TimeRange(1290, 1440)), todayEmergency = true))
+        val justAfterMidnight = Instant.parse("2026-12-16T22:00:05Z")
+
+        assertEquals(emptyList(), AlarmPlanner.headsUps(justAfterMidnight, places))
+        assertEquals(
+            emptyList(),
+            AlarmPlanner.powerBacks(justAfterMidnight, places, handledUntil = Instant.parse("2026-12-16T21:00:00Z")),
+        )
+    }
 }

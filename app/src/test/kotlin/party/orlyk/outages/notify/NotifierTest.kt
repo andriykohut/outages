@@ -201,6 +201,17 @@ class NotifierTest {
         }
 
     @Test
+    fun aPublishedAlertThatIsNotPostedKeepsTheChangeAlert() =
+        runTest {
+            notifier.postChange(home, today, HOME_TODAY, reschedule)
+            shadowOf(application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+            notifier.postPublished(home, today, HOME_TODAY)
+
+            assertEquals(Channels.CHANGES, posted.single().channelId)
+        }
+
+    @Test
     @Config(shadows = [RevokedNotificationManager::class])
     fun aPermissionRevokedAfterTheChecksPostsNothingAndDoesNotThrow() =
         runTest {

@@ -7,8 +7,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -21,10 +24,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.ThemeMode
 import party.orlyk.outages.data.db.SourceSync
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.WORK_TODAY
@@ -36,8 +41,8 @@ import party.orlyk.outages.ui.state.PlaceCard
 import party.orlyk.outages.ui.state.PlaceCardFactory
 import party.orlyk.outages.ui.state.PlaceDraft
 import party.orlyk.outages.ui.state.PlaceFlowState
-import party.orlyk.outages.ui.state.RegionOption
 import party.orlyk.outages.ui.state.SettingsUiState
+import party.orlyk.outages.ui.state.regionOptions
 import party.orlyk.outages.ui.theme.OutagesTheme
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -73,6 +78,31 @@ class ScreenScreenshotTest {
     fun main_unknownToday() = shoot("main_unknownToday") { Main(mainState(home(today = null), work(today = null))) }
 
     @Test
+    fun main_emergency() =
+        shoot("main_emergency") {
+            Main(
+                mainState(
+                    home(today = null, todayEmergency = true, tomorrowEmergency = true),
+                    work(today = null, todayEmergency = true, tomorrowEmergency = true),
+                ),
+            )
+        }
+
+    @Test
+    fun main_tomorrowDiffers() {
+        shoot("main_tomorrowDiffers") { Main(mainState(home(), work(tomorrowEmergency = true))) }
+
+        compose.onNodeWithText("Графік на завтра ще не опубліковано").assertIsDisplayed()
+        compose.onNodeWithText("Екстрені відключення: графік не діє").assertIsDisplayed()
+    }
+
+    @Test
+    fun place_emergency() =
+        shoot("place_emergency") {
+            PlaceScreen(home(today = null, todayEmergency = true, tomorrowEmergency = true), onBack = {}, onEdit = {})
+        }
+
+    @Test
     fun main_fontScale150() =
         shoot("main_fontScale150", themes = listOf(false)) {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f)) {
@@ -96,6 +126,37 @@ class ScreenScreenshotTest {
         }
 
     @Test
+    fun group_kyiv() =
+        shoot("group_kyiv") {
+            val kyiv = SourceList.BuiltIn.first { it.id == "dtek-kem" }
+            GroupScreen(flowState(newDraft.copy(sourceId = kyiv.id), kyiv), onBack = {}, onGroup = {}, onNext = {})
+        }
+
+    @Test
+    fun nextStaysInViewWhenThePreviewComesAfterTheScroll() {
+        val kyiv = SourceList.BuiltIn.first { it.id == "dtek-kem" }
+        val draft = newDraft.copy(sourceId = kyiv.id)
+        var state by mutableStateOf(flowState(draft, kyiv))
+        compose.setContent {
+            OutagesTheme {
+                GroupScreen(
+                    state,
+                    onBack = {},
+                    onGroup = { state = flowState(draft.copy(groupId = it), kyiv).copy(groupPreview = null) },
+                    onNext = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("5.1").performClick()
+        compose.onNodeWithText("Далі").assertIsDisplayed()
+        state = flowState(draft.copy(groupId = "5.1"), kyiv)
+
+        compose.onNodeWithText("Група 5.1 сьогодні").assertIsDisplayed()
+        compose.onNodeWithText("Далі").assertIsDisplayed()
+    }
+
+    @Test
     fun editor_new() = shoot("editor_new") { Editor(flowState(newDraft.copy(groupId = "3.1"))) }
 
     @Test
@@ -113,21 +174,20 @@ class ScreenScreenshotTest {
     private fun home(
         today: List<TimeRange>? = HOME_TODAY,
         tomorrow: List<TimeRange>? = null,
-    ) = card(1, "Дім", "3.1", today, tomorrow)
+        todayEmergency: Boolean = false,
+        tomorrowEmergency: Boolean = false,
+    ) = card(PlaceDays(place(1, "Дім", "3.1"), today, tomorrow, null, todayEmergency, tomorrowEmergency))
 
     private fun work(
         today: List<TimeRange>? = WORK_TODAY,
         tomorrow: List<TimeRange>? = null,
-    ) = card(2, "Робота", "2.1", today, tomorrow)
+        todayEmergency: Boolean = false,
+        tomorrowEmergency: Boolean = false,
+    ) = card(PlaceDays(place(2, "Робота", "2.1"), today, tomorrow, null, todayEmergency, tomorrowEmergency))
 
     /** A card as the app builds it, from a source that was checked three minutes ago. */
-    private fun card(
-        id: Long,
-        name: String,
-        group: String,
-        today: List<TimeRange>?,
-        tomorrow: List<TimeRange>?,
-    ): PlaceCard = cards.card(PlaceDays(place(id, name, group), today, tomorrow), SourceSync(loe.id, checkedAt = now - 3.minutes), now)
+    private fun card(days: PlaceDays): PlaceCard =
+        cards.card(days, SourceSync(loe.id, checkedAt = now - 3.minutes), now, SourceList.BuiltIn)
 
     private fun mainState(vararg places: PlaceCard) =
         MainUiState(
@@ -139,7 +199,7 @@ class ScreenScreenshotTest {
             nowLabel = "14:05",
         )
 
-    private val regions = listOf(RegionOption(loe.id, loe.region, loe.name))
+    private val regions = regionOptions(SourceList.BuiltIn)
 
     private val newDraft =
         PlaceDraft(
@@ -153,21 +213,23 @@ class ScreenScreenshotTest {
             countdown = false,
         )
 
-    /** The flow's state as the view model derives it from [draft], with group 3.1's schedule stored. */
-    private fun flowState(draft: PlaceDraft) =
-        PlaceFlowState(
-            regions = regions,
-            draft = draft,
-            groups = loe.groups,
-            regionLine = "${loe.region} · ${loe.name}",
-            groupPreview = draft.groupId?.let { cards.dayView(DayLabel.TODAY, HOME_TODAY, now) },
-            groupLine = draft.groupId?.let { "$it · ${loe.name}" }.orEmpty(),
-            headsUpText = "${draft.headsUpMinutes} хв",
-            canDecrease = true,
-            canIncrease = true,
-            canSave = draft.groupId != null,
-            isNew = draft.placeId == null,
-        )
+    /** The flow's state as the view model derives it from [draft] in [source], with today's hours stored for its group. */
+    private fun flowState(
+        draft: PlaceDraft,
+        source: SourceInfo = loe,
+    ) = PlaceFlowState(
+        regions = regions,
+        draft = draft,
+        groups = source.groups,
+        regionLine = "${source.region} · ${source.name}",
+        groupPreview = draft.groupId?.let { cards.dayView(DayLabel.TODAY, HOME_TODAY, now) },
+        groupLine = draft.groupId?.let { "$it · ${source.name}" }.orEmpty(),
+        headsUpText = "${draft.headsUpMinutes} хв",
+        canDecrease = true,
+        canIncrease = true,
+        canSave = draft.groupId != null,
+        isNew = draft.placeId == null,
+    )
 
     private fun settingsState() =
         SettingsUiState(

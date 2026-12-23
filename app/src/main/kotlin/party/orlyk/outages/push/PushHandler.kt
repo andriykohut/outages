@@ -9,7 +9,7 @@ import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.data.ScheduleStore
 import party.orlyk.outages.data.groupSchedule
 import party.orlyk.outages.sync.RefreshScheduler
-import party.orlyk.outages.sync.Sources
+import party.orlyk.outages.sync.SourceList
 
 /**
  * Applies a pushed schedule through the same [ScheduleStore] as a fetch. The push's type is informational: whether
@@ -21,13 +21,14 @@ class PushHandler(
     private val store: ScheduleStore,
     private val dispatcher: ChangeDispatcher,
     private val refresh: RefreshScheduler,
+    private val sources: SourceList,
 ) {
     /**
      * Stores the schedule that [data] announces and tells the change listeners what changed.
      *
      * A payload that [PushPayload.fromData] rejects (malformed, or a type from a newer server) is dropped and a
-     * refresh is requested instead, so the schedule still arrives. A payload for a source the app does not know is
-     * ignored. Storing and dispatching finish even if the caller is cancelled meanwhile.
+     * refresh is requested instead, so the schedule still arrives. A payload for a source that is not in the
+     * [SourceList] is ignored. Storing and dispatching finish even if the caller is cancelled meanwhile.
      */
     suspend fun handle(data: Map<String, String>) {
         val payload =
@@ -38,7 +39,7 @@ class PushHandler(
                 refresh.refreshNow()
                 return
             }
-        if (Sources.info(payload.sourceId) == null) {
+        if (sources.current().none { it.id == payload.sourceId }) {
             Log.w(TAG, "Ignored a push for the unknown source ${payload.sourceId}")
             return
         }

@@ -43,6 +43,7 @@ import party.orlyk.outages.data.db.GroupDay
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.db.Place
 import party.orlyk.outages.data.db.SourceSync
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.WORK_TODAY
@@ -188,7 +189,7 @@ class StoreGraphicsTest {
         today: List<TimeRange>,
         tomorrow: List<TimeRange>?,
         now: Instant,
-    ): PlaceCard = cards.card(PlaceDays(place, today, tomorrow), SourceSync(loe.id, checkedAt = now - 3.minutes), now)
+    ): PlaceCard = cards.card(PlaceDays(place, today, tomorrow), SourceSync(loe.id, checkedAt = now - 3.minutes), now, SourceList.BuiltIn)
 
     /** The second step of adding the first place at [now], as the view model derives it once group 3.1 is chosen. */
     private fun groupState(now: Instant) =

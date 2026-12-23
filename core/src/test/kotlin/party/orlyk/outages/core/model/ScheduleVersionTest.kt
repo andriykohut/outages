@@ -7,6 +7,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -60,6 +61,35 @@ class ScheduleVersionTest {
     @Test
     fun hashIsLowercaseSha256Hex() {
         assertTrue(Regex("[0-9a-f]{64}").matches(version(emptyMap()).contentHash))
+    }
+
+    @Test
+    fun hashWithoutEmergencyIsTheOneAlreadyStored() {
+        assertEquals(
+            "19f2381debbd687ac782b0ad0a05679f3be2b17e5f15b0a068ce046c64ed388d",
+            version(mapOf("3.1" to listOf(evening))).contentHash,
+        )
+    }
+
+    @Test
+    fun emergencyIsPartOfTheContent() {
+        val emergency = version(emptyMap()).copy(emergency = linkedSetOf("3.1", "1.1"))
+
+        assertNotEquals(version(mapOf("3.1" to emptyList(), "1.1" to emptyList())).contentHash, emergency.contentHash)
+        assertNotEquals(version(emptyMap()).contentHash, emergency.contentHash)
+        assertEquals(emergency.copy(emergency = linkedSetOf("1.1", "3.1")).contentHash, emergency.contentHash)
+    }
+
+    @Test
+    fun aGroupCannotHaveHoursAndEmergency() {
+        assertFailsWith<IllegalArgumentException> { version(mapOf("3.1" to listOf(morning))).copy(emergency = setOf("3.1")) }
+    }
+
+    @Test
+    fun jsonWithoutEmergencyDecodes() {
+        val json = """{"sourceId":"loe","date":"2026-12-17","publishedAt":"2026-12-16T18:00","groups":{}}"""
+
+        assertEquals(emptySet(), Json.decodeFromString<ScheduleVersion>(json).emergency)
     }
 
     @Test

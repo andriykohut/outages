@@ -36,6 +36,7 @@ import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MutableClock
 import party.orlyk.outages.testing.WORK_TODAY
 import party.orlyk.outages.testing.inMemoryDatabase
+import party.orlyk.outages.testing.version
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.time.Instant
@@ -354,6 +355,242 @@ class ChangeNotifierTest {
             addPlace()
 
             changeNotifier.onChange(emptyList())
+
+            assertEquals(emptyList(), posted)
+        }
+
+    private fun emergency(date: LocalDate) = GroupSchedule("loe", "3.1", date, published, emptyList(), emergency = true)
+
+    /** Stores [schedules] and hands what the store reports to the notifier, as a refresh does. */
+    private suspend fun apply(vararg schedules: GroupSchedule) = changeNotifier.onChange(ScheduleStore(db, clock).apply(schedules.toList()))
+
+    private fun assertEmergencyAlert(text: String = "Графік сьогодні не діє") {
+        val n = posted.single()
+        assertEquals("Дім · 3.1: екстрені відключення", n.title())
+        assertEquals(text, n.text())
+        assertEquals(Channels.CHANGES, n.channelId)
+    }
+
+    @Test
+    fun emergencyThatReplacesTodaysHoursNotifies() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(listOf(AppliedChange.Changed(emergency(today), old = HOME_TODAY)))
+
+            assertEmergencyAlert()
+        }
+
+    @Test
+    fun aFirstScheduleUnderEmergencyNotifies() =
+        runTest {
+            addPlace()
+
+            apply(emergency(today))
+
+            assertEmergencyAlert()
+        }
+
+    @Test
+    fun emergencyOlderThanThePlaceIsNotAnnounced() =
+        runTest {
+            addPlace(addedAt = Instant.parse("2026-12-16T12:01:00Z"))
+
+            apply(emergency(today))
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun emergencyThatGoesOnIntoTodayIsNotAnnouncedAgain() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(emergency(yesterday)))
+
+            apply(emergency(today))
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun emergencyThatReplacesTomorrowsHoursNotifies() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(schedule(tomorrow, HOME_TOMORROW)))
+
+            apply(emergency(tomorrow))
+            assertEmergencyAlert("Графік на завтра не діє")
+
+            manager.cancelAll()
+            apply(emergency(tomorrow))
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun emergencyThatReplacesATomorrowWithoutOutagesNotifies() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(schedule(tomorrow, emptyList())))
+
+            apply(emergency(tomorrow))
+
+            assertEmergencyAlert("Графік на завтра не діє")
+        }
+
+    @Test
+    fun emergencyReplacesTheChangeAlertOfTomorrow() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(listOf(changed(tomorrow, HOME_TOMORROW, listOf(TimeRange(210, 420)))))
+            changeNotifier.onChange(listOf(AppliedChange.Changed(emergency(tomorrow), old = listOf(TimeRange(210, 420)))))
+
+            assertEmergencyAlert("Графік на завтра не діє")
+        }
+
+    @Test
+    fun aFirstScheduleOfTomorrowUnderEmergencyIsSilentOnBothDays() =
+        runTest {
+            addPlace()
+            apply(emergency(tomorrow))
+            assertEquals(emptyList(), posted)
+
+            clock.now = Instant.parse("2026-12-16T22:05:00Z")
+            apply(emergency(tomorrow))
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun emergencyThatReplacesTheHoursOfBothDaysNotifiesForEach() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(schedule(today, HOME_TODAY), schedule(tomorrow, HOME_TOMORROW)))
+
+            apply(emergency(today), emergency(tomorrow))
+
+            assertEquals(setOf("Графік сьогодні не діє", "Графік на завтра не діє"), posted.map { it.text() }.toSet())
+            assertEquals(2, posted.size)
+        }
+
+    @Test
+    fun hoursThatReturnTomorrowRemoveTheEmergencyAlertOfThatPlaceAndDayOnly() =
+        runTest {
+            addPlace()
+            addPlace("Робота", "2.1")
+            changeNotifier.onChange(
+                listOf(
+                    changed(today, HOME_TODAY, listOf(TimeRange(1020, 1230))),
+                    changed(tomorrow, WORK_TODAY, listOf(TimeRange(570, 750)), group = "2.1"),
+                ),
+            )
+            apply(schedule(tomorrow, HOME_TOMORROW))
+            apply(emergency(tomorrow))
+
+            apply(schedule(tomorrow, listOf(TimeRange(210, 420))))
+
+            assertEquals(
+                setOf(
+                    "Дім · 3.1: графік змінився" to "16:30–20:00 → 17:00–20:30",
+                    "Робота · 2.1: графік змінився" to "скасовано 18:30–20:30",
+                    "Дім · 3.1: графік на завтра" to "03:30–07:00",
+                ),
+                posted.map { it.title() to it.text() }.toSet(),
+            )
+            assertEquals(3, posted.size)
+        }
+
+    @Test
+    fun emergencyAfterATomorrowThatWaitedIsSilent() =
+        runTest {
+            addPlace()
+            val store = ScheduleStore(db, clock)
+            store.apply(listOf(schedule(today, HOME_TODAY), emergency(tomorrow)))
+            store.applyVersions(listOf(version(tomorrow, published)))
+
+            apply(emergency(tomorrow))
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun scheduleThatReturnsTodayNotifiesWithTheHoursLeft() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(listOf(AppliedChange.Changed(schedule(today, HOME_TODAY), old = null)))
+
+            val n = posted.single()
+            assertEquals("Дім · 3.1: графік знову діє", n.title())
+            assertEquals("16:30–20:00", n.text())
+            assertEquals(Channels.CHANGES, n.channelId)
+        }
+
+    @Test
+    fun scheduleThatReturnsWithNothingLeftSaysNoOutages() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(listOf(AppliedChange.Changed(schedule(today, listOf(TimeRange(360, 570))), old = null)))
+
+            assertEquals("без відключень", posted.single().text())
+        }
+
+    @Test
+    fun scheduleThatReturnsTomorrowIsAnnouncedAsTomorrows() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(listOf(AppliedChange.Changed(schedule(tomorrow, HOME_TOMORROW), old = null)))
+
+            val n = posted.single()
+            assertEquals("Дім · 3.1: графік на завтра", n.title())
+            assertEquals("03:30–07:00, 14:00–17:30", n.text())
+            assertEquals(Channels.PUBLISHED, n.channelId)
+        }
+
+    @Test
+    fun emergencyThatGoesOnAndPastDaysAreSilent() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(emergency(today)))
+
+            apply(emergency(today))
+            changeNotifier.onChange(
+                listOf(
+                    AppliedChange.Changed(emergency(yesterday), old = HOME_TODAY),
+                    AppliedChange.FirstPublished(emergency(yesterday)),
+                    AppliedChange.Changed(schedule(yesterday, HOME_TODAY), old = null),
+                ),
+            )
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun emergencyReplacesTheChangeAlertOfTheDay() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(listOf(changed(today, HOME_TODAY, listOf(TimeRange(1020, 1230)))))
+            changeNotifier.onChange(listOf(AppliedChange.Changed(emergency(today), old = listOf(TimeRange(1020, 1230)))))
+
+            assertEmergencyAlert()
+        }
+
+    @Test
+    fun switchOffSuppressesEmergencyAlerts() =
+        runTest {
+            addPlace(changeAlerts = false)
+
+            changeNotifier.onChange(
+                listOf(
+                    AppliedChange.Changed(emergency(today), old = HOME_TODAY),
+                    AppliedChange.FirstPublished(emergency(today)),
+                    AppliedChange.Changed(emergency(tomorrow), old = HOME_TOMORROW),
+                    AppliedChange.Changed(schedule(today, HOME_TODAY), old = null),
+                ),
+            )
 
             assertEquals(emptyList(), posted)
         }

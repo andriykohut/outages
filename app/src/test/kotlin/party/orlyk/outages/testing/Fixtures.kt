@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -33,12 +35,15 @@ import party.orlyk.outages.core.api.PushType
 import party.orlyk.outages.core.api.ScheduleResponse
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.Capability
+import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.loe.LoeScheduleParser
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.db.Place
 import party.orlyk.outages.di.AppGraph
 import party.orlyk.outages.push.TopicSubscriber
+import party.orlyk.outages.sync.ServerApi
 import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Clock
@@ -142,7 +147,8 @@ fun version(
     publishedAt: LocalDateTime,
     vararg groups: Pair<String, List<TimeRange>>,
     sourceId: String = LoeScheduleParser.SOURCE_ID,
-): ScheduleVersion = ScheduleVersion(sourceId, date, publishedAt, groups.toMap())
+    emergency: Set<String> = emptySet(),
+): ScheduleVersion = ScheduleVersion(sourceId, date, publishedAt, groups.toMap(), emergency)
 
 /**
  * An empty database that lives in memory; the caller closes it. A [queryContext] makes its queries and invalidation
@@ -160,6 +166,16 @@ fun scheduleBody(
     vararg days: ScheduleVersion,
 ): String = ApiJson.json.encodeToString(ScheduleResponse(LoeSource.INFO, checkedAt, days.toList()))
 
+/** A source that the app does not have built in, as a server that has one more region would list it. */
+val NEW_REGION = SourceInfo("new-region", "Оператор", "Нова область", listOf("1.1", "1.2"), setOf(Capability.SCHEDULE))
+
+/** The JSON that the server answers a request for its sources with. */
+fun sourcesBody(vararg sources: SourceInfo): String = ApiJson.json.encodeToString(sources.toList())
+
+/** A server whose every request fails. */
+fun unreachableServer(): ServerApi =
+    ServerApi(HttpClient(MockEngine { throw IOException("unreachable") }), "https://server.test", "outages-android/test")
+
 /** The push that announces [ranges] for [group] of [sourceId] on [date], published at [publishedAt]. */
 fun pushPayload(
     type: PushType,
@@ -169,7 +185,8 @@ fun pushPayload(
     previous: List<TimeRange>? = null,
     group: String = "3.1",
     sourceId: String = LoeScheduleParser.SOURCE_ID,
-): PushPayload = PushPayload(type, sourceId, group, date, publishedAt, ranges, previous)
+    emergency: Boolean = false,
+): PushPayload = PushPayload(type, sourceId, group, date, publishedAt, ranges, previous, emergency)
 
 /**
  * A [TopicSubscriber] that records every call, in order. A call for [failOn] throws an [IOException]; a call for

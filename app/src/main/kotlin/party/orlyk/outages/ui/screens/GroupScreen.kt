@@ -6,9 +6,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -27,7 +34,8 @@ private const val KeysPerRow = 4
 
 /**
  * The groups of the draft's region as keys, with today's schedule of the chosen group under them. It is step 2 of
- * adding a place, and the way to change the group of a saved one; «Далі» responds once a group is chosen.
+ * adding a place, and the way to change the group of a saved one; «Далі» responds once a group is chosen. A tap on
+ * a key scrolls «Далі» into view; a group that is chosen when the screen opens does not move it.
  */
 @Composable
 fun GroupScreen(
@@ -37,6 +45,12 @@ fun GroupScreen(
     onNext: () -> Unit,
 ) {
     val chosen = state.draft?.groupId
+    val next = remember { BringIntoViewRequester() }
+    var taps by remember { mutableIntStateOf(0) }
+    // The chosen group and its preview arrive after the tap and move «Далі» down, so each of them asks again.
+    LaunchedEffect(taps, chosen, state.groupPreview != null) {
+        if (taps > 0) next.bringIntoView()
+    }
     ScreenFrame(
         bar = {
             if (state.isNew) {
@@ -55,7 +69,11 @@ fun GroupScreen(
             for (row in state.groups.chunked(KeysPerRow)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     for (group in row) {
-                        GroupKey(group, selected = group == chosen, onClick = { onGroup(group) }, Modifier.weight(1f))
+                        val pick = {
+                            taps++
+                            onGroup(group)
+                        }
+                        GroupKey(group, selected = group == chosen, onClick = pick, Modifier.weight(1f))
                     }
                     repeat(KeysPerRow - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -66,13 +84,16 @@ fun GroupScreen(
         PrimaryKey(
             stringResource(R.string.next),
             onNext,
-            Modifier.padding(start = 2.dp, top = 20.dp, end = 2.dp, bottom = 14.dp).fillMaxWidth(),
+            Modifier
+                .bringIntoViewRequester(next)
+                .padding(start = 2.dp, top = 20.dp, end = 2.dp, bottom = 14.dp)
+                .fillMaxWidth(),
             enabled = chosen != null,
         )
     }
 }
 
-/** Today's schedule of [group]: its scale with the present marked, or the placeholder of a day that is unknown. */
+/** Today's schedule of [group]: its scale with the present marked, or the placeholder of a day without hours. */
 @Composable
 private fun Preview(
     group: String,

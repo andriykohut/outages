@@ -73,6 +73,7 @@ import party.orlyk.outages.R
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.di.AppGraph
 import party.orlyk.outages.status.PowerStatus
+import party.orlyk.outages.status.isKnown
 import party.orlyk.outages.ui.state.DayView
 import party.orlyk.outages.ui.state.PlaceCard
 import party.orlyk.outages.ui.state.minuteTicksWithDay
@@ -204,14 +205,15 @@ private fun contextOfCurrentConfiguration(): Context {
 }
 
 /**
- * The card of the place with [placeId], built again every minute and whenever the place, its schedule or its source's
- * freshness changes; null when there is no id or no place with it.
+ * The card of the place with [placeId], built again every minute and whenever the place, its schedule, its source's
+ * freshness or the list of sources changes; null when there is no id or no place with it.
  */
 private fun AppGraph.widgetCard(placeId: Long?): Flow<PlaceCard?> {
     if (placeId == null) return flowOf(null)
-    return combine(minuteTicksWithDay(clock, placeRepository::observePlaceDays), scheduleStore.observeSync()) { (now, days), syncs ->
+    val ticks = minuteTicksWithDay(clock, placeRepository::observePlaceDays)
+    return combine(ticks, scheduleStore.observeSync(), sourceList.observe()) { (now, days), syncs, sources ->
         val day = days.firstOrNull { it.place.id == placeId } ?: return@combine null
-        placeCardFactory.card(day, syncs.firstOrNull { it.sourceId == day.place.sourceId }, now)
+        placeCardFactory.card(day, syncs.firstOrNull { it.sourceId == day.place.sourceId }, now, sources)
     }
 }
 
@@ -234,10 +236,10 @@ private class Measures(
     /** A day's label with the gap above it. */
     val label: Dp = LabelGap + type.lineHeight(LabelSize)
 
-    // A day takes the room of the tallest of its forms, a bar or either placeholder, so that the layout does not
+    // A day takes the room of the tallest of its forms, a bar or any placeholder, so that the layout does not
     // change when a schedule arrives or a day ends.
     private val day =
-        listOf(R.string.today_unknown, R.string.tomorrow_unpublished)
+        listOf(R.string.today_unknown, R.string.tomorrow_unpublished, R.string.day_emergency)
             .maxOf { WellGap + type.placeholder(context.getString(it), width).height }
             .let { max(it, BarGap + DayBarBitmap.Height) }
 
@@ -411,7 +413,7 @@ private fun Larger(
     val context = LocalContext.current
     val words = card.statusWords(context)
     val width = size.width - SidePadding * 2
-    val lamp = card.status != PowerStatus.Unknown
+    val lamp = card.status.isKnown
     val setting =
         type.setStatus(words, LargerStatus, width, measures.status) ?: StatusSetting(type.smallest, dayUnder = false, measures.status)
     val bottom = if (large) LargeBottomPadding else MediumBottomPadding
@@ -455,7 +457,7 @@ private fun Larger(
     }
 }
 
-/** The ranges of this day in words, or null for a day whose schedule is unknown, which says so in place of its bar. */
+/** The ranges of this day in words, or null for a day without hours, which says why in place of its bar. */
 private fun DayView.rangesInWords(): String? = text.takeIf { ranges != null }
 
 /** Whether [ranges] in words fit on the line of the day's [label], [width] wide, whole. */
@@ -479,7 +481,7 @@ private fun DayLabel(
     }
 }
 
-/** The bar of [day], or its placeholder when the day's schedule is unknown. */
+/** The bar of [day], or its placeholder when the day has no hours. */
 @Composable
 private fun Day(
     day: DayView,
@@ -504,7 +506,7 @@ private fun DayBar(
     }
 }
 
-/** The placeholder [words] of a day whose schedule is unknown, in a shallow well where its bar would be. */
+/** The placeholder [words] of a day without hours, in a shallow well where its bar would be. */
 @Composable
 private fun UnknownDay(
     words: String,

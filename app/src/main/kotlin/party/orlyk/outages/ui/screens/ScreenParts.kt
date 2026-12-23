@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import party.orlyk.outages.R
 import party.orlyk.outages.status.PowerStatus
+import party.orlyk.outages.status.isKnown
 import party.orlyk.outages.ui.components.DayBar
 import party.orlyk.outages.ui.components.PilotLamp
 import party.orlyk.outages.ui.state.DayView
@@ -150,15 +151,15 @@ internal fun SectionLabel(text: String) {
 
 /**
  * A place's power state in the largest text, with the time of the next change under it. The pilot lamp glows when
- * the power is on and is a hollow ring when it is off; an unknown state has no lamp, because nothing is known to
- * show with one.
+ * the power is on and is a hollow ring when it is off; an unknown or emergency state has no lamp, because nothing is
+ * known to show with one.
  */
 @Composable
 internal fun StatusBlock(card: PlaceCard) {
     val colors = OutagesTheme.colors
     val type = OutagesTheme.type
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (card.status != PowerStatus.Unknown) PilotLamp(lit = card.status is PowerStatus.On)
+        if (card.status.isKnown) PilotLamp(lit = card.status is PowerStatus.On)
         BasicText(card.lines.headline, style = type.state, color = { colors.ink })
     }
     val until = card.lines.until ?: return
@@ -174,7 +175,7 @@ internal fun StatusBlock(card: PlaceCard) {
 
 /**
  * Today on a place's own card: the day bar with the present marked and named, and under it the day's ranges in
- * words. A day whose schedule is unknown shows its placeholder text in a well instead, and no bar.
+ * words. A day without hours shows its placeholder text in a well instead, and no bar.
  */
 @Composable
 internal fun TodayBlock(day: DayView) {
@@ -207,7 +208,7 @@ internal fun RangesInWords(
     }
 }
 
-/** The placeholder [text] of a day whose schedule is unknown, in a shallow well where the day's bar would be. */
+/** The placeholder [text] of a day without hours, in a shallow well where the day's bar would be. */
 @Composable
 internal fun UnknownDay(
     text: String,

@@ -1,0 +1,59 @@
+package party.orlyk.outages.core.source
+
+import io.ktor.client.HttpClient
+import io.ktor.client.request.accept
+import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.utils.io.readBuffer
+import kotlinx.io.readByteArray
+import kotlin.coroutines.cancellation.CancellationException
+
+/**
+ * Requests [url] as JSON with [userAgent] and returns the body of a 2xx answer, read through a cap
+ * of [maxBytes], which counts decoded bytes when this client decodes compressed responses.
+ * [provider] names the source in exception messages.
+ *
+ * @param notFound the exception for a 404, given its message; by default a 404 is like any other
+ * error status.
+ * @throws SourceRateLimitedException for a 429.
+ * @throws SourceFetchException for any other non-2xx status, a body over [maxBytes], or a failure
+ * to perform the request or read the body, with the original exception as its cause. Coroutine
+ * cancellation passes through unchanged.
+ */
+internal suspend fun HttpClient.getBounded(
+    provider: String,
+    url: String,
+    userAgent: String,
+    maxBytes: Long,
+    notFound: (String) -> SourceFetchException = ::SourceFetchException,
+): String {
+    try {
+        return prepareGet(url) {
+            header(HttpHeaders.UserAgent, userAgent)
+            accept(ContentType.Application.Json)
+        }.execute { response ->
+            val status = response.status
+            val answered = "$provider answered HTTP ${status.value} for $url"
+            when {
+                status == HttpStatusCode.TooManyRequests -> throw SourceRateLimitedException(answered)
+                status == HttpStatusCode.NotFound -> throw notFound(answered)
+                status.value !in 200..299 -> throw SourceFetchException(answered)
+            }
+            // One byte past the cap tells "exactly maxBytes" from "more than maxBytes" without reading the rest.
+            val bytes = response.bodyAsChannel().readBuffer(maxBytes + 1).readByteArray()
+            if (bytes.size > maxBytes) throw SourceFetchException("$provider response for $url exceeds $maxBytes bytes")
+            bytes.decodeToString()
+        }
+    } catch (e: SourceFetchException) {
+        // Already classified above; only unclassified failures are wrapped below.
+        throw e
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw SourceFetchException("$provider request to $url failed: ${e.message}", e)
+    }
+}

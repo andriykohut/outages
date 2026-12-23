@@ -76,6 +76,40 @@ class ScheduleDiffTest {
     }
 
     @Test
+    fun emergencyIsAChangeEachWay() {
+        val hours = fixture.groups.getValue("3.1")
+        val emergency = fixture.copy(groups = fixture.groups - "3.1", emergency = setOf("3.1"))
+
+        assertEquals(listOf(GroupChange("3.1", date, old = hours, new = emptyList(), emergency = true)), diff(fixture, emergency))
+        assertEquals(listOf(GroupChange("3.1", date, old = null, new = hours)), diff(emergency, fixture))
+        assertEquals(emptyList(), diff(emergency, emergency))
+    }
+
+    @Test
+    fun firstVersionListsGroupsUnderEmergencyInOrder() {
+        val hours = listOf(TimeRange(360, 570))
+        val current = fixture.copy(groups = mapOf("3.1" to hours, "1.1" to hours), emergency = setOf("4.1", "2.1"))
+
+        assertEquals(
+            listOf(
+                GroupChange("1.1", date, null, hours),
+                GroupChange("2.1", date, null, emptyList(), emergency = true),
+                GroupChange("3.1", date, null, hours),
+                GroupChange("4.1", date, null, emptyList(), emergency = true),
+            ),
+            diff(null, current),
+        )
+    }
+
+    @Test
+    fun describesEmergency() {
+        val first = GroupChange("3.1", date, null, emptyList(), emergency = true)
+
+        assertEquals("екстрені відключення", first.describe())
+        assertEquals("16:30–20:00 → екстрені відключення", first.copy(old = listOf(TimeRange(990, 1200))).describe())
+    }
+
+    @Test
     fun describesChange() =
         assertEquals(
             "16:30–20:00 → 17:00–20:30",

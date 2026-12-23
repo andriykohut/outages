@@ -19,6 +19,7 @@ import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceRateLimitedException
+import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.server.store.VersionStore
 import java.nio.file.Path
 import kotlin.test.Test
@@ -194,6 +195,37 @@ class PollLoopTest {
 
             assertEquals(listOf(0L, 600), archiveTimes)
             assertEquals(listOf(0L, 120, 240, 360, 480, 600, 840, 960), pollTimes)
+        }
+
+    @Test
+    fun pollsWithoutAnArchive() =
+        runTest {
+            val pollTimes = scriptPolls()
+            val clock = virtualClock(start)
+            backgroundScope.launch { PollLoop(Poller(source, store, push, clock), null, store, clock, 180.seconds).run() }
+
+            runCurrent()
+            assertEquals(listOf(0L), pollTimes)
+
+            runFor(180.seconds)
+            assertEquals(listOf(0L, 180), pollTimes)
+        }
+
+    @Test
+    fun aFailingSourceDoesNotSlowAnother() =
+        runTest {
+            val clock = virtualClock(start)
+            val failing = FakeScheduleSource(LoeSource.INFO.copy(id = "other"))
+            failing.respond = { throw SourceFetchException("down") }
+            val pollTimes = scriptPolls()
+            for (polled in listOf(failing, source)) {
+                backgroundScope.launch { PollLoop(Poller(polled, store, push, clock), null, store, clock, 180.seconds).run() }
+            }
+
+            runFor(540.seconds)
+
+            assertEquals(listOf(0L, 180, 360, 540), pollTimes)
+            assertEquals(2, failing.calls)
         }
 
     @Test

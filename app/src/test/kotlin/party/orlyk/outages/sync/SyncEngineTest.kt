@@ -330,4 +330,103 @@ class SyncEngineTest {
             assertEquals(1, mostInFlight.get())
             assertEquals(2, serverRequests.get())
         }
+
+    private val homeHours = version(today, published, "3.1" to HOME_TODAY)
+    private val homeEmergency = version(today, published, emergency = setOf("3.1"))
+
+    /** Refreshes at minutes 0, 5, 16, 21 and 32 after [start] and returns what each refresh reported. */
+    private suspend fun refreshForHalfAnHour(): List<List<AppliedChange>> =
+        listOf(0, 5, 16, 21, 32).map {
+            clock.now = start + it.minutes
+            engine.refresh().changes
+        }
+
+    @Test
+    fun aStaleServerAnswerDoesNotUndoADirectReading() =
+        runTest {
+            addHome()
+            serverBody = scheduleBody(start - 2.hours, homeHours)
+            loeReturns(homeEmergency)
+
+            val reported = refreshForHalfAnHour()
+
+            val hours = homeHours.groupSchedules().single()
+            val emergency = homeEmergency.groupSchedules().single()
+            val first = listOf(AppliedChange.FirstPublished(hours), AppliedChange.Changed(emergency, old = HOME_TODAY))
+            assertEquals(listOf(first) + List(4) { emptyList<AppliedChange>() }, reported)
+            assertEquals(true, homeDays().todayEmergency)
+        }
+
+    @Test
+    fun aStaleServerAnswerDoesNotBringBackAnEmergency() =
+        runTest {
+            addHome()
+            serverBody = scheduleBody(start - 2.hours, homeEmergency)
+            loeReturns(homeHours)
+
+            val reported = refreshForHalfAnHour()
+
+            val emergency = homeEmergency.groupSchedules().single()
+            val hours = homeHours.groupSchedules().single()
+            val first = listOf(AppliedChange.FirstPublished(emergency), AppliedChange.Changed(hours, old = null))
+            assertEquals(listOf(first) + List(4) { emptyList<AppliedChange>() }, reported)
+            assertEquals(HOME_TODAY, homeDays().today)
+        }
+
+    @Test
+    fun aServerAnswerInWhichTheDayWaitsEndsTheEmergency() =
+        runTest {
+            addHome()
+            store.apply(homeEmergency.groupSchedules())
+            serverBody = scheduleBody(start, version(today, published))
+
+            val result = engine.refresh()
+
+            assertEquals(SyncResult(emptyList(), emptySet()), result)
+            assertEquals(emptyList(), store.daysFrom(today))
+        }
+
+    @Test
+    fun aDirectReadingInWhichEveryDayWaitsEndsTheEmergency() =
+        runTest {
+            addHome()
+            store.apply(homeEmergency.groupSchedules())
+            loeReturns(version(today, published), version(tomorrow, published))
+
+            val result = engine.refresh()
+
+            assertEquals(SyncResult(emptyList(), emptySet()), result)
+            assertEquals(emptyList(), store.daysFrom(today))
+            assertEquals(start, store.sync("loe").checkedAt)
+        }
+
+    @Test
+    fun aServerAnswerReadAfterTheDirectReadingIsApplied() =
+        runTest {
+            addHome()
+            serverBody = scheduleBody(start - 2.hours, homeHours)
+            loeReturns(homeEmergency)
+            engine.refresh()
+
+            clock.now = start + 5.minutes
+            serverBody = scheduleBody(start + 3.minutes, homeHours)
+            engine.refresh()
+
+            assertEquals(HOME_TODAY, homeDays().today)
+        }
+
+    @Test
+    fun aReadingStoredWhileTheClockWasAheadDoesNotBlockTheServer() =
+        runTest {
+            addHome()
+            clock.now = start + 24.hours
+            loeReturns(homeHours)
+            engine.refresh()
+
+            clock.now = start
+            serverBody = scheduleBody(start, homeEmergency)
+            engine.refresh()
+
+            assertEquals(true, homeDays().todayEmergency)
+        }
 }

@@ -13,6 +13,8 @@
     <string name="status_on">Power on</string>
     <string name="status_off">No power</string>
     <string name="status_unknown">Schedule unknown</string>
+    <string name="status_emergency">Emergency outages</string>
+    <string name="status_emergency_until">The schedule does not apply, return time unknown</string>
     <string name="until_on">until %1$s</string>
     <string name="until_off">back at %1$s</string>
     <string name="time_tomorrow">%1$s tomorrow</string>
@@ -36,6 +38,7 @@
     <string name="bar_none">%1$s no outages</string>
     <string name="today_unknown">Today\'s schedule not received yet</string>
     <string name="tomorrow_unpublished">Tomorrow\'s schedule not published yet</string>
+    <string name="day_emergency">Emergency outages: schedule does not apply</string>
 
     <string name="fresh_never">not updated yet</string>
     <string name="fresh_now">updated just now</string>
@@ -49,6 +52,10 @@
     <string name="notif_change_title">%1$s: schedule changed</string>
     <string name="notif_published_today_title">%1$s: today\'s schedule</string>
     <string name="notif_published_tomorrow_title">%1$s: tomorrow\'s schedule</string>
+    <string name="notif_emergency_title">%1$s: emergency outages</string>
+    <string name="notif_emergency_text">Today\'s schedule does not apply</string>
+    <string name="notif_emergency_tomorrow_text">Tomorrow\'s schedule does not apply</string>
+    <string name="notif_schedule_back_title">%1$s: schedule applies again</string>
     <string name="notif_heads_up_title">%1$s: power off at %2$s</string>
     <string name="notif_heads_up_text">No power from %1$s to %2$s</string>
     <string name="notif_power_back_title">%1$s: power due back</string>
@@ -59,8 +66,10 @@
     <string name="notif_countdown_during_text">%1$s · by the schedule</string>
     <string name="countdown_hide">Hide</string>
     <string name="notif_summary_title">Outages today</string>
+    <string name="notif_summary_title_emergency">Today\'s schedule</string>
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">schedule not received yet</string>
+    <string name="summary_emergency">emergency outages, schedule does not apply</string>
     <string name="channel_changes">Schedule changes</string>
     <string name="channel_published">Published schedule</string>
     <string name="channel_heads_up">Outage heads-ups</string>

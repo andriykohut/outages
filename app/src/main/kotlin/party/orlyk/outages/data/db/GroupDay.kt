@@ -1,5 +1,6 @@
 package party.orlyk.outages.data.db
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -10,6 +11,9 @@ import kotlin.time.Instant
  * The outage [ranges] of group [groupId] of [sourceId] on [date], as the source published them at [publishedAt]
  * (Europe/Kyiv wall clock) and as the device last stored them at [receivedAt]. An empty list is a published day
  * without outages.
+ *
+ * With [emergency] the source says emergency shutdowns replace the schedule of the day; [ranges] is then empty and says
+ * nothing about outages, so read the hours through [knownRanges].
  */
 @Entity(tableName = "group_days", primaryKeys = ["sourceId", "date", "groupId"])
 data class GroupDay(
@@ -19,4 +23,10 @@ data class GroupDay(
     val ranges: List<TimeRange>,
     val publishedAt: LocalDateTime,
     val receivedAt: Instant,
+    @ColumnInfo(defaultValue = "0")
+    val emergency: Boolean = false,
 )
+
+/** The hours without power, or null when emergency shutdowns leave them unknown. */
+val GroupDay.knownRanges: List<TimeRange>?
+    get() = ranges.takeUnless { emergency }

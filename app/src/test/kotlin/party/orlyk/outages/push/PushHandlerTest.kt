@@ -1,6 +1,9 @@
 package party.orlyk.outages.push
 
 import android.app.Application
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -16,7 +19,9 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.plus
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import party.orlyk.outages.core.api.PushType
@@ -30,11 +35,15 @@ import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.groupSchedules
 import party.orlyk.outages.sync.PushAvailability
 import party.orlyk.outages.sync.RefreshScheduler
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MutableClock
+import party.orlyk.outages.testing.NEW_REGION
 import party.orlyk.outages.testing.inMemoryDatabase
 import party.orlyk.outages.testing.pushPayload
+import party.orlyk.outages.testing.sourcesBody
+import party.orlyk.outages.testing.unreachableServer
 import party.orlyk.outages.testing.version
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -43,6 +52,12 @@ import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
 class PushHandlerTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val sourceStore by lazy {
+        PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("sources.preferences_pb") })
+    }
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val clock = MutableClock(Instant.parse("2026-12-16T12:05:00Z"))
     private val today = LocalDate(2026, 12, 16)
@@ -73,7 +88,12 @@ class PushHandlerTest {
     }
 
     private fun handler(listener: ChangeListener = ChangeListener { received += it }) =
-        PushHandler(store, ChangeDispatcher(setOf(listener)), RefreshScheduler(context, PushAvailability { false }))
+        PushHandler(
+            store,
+            ChangeDispatcher(setOf(listener)),
+            RefreshScheduler(context, PushAvailability { false }),
+            SourceList(sourceStore, unreachableServer()),
+        )
 
     private suspend fun storeHomeToday() {
         store.apply(version(today, firstPublishedAt, "3.1" to HOME_TODAY).groupSchedules())
@@ -168,6 +188,17 @@ class PushHandlerTest {
             assertNull(db.groupDayDao().find("dtek", today, "3.1"))
             assertTrue(received.isEmpty())
             assertTrue(refreshRequests().isEmpty())
+        }
+
+    @Test
+    fun appliesAPushForARegionFromTheServersList() =
+        runTest {
+            sourceStore.edit { it[stringPreferencesKey("sources")] = sourcesBody(NEW_REGION) }
+            val payload = pushPayload(PushType.PUBLISHED, today, movedPublishedAt, moved, group = "1.1", sourceId = "new-region")
+
+            handler().handle(payload.toData())
+
+            assertEquals(moved, db.groupDayDao().find("new-region", today, "1.1")?.ranges)
         }
 
     @Test

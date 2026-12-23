@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room3.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -12,6 +14,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import party.orlyk.outages.core.model.TimeRange
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.time.Instant
@@ -79,6 +82,34 @@ class MigrationTest {
                         createdAt = Instant.fromEpochMilliseconds(0),
                     )
                 assertEquals(listOf(expected), db.placeDao().all())
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test
+    fun version3DaysAreNotUnderEmergency() =
+        runTest {
+            createVersion(3) {
+                it.execSQL(
+                    "INSERT INTO group_days (sourceId, date, groupId, ranges, publishedAt, receivedAt) " +
+                        "VALUES ('loe', '2026-12-16', '3.1', '[{\"start\":360,\"end\":570}]', '2026-12-16T08:00', 0)",
+                )
+            }
+
+            val db = Room.databaseBuilder<OutagesDatabase>(context, file.path).build()
+            try {
+                val expected =
+                    GroupDay(
+                        sourceId = "loe",
+                        date = LocalDate(2026, 12, 16),
+                        groupId = "3.1",
+                        ranges = listOf(TimeRange(360, 570)),
+                        publishedAt = LocalDateTime(2026, 12, 16, 8, 0),
+                        receivedAt = Instant.fromEpochMilliseconds(0),
+                        emergency = false,
+                    )
+                assertEquals(listOf(expected), db.groupDayDao().from(LocalDate(2026, 12, 16)))
             } finally {
                 db.close()
             }
