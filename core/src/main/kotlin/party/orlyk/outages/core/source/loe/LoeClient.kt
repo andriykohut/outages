@@ -1,16 +1,6 @@
 package party.orlyk.outages.core.source.loe
 
 import io.ktor.client.HttpClient
-import io.ktor.client.request.accept
-import io.ktor.client.request.header
-import io.ktor.client.request.prepareGet
-import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsChannel
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import io.ktor.utils.io.readBuffer
-import kotlinx.io.readByteArray
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -18,7 +8,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceRateLimitedException
-import kotlin.coroutines.cancellation.CancellationException
+import party.orlyk.outages.core.source.getBounded
 
 internal const val TODAY_ITEM_NAME = "Today"
 internal const val TOMORROW_ITEM_NAME = "Tomorrow"
@@ -103,48 +93,7 @@ class LoeClient(
     private suspend fun get(
         path: String,
         maxBytes: Long,
-    ): String {
-        val url = baseUrl + path
-        try {
-            return http
-                .prepareGet(url) {
-                    header(HttpHeaders.UserAgent, userAgent)
-                    accept(ContentType.Application.Json)
-                }.execute { response ->
-                    when {
-                        response.status == HttpStatusCode.TooManyRequests -> {
-                            throw SourceRateLimitedException("LOE answered HTTP 429 for $url")
-                        }
-
-                        response.status == HttpStatusCode.NotFound -> {
-                            throw LoeNotFoundException("LOE answered HTTP 404 for $url")
-                        }
-
-                        response.status.value !in 200..299 -> {
-                            throw SourceFetchException("LOE answered HTTP ${response.status.value} for $url")
-                        }
-                    }
-                    response.readBounded(maxBytes, url)
-                }
-        } catch (e: SourceFetchException) {
-            // Already classified above; only unclassified failures are wrapped below.
-            throw e
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            throw SourceFetchException("LOE request to $url failed: ${e.message}", e)
-        }
-    }
-
-    private suspend fun HttpResponse.readBounded(
-        maxBytes: Long,
-        url: String,
-    ): String {
-        // One byte past the cap tells "exactly maxBytes" from "more than maxBytes" without reading the rest.
-        val bytes = bodyAsChannel().readBuffer(maxBytes + 1).readByteArray()
-        if (bytes.size > maxBytes) throw SourceFetchException("LOE response for $url exceeds $maxBytes bytes")
-        return bytes.decodeToString()
-    }
+    ): String = http.getBounded("LOE", baseUrl + path, userAgent, maxBytes, ::LoeNotFoundException)
 
     private fun <T> decode(
         deserializer: DeserializationStrategy<T>,

@@ -1,24 +1,14 @@
 package party.orlyk.outages.core.source.yasno
 
 import io.ktor.client.HttpClient
-import io.ktor.client.request.accept
-import io.ktor.client.request.header
-import io.ktor.client.request.prepareGet
-import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.bodyAsChannel
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.io.readByteArray
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceRateLimitedException
-import kotlin.coroutines.cancellation.CancellationException
+import party.orlyk.outages.core.source.getBounded
 
 /**
  * Thin HTTP client for the outage schedules of the YASNO website, sending one request per call
@@ -51,7 +41,7 @@ class YasnoClient(
         dso: Int,
     ): JsonObject {
         val url = "$baseUrl/regions/$region/dsos/$dso/planned-outages"
-        val body = turn.withLock { get(url) }
+        val body = turn.withLock { http.getBounded("YASNO", url, userAgent, MAX_BYTES) }
         val document =
             try {
                 Json.parseToJsonElement(body)
@@ -60,41 +50,6 @@ class YasnoClient(
             }
         return document as? JsonObject
             ?: throw SourceFetchException("YASNO answered with a body that is not a JSON object for $url")
-    }
-
-    private suspend fun get(url: String): String {
-        try {
-            return http
-                .prepareGet(url) {
-                    header(HttpHeaders.UserAgent, userAgent)
-                    accept(ContentType.Application.Json)
-                }.execute { response ->
-                    when {
-                        response.status == HttpStatusCode.TooManyRequests -> {
-                            throw SourceRateLimitedException("YASNO answered HTTP 429 for $url")
-                        }
-
-                        response.status.value !in 200..299 -> {
-                            throw SourceFetchException("YASNO answered HTTP ${response.status.value} for $url")
-                        }
-                    }
-                    response.readBounded(url)
-                }
-        } catch (e: SourceFetchException) {
-            // Already classified above; only unclassified failures are wrapped below.
-            throw e
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            throw SourceFetchException("YASNO request to $url failed: ${e.message}", e)
-        }
-    }
-
-    private suspend fun HttpResponse.readBounded(url: String): String {
-        // One byte past the cap tells "exactly MAX_BYTES" from "more than MAX_BYTES" without reading the rest.
-        val bytes = bodyAsChannel().readBuffer(MAX_BYTES + 1).readByteArray()
-        if (bytes.size > MAX_BYTES) throw SourceFetchException("YASNO response for $url exceeds $MAX_BYTES bytes")
-        return bytes.decodeToString()
     }
 
     private companion object {
