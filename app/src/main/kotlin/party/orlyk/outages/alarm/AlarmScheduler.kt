@@ -43,6 +43,12 @@ enum class AlarmKind(
 
     /** Tells that an outage has ended by the schedule. */
     POWER_BACK(4),
+
+    /** Marks an instant at which a pinned countdown appears, turns to the end of its outage or goes. */
+    COUNTDOWN(5),
+
+    /** Moves the needle of the pinned countdowns; it never wakes the device. */
+    COUNTDOWN_TICK(6),
     ;
 
     companion object {
@@ -68,14 +74,16 @@ internal fun alarmIntent(
 
 /**
  * Keeps the system's alarms in step with the stored schedules, settings and [AlarmState]: the next heads-up, the next
- * power-back alert, the next morning summary and the next transition.
+ * power-back alert, the next morning summary, the next transition and the next change of a pinned countdown. The
+ * countdowns themselves are kept in step here too, so whatever plans the alarms again also corrects what is pinned.
  *
- * Heads-ups, power-back alerts and summaries are set exact and allowed in Doze when the user has granted the permission for exact alarms.
+ * Heads-ups, power-back alerts, summaries and changes of countdowns are set exact and allowed in Doze when the user has granted the permission for exact alarms.
  * Without it they are set by [AlarmPlanner.inexactTrigger] in stages, which are re-planned by [AlarmReceiver] until the
  * alarm goes off at most about 4.5 minutes late. Where the system allows the app too few alarms for the stages, a
  * heads-up is posted at its first stage, up to 65 minutes early, because one that is an hour late can come after the
- * outage has started; the other kinds are set for the instant itself and can be up to an hour late. The transition is
- * never exact and never wakes the device: a widget that changes a few minutes late is no reason to run the battery down.
+ * outage has started; the other kinds are set for the instant itself and can be up to an hour late. The transition and
+ * the tick of the countdown's needle are never exact and never wake the device: a widget or a needle that moves a few
+ * minutes late is no reason to run the battery down.
  */
 @Inject
 @ContributesIntoSet(AppScope::class)
@@ -110,6 +118,9 @@ class AlarmScheduler(
      *
      * A heads-up that was posted for an outage that is not to come any more, because the schedule or the place changed,
      * is taken down. If it shared its notification with another one that still holds, that one is posted again.
+     *
+     * The pinned countdowns become the ones that [CountdownPlanner.active] finds and that the user has not put away. A
+     * place whose countdown is switched off loses the record of what was put away, so switching it on starts afresh.
      *
      * It reads the places once, the settings once and the state once and makes no network call, so it is short
      * enough to run where the caller cannot be cancelled.
@@ -150,7 +161,14 @@ class AlarmScheduler(
         val summary = AlarmPlanner.nextSummary(now, settings.current(), zone.current(), handled.lastSummaryDate)
         arm(AlarmKind.SUMMARY, summary, now, exactAllowed)
         arm(AlarmKind.TRANSITION, AlarmPlanner.nextTransition(now, days), now, exactAllowed)
-        // Last, because it can post, and a post that fails must not keep the alarms from being set.
+        val withCountdown = days.filter { it.place.countdown }.mapTo(mutableSetOf()) { it.place.id }
+        if (handled.dismissedCountdowns.any { it.placeId !in withCountdown }) state.keepCountdownDismissals(withCountdown)
+        val countdowns = CountdownPlanner.active(now, days, handled.dismissedCountdowns)
+        arm(AlarmKind.COUNTDOWN, CountdownPlanner.nextChange(now, days), now, exactAllowed)
+        val needleMoves = countdowns.isNotEmpty() && showsDayBar() && hasAlarmsForStages(AlarmKind.COUNTDOWN_TICK)
+        arm(AlarmKind.COUNTDOWN_TICK, if (needleMoves) CountdownPlanner.nextTick(now) else null, now, exactAllowed)
+        // Last, because they can post, and a post that fails must not keep the alarms from being set.
+        notifier.showCountdowns(now, countdowns, days)
         withdraw(handledHeadsUps, headsUps, days)
     }
 
@@ -195,14 +213,18 @@ class AlarmScheduler(
         }
         val operation = PendingIntent.getBroadcast(application, kind.requestCode, alarmIntent(application, kind, dueAt), UpdateFlags)
         val target = maxOf(dueAt, now)
-        val early = kind == AlarmKind.HEADS_UP || hasAlarmsForStages(kind)
+        // A stage would plan the same tick again: a needle that is late needs no second alarm.
+        val early = kind == AlarmKind.HEADS_UP || (kind != AlarmKind.COUNTDOWN_TICK && hasAlarmsForStages(kind))
         val staged = (if (early) AlarmPlanner.inexactTrigger(now, target) else target).toEpochMilliseconds()
         when {
-            kind == AlarmKind.TRANSITION -> alarms.set(AlarmManager.RTC, staged, operation)
+            kind == AlarmKind.TRANSITION || kind == AlarmKind.COUNTDOWN_TICK -> alarms.set(AlarmManager.RTC, staged, operation)
             exactAllowed -> setExact(target, operation)
             else -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, staged, operation)
         }
     }
+
+    /** Whether Android draws the day bar of a countdown, whose needle is all that a tick moves. */
+    private fun showsDayBar() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
 
     /** Whether a heads-up alarm that goes off before its instant is the only one there will be, so it has to warn at once. */
     fun warnsAtFirstStage(): Boolean = !permissions.canScheduleExactAlarms() && !hasAlarmsForStages(AlarmKind.HEADS_UP)

@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Intent
@@ -569,6 +570,175 @@ class AlarmReceiverTest {
         assertEquals(Instant.parse("2026-12-17T01:00:00Z"), dueAtOf(alarm(AlarmKind.HEADS_UP)!!), "the plan ran and moved on")
     }
 
+    private val countdowns: List<Notification> get() = posted.filter { it.channelId == Channels.COUNTDOWN }
+
+    private fun setCountdown(
+        on: Boolean,
+        vararg names: String,
+    ) = runBlocking {
+        val places = app.graph.placeRepository
+        places.places().filter { it.name in names }.forEach { places.update(it.copy(countdown = on)) }
+    }
+
+    /** Plans at the instant [at], as any alarm or refresh does. */
+    private fun rescheduleAt(at: String) {
+        clock.now = Instant.parse(at)
+        reschedule()
+    }
+
+    private fun press(
+        intent: PendingIntent,
+        at: String,
+    ) {
+        clock.now = Instant.parse(at)
+        deliver(shadowOf(intent).savedIntent)
+    }
+
+    @Test
+    fun countdownFollowsItsOutage() {
+        seed(Triple("Дім", "3.1", 30))
+        setCountdown(true, "Дім")
+
+        val shown =
+            listOf("2026-12-16T13:30:00Z", "2026-12-16T14:30:00Z", "2026-12-16T18:00:00Z").map {
+                fireAlarm(AlarmKind.COUNTDOWN, Instant.parse(it), at = Instant.parse(it))
+                countdowns.map(::title)
+            }
+
+        assertEquals(listOf(listOf("Світло вимкнуть о 16:30"), listOf("Світло повернеться о 20:00"), emptyList()), shown)
+    }
+
+    @Test
+    fun needleTickMovesTheNeedle() {
+        seed(Triple("Дім", "3.1", 30))
+        setCountdown(true, "Дім")
+        rescheduleAt("2026-12-16T13:30:00Z")
+
+        val at = Instant.parse("2026-12-16T13:45:00Z")
+        fireAlarm(AlarmKind.COUNTDOWN_TICK, at, at = at)
+
+        val bar = Notification.Builder.recoverBuilder(app, countdowns.single()).style as Notification.ProgressStyle
+        assertEquals(945, bar.progress)
+        assertEquals(Instant.parse("2026-12-16T14:00:00Z").toEpochMilliseconds(), alarm(AlarmKind.COUNTDOWN_TICK)!!.triggerAtMs)
+    }
+
+    @Test
+    fun cancelledOutageTakesItsCountdownDown() {
+        seed(Triple("Дім", "3.1", 30))
+        setCountdown(true, "Дім")
+        rescheduleAt("2026-12-16T13:40:00Z")
+        assertEquals(1, countdowns.size)
+
+        republish("3.1" to listOf(TimeRange(360, 570)))
+
+        assertEquals(emptyList(), countdowns)
+    }
+
+    @Test
+    fun movedEndMovesTheTimer() {
+        seed(Triple("Дім", "3.1", 30))
+        setCountdown(true, "Дім")
+        rescheduleAt("2026-12-16T16:00:00Z")
+
+        republish("3.1" to listOf(TimeRange(360, 570), TimeRange(990, 1260)))
+
+        assertEquals("Світло повернеться о 21:00", title(countdowns.single()))
+        assertEquals(Instant.parse("2026-12-16T19:00:00Z").toEpochMilliseconds(), countdowns.single().`when`)
+    }
+
+    @Test
+    fun countdownGoesWithItsPlaceOrItsSwitchAndTheOthersStay() {
+        seed(Triple("Дім", "3.1", 30), Triple("Батьки", "3.1", 30), Triple("Дача", "3.1", 30))
+        setCountdown(true, "Дім", "Батьки", "Дача")
+        rescheduleAt("2026-12-16T13:40:00Z")
+        assertEquals(3, countdowns.size)
+
+        runBlocking {
+            val places = app.graph.placeRepository
+            places.delete(places.places().first { it.name == "Батьки" }.id)
+        }
+        setCountdown(false, "Дача")
+        reschedule()
+
+        assertEquals(
+            listOf("Дім · 3.1 · з 16:30 до 20:00"),
+            countdowns.map { it.extras.getString(Notification.EXTRA_TEXT) },
+        )
+    }
+
+    @Test
+    fun bootBringsTheCountdownBack() {
+        seed(Triple("Дім", "3.1", 30))
+        setCountdown(true, "Дім")
+        clock.now = Instant.parse("2026-12-16T13:40:00Z")
+
+        deliver(Intent(Intent.ACTION_BOOT_COMPLETED))
+
+        assertEquals(listOf("Світло вимкнуть о 16:30"), countdowns.map(::title))
+    }
+
+    @Test
+    fun hiddenCountdownStaysAwayUntilItsOutageIsOver() {
+        seed(Triple("Дім", "3.1", 30), Triple("Батьки", "3.1", 30))
+        setCountdown(true, "Дім", "Батьки")
+        rescheduleAt("2026-12-16T13:40:00Z")
+        val home = countdowns.first { it.extras.getString(Notification.EXTRA_TEXT)!!.startsWith("Дім") }
+
+        press(home.actions.single().actionIntent, at = "2026-12-16T13:41:00Z")
+
+        for (at in listOf("2026-12-16T13:41:00Z", "2026-12-16T13:45:00Z", "2026-12-16T14:30:00Z", "2026-12-16T16:00:00Z")) {
+            rescheduleAt(at)
+            assertEquals(listOf("Батьки · 3.1"), countdowns.map { it.extras.getString(Notification.EXTRA_TEXT)!!.take(12) }, at)
+        }
+    }
+
+    @Test
+    fun countdownSwipedAwayStaysAway() {
+        seed(Triple("Дім", "3.1", 30))
+        setCountdown(true, "Дім")
+        rescheduleAt("2026-12-16T13:40:00Z")
+
+        press(countdowns.single().deleteIntent, at = "2026-12-16T13:41:00Z")
+        rescheduleAt("2026-12-16T14:30:00Z")
+
+        assertEquals(emptyList(), countdowns)
+    }
+
+    /** The countdown to the start expires when the alarm that turns it to the end is late. */
+    @Test
+    fun countdownThatExpiredTurnsToTheEnd() {
+        seed(Triple("Дім", "3.1", 30))
+        setCountdown(true, "Дім")
+        rescheduleAt("2026-12-16T13:40:00Z")
+
+        press(countdowns.single().deleteIntent, at = "2026-12-16T14:35:00Z")
+
+        assertEquals(listOf("Світло повернеться о 20:00"), countdowns.map(::title))
+    }
+
+    @Test
+    fun switchingTheCountdownOffAndOnBringsAHiddenOneBack() {
+        seed(Triple("Дім", "3.1", 30))
+        setCountdown(true, "Дім")
+        rescheduleAt("2026-12-16T13:40:00Z")
+        press(
+            countdowns
+                .single()
+                .actions
+                .single()
+                .actionIntent,
+            at = "2026-12-16T13:41:00Z",
+        )
+        assertEquals(emptyList(), countdowns)
+
+        setCountdown(false, "Дім")
+        reschedule()
+        setCountdown(true, "Дім")
+        reschedule()
+
+        assertEquals(listOf("Світло вимкнуть о 16:30"), countdowns.map(::title))
+    }
+
     @Test
     fun permissionGrantReschedules() {
         seed(Triple("Дім", "3.1", 30))
@@ -614,8 +784,8 @@ class AlarmReceiverTest {
     }
 
     @Test
-    fun neitherReceiverIsOpenToOtherApps() {
-        for (receiver in listOf(AlarmReceiver::class.java, RescheduleReceiver::class.java)) {
+    fun noReceiverIsOpenToOtherApps() {
+        for (receiver in listOf(AlarmReceiver::class.java, RescheduleReceiver::class.java, CountdownReceiver::class.java)) {
             assertFalse(app.packageManager.getReceiverInfo(ComponentName(app, receiver), 0).exported, receiver.simpleName)
         }
     }

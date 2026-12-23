@@ -282,6 +282,87 @@ class AlarmSchedulerTest {
             assertNull(alarm(AlarmKind.POWER_BACK))
         }
 
+    private suspend fun switchCountdownOn() = places.update(places.places().single().copy(countdown = true))
+
+    @Test
+    fun countdownIsArmedForEachOfItsPhasesOnlyWhenSwitchedOn() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            homeWithTodaysSchedule()
+            scheduler.reschedule()
+            assertNull(alarm(AlarmKind.COUNTDOWN))
+
+            switchCountdownOn()
+            scheduler.reschedule()
+
+            val countdown = alarm(AlarmKind.COUNTDOWN)!!
+            assertEquals(Instant.parse("2026-12-16T13:30:00Z").toEpochMilliseconds(), countdown.triggerAtMs)
+            assertEquals(ShadowAlarmManager.WINDOW_EXACT, countdown.windowLengthMs)
+            assertEquals(AlarmManager.RTC_WAKEUP, countdown.getType())
+            assertTrue(countdown.isAllowWhileIdle)
+
+            clock.now = Instant.parse("2026-12-16T13:30:00Z")
+            scheduler.reschedule()
+            assertEquals(Instant.parse("2026-12-16T14:30:00Z").toEpochMilliseconds(), alarm(AlarmKind.COUNTDOWN)!!.triggerAtMs)
+
+            clock.now = Instant.parse("2026-12-16T18:00:00Z")
+            scheduler.reschedule()
+            assertNull(alarm(AlarmKind.COUNTDOWN))
+        }
+
+    /** It only moves the needle, which nobody sees while the device sleeps. */
+    @Test
+    fun needleMovesWhileACountdownIsShownAndNeverWakesTheDevice() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            homeWithTodaysSchedule()
+            switchCountdownOn()
+            scheduler.reschedule()
+            assertNull(alarm(AlarmKind.COUNTDOWN_TICK))
+
+            clock.now = Instant.parse("2026-12-16T13:31:00Z")
+            scheduler.reschedule()
+
+            val tick = alarm(AlarmKind.COUNTDOWN_TICK)!!
+            assertEquals(Instant.parse("2026-12-16T13:45:00Z").toEpochMilliseconds(), tick.triggerAtMs)
+            assertEquals(AlarmManager.RTC, tick.getType())
+            assertFalse(tick.isAllowWhileIdle)
+
+            clock.now = Instant.parse("2026-12-16T18:00:00Z")
+            scheduler.reschedule()
+            assertNull(alarm(AlarmKind.COUNTDOWN_TICK))
+        }
+
+    @Test
+    @Config(sdk = [34])
+    fun needleHasNoAlarmBelowAndroid16() =
+        runTest {
+            homeWithTodaysSchedule()
+            switchCountdownOn()
+            clock.now = Instant.parse("2026-12-16T13:31:00Z")
+
+            scheduler.reschedule()
+
+            assertNotNull(alarm(AlarmKind.COUNTDOWN))
+            assertNull(alarm(AlarmKind.COUNTDOWN_TICK))
+        }
+
+    /** The few alarms that Android leaves such an app are for the alerts. */
+    @Test
+    fun needleHasNoAlarmWhenTheAppIsSeldomUsed() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(false)
+            shadowOf(application.getSystemService(UsageStatsManager::class.java))
+                .setCurrentAppStandbyBucket(UsageStatsManager.STANDBY_BUCKET_FREQUENT)
+            homeWithTodaysSchedule()
+            switchCountdownOn()
+            clock.now = Instant.parse("2026-12-16T13:31:00Z")
+
+            scheduler.reschedule()
+
+            assertNull(alarm(AlarmKind.COUNTDOWN_TICK))
+        }
+
     @Test
     fun dueAtExtraIsTarget() =
         runTest {

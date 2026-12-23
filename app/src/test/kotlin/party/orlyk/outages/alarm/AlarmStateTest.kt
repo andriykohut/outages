@@ -142,6 +142,62 @@ class AlarmStateTest {
             assertEquals(now, state.read(now).powerBacksHandledUntil)
         }
 
+    private val hidden = DismissedCountdown(7, LocalDateTime(2026, 12, 16, 21, 30), LocalDateTime(2026, 12, 17, 2, 0))
+
+    @Test
+    fun aDismissedCountdownIsKeptUntilItsOutageEnds() =
+        runTest {
+            val state = state()
+
+            state.dismissCountdown(hidden, now)
+
+            assertEquals(setOf(hidden), state.read(now).dismissedCountdowns)
+            assertEquals(setOf(hidden), state.read(Instant.parse("2026-12-16T23:59:59Z")).dismissedCountdowns)
+            assertEquals(emptySet(), state.read(Instant.parse("2026-12-17T00:00:00Z")).dismissedCountdowns)
+        }
+
+    @Test
+    fun dismissedCountdownsAddUpAndTheOnesThatAreOverGo() =
+        runTest {
+            val state = state()
+            val other = hidden.copy(placeId = 8)
+            val later = DismissedCountdown(7, LocalDateTime(2026, 12, 17, 14, 0), LocalDateTime(2026, 12, 17, 17, 30))
+            state.dismissCountdown(hidden, now)
+            state.dismissCountdown(other, now)
+            assertEquals(setOf(hidden, other), state.read(now).dismissedCountdowns)
+
+            state.dismissCountdown(later, Instant.parse("2026-12-17T12:00:00Z"))
+
+            assertEquals(setOf(later), state.read(now).dismissedCountdowns)
+        }
+
+    @Test
+    fun countdownDismissalsOfOtherPlacesAreForgottenOnRequest() =
+        runTest {
+            val state = state()
+            state.dismissCountdown(hidden, now)
+            state.dismissCountdown(hidden.copy(placeId = 8), now)
+
+            state.keepCountdownDismissals(setOf(7))
+
+            assertEquals(setOf(hidden), state.read(now).dismissedCountdowns)
+        }
+
+    @Test
+    fun aMalformedDismissalIsLeftOut() =
+        runTest {
+            val dataStore = PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("bad.preferences_pb") })
+            dataStore.edit {
+                it[
+                    stringSetPreferencesKey(
+                        "dismissedCountdowns",
+                    ),
+                ] = setOf("", "7 noon 2026-12-17T02:00", "7 2026-12-16T21:30")
+            }
+
+            assertEquals(emptySet(), AlarmState(dataStore).read(now).dismissedCountdowns)
+        }
+
     @Test
     fun summaryDateRoundTrips() =
         runTest {

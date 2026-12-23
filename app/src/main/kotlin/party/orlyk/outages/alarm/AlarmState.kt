@@ -22,12 +22,14 @@ import kotlin.time.Instant
  * What the alarms have already announced. [headsUps] are the heads-ups that have been posted or passed over and whose
  * outage has not started, and [powerBacksHandledUntil] is the instant up to which the power-back alerts that
  * came due have been; each is null until the first plan. [lastSummaryDate] is the date, in the device zone, of the last
- * morning summary that was posted or passed over, and is null until one was.
+ * morning summary that was posted or passed over, and is null until one was. [dismissedCountdowns] are the countdowns
+ * that the user put away and whose outage is not over.
  */
 data class HandledAlarms(
     val headsUps: Set<HeadsUpKey>?,
     val lastSummaryDate: LocalDate?,
     val powerBacksHandledUntil: Instant?,
+    val dismissedCountdowns: Set<DismissedCountdown> = emptySet(),
 )
 
 /**
@@ -47,6 +49,7 @@ class AlarmState(
             headsUps = preferences[HeadsUps]?.let { entries -> entries.standing(now).mapTo(mutableSetOf()) { it.key } },
             lastSummaryDate = preferences[LastSummaryDate]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             powerBacksHandledUntil = preferences.powerBacksHandledUntil(now),
+            dismissedCountdowns = preferences.dismissedCountdowns().filterTo(mutableSetOf()) { !it.isOver(now) },
         )
     }
 
@@ -90,6 +93,38 @@ class AlarmState(
         return before
     }
 
+    /** Records at [now] that the user put away the countdown of [dismissed], and forgets the ones whose outage is over. */
+    suspend fun dismissCountdown(
+        dismissed: DismissedCountdown,
+        now: Instant,
+    ) {
+        dataStore.edit { preferences ->
+            preferences[DismissedCountdowns] =
+                (preferences.dismissedCountdowns().filterNot { it.isOver(now) } + dismissed).mapTo(mutableSetOf()) { it.encoded() }
+        }
+    }
+
+    /** Forgets the countdowns that were put away for any place that is not in [placeIds]. */
+    suspend fun keepCountdownDismissals(placeIds: Set<Long>) {
+        dataStore.edit { preferences ->
+            preferences[DismissedCountdowns] =
+                preferences.dismissedCountdowns().filter { it.placeId in placeIds }.mapTo(mutableSetOf()) { it.encoded() }
+        }
+    }
+
+    private fun DismissedCountdown.isOver(now: Instant) = end.toInstant(Kyiv.zone) <= now
+
+    private fun DismissedCountdown.encoded() = "$placeId $start $end"
+
+    /** What [encoded] wrote; an entry that it did not write is left out. */
+    private fun Preferences.dismissedCountdowns(): List<DismissedCountdown> =
+        this[DismissedCountdowns].orEmpty().mapNotNull { text ->
+            runCatching {
+                val (placeId, start, end) = text.split(' ')
+                DismissedCountdown(placeId.toLong(), LocalDateTime.parse(start), LocalDateTime.parse(end))
+            }.getOrNull()
+        }
+
     private fun Preferences.powerBacksHandledUntil(now: Instant): Instant? =
         this[PowerBacksHandledUntil]?.let(Instant::fromEpochMilliseconds)?.takeIf { it <= now + ConcurrentCallers }
 
@@ -124,6 +159,7 @@ class AlarmState(
         /** How far apart the clock readings of two callers at about the same time can be. */
         val ConcurrentCallers = 1.minutes
         val HeadsUps = stringSetPreferencesKey("headsUps")
+        val DismissedCountdowns = stringSetPreferencesKey("dismissedCountdowns")
         val LastSummaryDate = stringPreferencesKey("lastSummaryDate")
         val PowerBacksHandledUntil = longPreferencesKey("powerBacksHandledUntil")
     }

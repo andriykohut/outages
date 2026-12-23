@@ -43,6 +43,11 @@
             android:name=".alarm.AlarmReceiver"
             android:exported="false" />
 
+        <!-- The pending intents of the pinned countdowns; no other app has a reason to send them. -->
+        <receiver
+            android:name=".alarm.CountdownReceiver"
+            android:exported="false" />
+
         <!--
             Plans the alarms again after a reboot or an update, which clear them, after a change of the time or the time
             zone, which moves the morning summary, and after the grant of the exact alarm permission. The system sends
