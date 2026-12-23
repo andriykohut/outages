@@ -85,8 +85,8 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     /**
-     * Lists today's outages unless the summary is off, it is [SummaryWindow] late or no place has a schedule for today,
-     * as on the days without outages, for which none is published. The summary of the date of [dueAt] is recorded before
+     * Lists today's outages unless the summary is off, it is [SummaryWindow] late or no place has a schedule for today
+     * or is under emergency today. No schedule is published for a day without outages. The summary of the date of [dueAt] is recorded before
      * anything is posted, and whether or not one is: it is not due again.
      */
     private suspend fun AppGraph.handleSummary(
@@ -97,7 +97,7 @@ class AlarmReceiver : BroadcastReceiver() {
         try {
             if (settingsStore.current().morningSummary && now - dueAt < SummaryWindow) {
                 val days = placeRepository.placeDays(kyivDate(now))
-                if (days.any { it.today != null }) notifier.postSummary(days)
+                if (days.any { it.today != null || it.todayEmergency }) notifier.postSummary(days)
             }
         } finally {
             alarmScheduler.reschedule()

@@ -330,6 +330,26 @@ class AlarmReceiverTest {
     }
 
     @Test
+    fun summaryIsPostedWhenTheOnlyPlaceIsUnderEmergency() {
+        runBlocking {
+            val published = LocalDateTime(2026, 12, 16, 8, 0)
+            app.graph.scheduleStore.apply(version(today, published, emergency = setOf("3.1")).groupSchedules())
+            app.graph.placeRepository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30)
+        }
+
+        fireAlarm(AlarmKind.SUMMARY, summaryAt, at = summaryAt + 5.seconds)
+
+        assertEquals(
+            "Дім · 3.1 — екстрені відключення, графік не діє",
+            posted
+                .single()
+                .extras
+                .getCharSequence(Notification.EXTRA_BIG_TEXT)
+                ?.toString(),
+        )
+    }
+
+    @Test
     fun alertsComeAgainAfterTheClockWasAhead() {
         seed(Triple("Дім", "3.1", 30))
         runBlocking {

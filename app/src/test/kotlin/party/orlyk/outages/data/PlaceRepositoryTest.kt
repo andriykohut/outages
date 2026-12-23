@@ -103,6 +103,28 @@ class PlaceRepositoryTest {
         }
 
     @Test
+    fun aDayUnderEmergencyHasNoRangesAndIsFlagged() =
+        runTest {
+            val tomorrow = today.plus(1, DateTimeUnit.DAY)
+            val store = ScheduleStore(db, clock)
+            store.apply(version(today, published, "2.1" to WORK_TODAY, emergency = setOf("3.1")).groupSchedules())
+            store.apply(version(tomorrow, published, "3.1" to HOME_TOMORROW, emergency = setOf("2.1")).groupSchedules())
+            repository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30)
+            repository.add("Робота", "loe", "2.1", changeAlerts = true, headsUpMinutes = 30)
+
+            val (home, work) = repository.placeDays(today)
+
+            assertNull(home.today)
+            assertEquals(true, home.todayEmergency)
+            assertEquals(HOME_TOMORROW, home.tomorrow)
+            assertEquals(false, home.tomorrowEmergency)
+            assertEquals(WORK_TODAY, work.today)
+            assertEquals(false, work.todayEmergency)
+            assertNull(work.tomorrow)
+            assertEquals(true, work.tomorrowEmergency)
+        }
+
+    @Test
     fun placesInCreationOrder() =
         runTest {
             val first = repository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30)

@@ -11,15 +11,19 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import party.orlyk.outages.core.api.PushType
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.loe.LoeScheduleParser
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.db.SourceSync
+import party.orlyk.outages.data.db.knownRanges
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.MutableClock
 import party.orlyk.outages.testing.inMemoryDatabase
+import party.orlyk.outages.testing.pushPayload
 import party.orlyk.outages.testing.version
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
@@ -50,6 +54,11 @@ class ScheduleStoreTest {
         publishedAt: LocalDateTime,
         ranges: List<TimeRange>,
     ): GroupSchedule = version(date, publishedAt, "3.1" to ranges).groupSchedules().single()
+
+    private fun emergency(
+        date: LocalDate,
+        publishedAt: LocalDateTime,
+    ): GroupSchedule = version(date, publishedAt, emergency = setOf("3.1")).groupSchedules().single()
 
     @Test
     fun firstScheduleOfADayIsFirstPublished() =
@@ -154,5 +163,97 @@ class ScheduleStoreTest {
             val expected = SourceSync("loe", checkedAt = checkedAt, loeAttemptAt = clock.now)
             assertEquals(expected, store.sync("loe"))
             assertEquals(listOf(expected), store.observeSync().first())
+        }
+
+    @Test
+    fun emergencyThatReplacesHoursReportsThem() =
+        runTest {
+            store.apply(listOf(home(d, p1, HOME_TODAY)))
+            val replaced = emergency(d, p2)
+
+            assertEquals(listOf(AppliedChange.Changed(replaced, old = HOME_TODAY)), store.apply(listOf(replaced)))
+            val stored = store.daysFrom(d).single()
+            assertEquals(true, stored.emergency)
+            assertEquals(emptyList(), stored.ranges)
+            assertNull(stored.knownRanges)
+        }
+
+    @Test
+    fun hoursThatReplaceEmergencyReportNoOldRanges() =
+        runTest {
+            store.apply(listOf(emergency(d, p1)))
+            val back = home(d, p1, emptyList())
+
+            assertEquals(listOf(AppliedChange.Changed(back, old = null)), store.apply(listOf(back)))
+            assertEquals(emptyList(), store.daysFrom(d).single().knownRanges)
+        }
+
+    @Test
+    fun emergencyAfterEmergencyIsSilent() =
+        runTest {
+            store.apply(listOf(emergency(d, p1)))
+
+            assertEquals(emptyList(), store.apply(listOf(emergency(d, p2))))
+        }
+
+    @Test
+    fun firstRowUnderEmergencyIsFirstPublished() =
+        runTest {
+            val today = emergency(d, p1)
+
+            assertEquals(listOf(AppliedChange.FirstPublished(today)), store.apply(listOf(today)))
+        }
+
+    @Test
+    fun emergencyThatGoesOnIntoANewDayIsSilent() =
+        runTest {
+            store.apply(listOf(emergency(d, p1)))
+
+            assertEquals(emptyList(), store.apply(listOf(emergency(nextDay, p2))))
+            assertEquals(listOf(true, true), store.daysFrom(d).map { it.emergency })
+        }
+
+    @Test
+    fun emergencyOfTwoDaysThatArriveTogetherIsReportedOnce() =
+        runTest {
+            val today = emergency(d, p1)
+
+            assertEquals(listOf(AppliedChange.FirstPublished(today)), store.apply(listOf(today, emergency(nextDay, p1))))
+        }
+
+    @Test
+    fun aVersionStoresItsHoursAndItsGroupsUnderEmergency() =
+        runTest {
+            store.apply(version(d, p1, "3.1" to HOME_TODAY, emergency = setOf("2.1")).groupSchedules())
+
+            val stored = store.daysFrom(d).associate { it.groupId to it.knownRanges }
+            assertEquals(mapOf("3.1" to HOME_TODAY, "2.1" to null), stored)
+        }
+
+    @Test
+    fun anEmergencyPushIsStoredAsEmergency() =
+        runTest {
+            val push = pushPayload(PushType.SCHEDULE_CHANGED, d, p1, emptyList(), emergency = true)
+
+            store.apply(listOf(push.groupSchedule()))
+
+            assertEquals(true, store.daysFrom(d).single().emergency)
+        }
+
+    @Test
+    fun aCachedAnswerDoesNotUndoANewerPush() =
+        runTest {
+            clock.now = Instant.parse("2026-12-16T12:00:00Z")
+            store.apply(listOf(emergency(d, p1)))
+            val hours = home(d, p1, HOME_TODAY)
+
+            assertEquals(emptyList(), store.apply(listOf(hours), readAt = Instant.parse("2026-12-16T11:59:30Z")))
+            assertEquals(true, store.daysFrom(d).single().emergency)
+
+            assertEquals(
+                listOf(AppliedChange.Changed(hours, old = null)),
+                store.apply(listOf(hours), readAt = Instant.parse("2026-12-16T12:03:00Z")),
+            )
+            assertEquals(HOME_TODAY, store.daysFrom(d).single().knownRanges)
         }
 }

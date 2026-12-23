@@ -5,41 +5,52 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.Flow
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.minus
 import party.orlyk.outages.core.api.PushPayload
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.data.db.GroupDay
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.db.SourceSync
+import party.orlyk.outages.data.db.knownRanges
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-/** The outage [ranges] of group [groupId] of [sourceId] on [date], as the source published them at [publishedAt]. */
+/**
+ * The outage [ranges] of group [groupId] of [sourceId] on [date], as the source published them at [publishedAt]. With
+ * [emergency], emergency shutdowns replace the schedule of the day and [ranges] is empty.
+ */
 data class GroupSchedule(
     val sourceId: String,
     val groupId: String,
     val date: LocalDate,
     val publishedAt: LocalDateTime,
     val ranges: List<TimeRange>,
+    val emergency: Boolean = false,
 )
 
-/** One [GroupSchedule] per group of this version. */
+/** One [GroupSchedule] per group of this version, those under emergency included. */
 fun ScheduleVersion.groupSchedules(): List<GroupSchedule> =
-    groups.map { (groupId, ranges) -> GroupSchedule(sourceId, groupId, date, publishedAt, ranges) }
+    groups.map { (groupId, ranges) -> GroupSchedule(sourceId, groupId, date, publishedAt, ranges) } +
+        emergency.map { GroupSchedule(sourceId, it, date, publishedAt, emptyList(), emergency = true) }
 
 /** The schedule this push announces for its group. */
-fun PushPayload.groupSchedule(): GroupSchedule = GroupSchedule(sourceId, group, date, publishedAt, ranges)
+fun PushPayload.groupSchedule(): GroupSchedule = GroupSchedule(sourceId, group, date, publishedAt, ranges, emergency)
 
 /** A schedule that [ScheduleStore.apply] stored and that the user may want to hear about. */
 sealed interface AppliedChange {
     val schedule: GroupSchedule
 
-    /** The ranges of an already stored day changed from [old] to the ones in [schedule]. */
+    /**
+     * An already stored day changed to what [schedule] says: other ranges, or emergency shutdowns started or ended.
+     * [old] is null when the stored day was under emergency.
+     */
     data class Changed(
         override val schedule: GroupSchedule,
-        val old: List<TimeRange>,
+        val old: List<TimeRange>?,
     ) : AppliedChange
 
     /** [schedule] is the first one stored for its group and day; it may have been published long before it was stored. */
@@ -65,29 +76,52 @@ class ScheduleStore(
      * - no row: the entry is inserted and reported as [AppliedChange.FirstPublished];
      * - the stored row was published later than the entry: the entry is ignored, so a late or replayed delivery never
      *   brings back older times;
-     * - the same ranges: only the publication and receipt times are updated, and nothing is reported;
-     * - other ranges: the row is replaced and reported as [AppliedChange.Changed].
+     * - the stored row has the entry's publication time and was stored after [readAt]: the entry is ignored, because
+     *   the server read it before the row arrived and a source can change a day without moving its publication time;
+     * - the same ranges, or emergency before and after: only the publication and receipt times are updated, and nothing is reported;
+     * - anything else: the row is replaced and reported as [AppliedChange.Changed].
+     *
+     * The first row of a day under emergency is not reported when the day before is stored under emergency too.
+     * [readAt] is when the server last read the source; null, as for a push or a direct reading, ignores no entry.
      */
-    suspend fun apply(schedules: List<GroupSchedule>): List<AppliedChange> =
+    suspend fun apply(
+        schedules: List<GroupSchedule>,
+        readAt: Instant? = null,
+    ): List<AppliedChange> =
         db.withWriteTransaction {
             val receivedAt = clock.now()
-            schedules.mapNotNull { applyOne(it, receivedAt) }
+            schedules.mapNotNull { applyOne(it, receivedAt, readAt) }
         }
 
     private suspend fun applyOne(
         schedule: GroupSchedule,
         receivedAt: Instant,
+        readAt: Instant?,
     ): AppliedChange? {
         val stored = dayDao.find(schedule.sourceId, schedule.date, schedule.groupId)
-        val row = GroupDay(schedule.sourceId, schedule.date, schedule.groupId, schedule.ranges, schedule.publishedAt, receivedAt)
+        val row =
+            GroupDay(
+                schedule.sourceId,
+                schedule.date,
+                schedule.groupId,
+                schedule.ranges,
+                schedule.publishedAt,
+                receivedAt,
+                schedule.emergency,
+            )
         if (stored == null) {
+            val goesOn = schedule.emergency && underEmergencyTheDayBefore(schedule)
             dayDao.upsert(row)
-            return AppliedChange.FirstPublished(schedule)
+            return if (goesOn) null else AppliedChange.FirstPublished(schedule)
         }
         if (stored.publishedAt > schedule.publishedAt) return null
+        if (stored.publishedAt == schedule.publishedAt && readAt != null && readAt < stored.receivedAt) return null
         dayDao.upsert(row)
-        return if (stored.ranges == schedule.ranges) null else AppliedChange.Changed(schedule, old = stored.ranges)
+        return if (stored.knownRanges == row.knownRanges) null else AppliedChange.Changed(schedule, old = stored.knownRanges)
     }
+
+    private suspend fun underEmergencyTheDayBefore(schedule: GroupSchedule): Boolean =
+        dayDao.find(schedule.sourceId, schedule.date.minus(1, DateTimeUnit.DAY), schedule.groupId)?.emergency == true
 
     /** Deletes the stored days dated before [date] and returns how many rows that removed. */
     suspend fun pruneBefore(date: LocalDate): Int = dayDao.deleteBefore(date)

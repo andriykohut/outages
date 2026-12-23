@@ -10,6 +10,7 @@ import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.ChangeListener
+import party.orlyk.outages.data.GroupSchedule
 import party.orlyk.outages.data.PlaceRepository
 import kotlin.time.Clock
 
@@ -26,6 +27,8 @@ fun futurePart(
  * - A day's first schedule is announced to the places that were saved before it was published. One that was out already
  *   when the user added the place is no news: the first sync of a place announces nothing. A place whose saving time is
  *   still to come was added while the device's clock was ahead, and counts as saved before.
+ * - Emergency shutdowns are announced for today only, when they start and when the schedule applies again. A later
+ *   day that gets its schedule back is announced as that day's first schedule.
  *
  * It only reads the places and posts, so it finishes in bounded time even where the caller cannot cancel it.
  */
@@ -47,16 +50,28 @@ class ChangeNotifier(
             for (place in alertPlaces.filter { it.sourceId == schedule.sourceId && it.groupId == schedule.groupId }) {
                 when (change) {
                     is AppliedChange.Changed -> {
-                        if (change.movedUpcomingTime(now.date, nowMinute)) {
-                            val old = if (schedule.date == now.date) change.old.filter { it.end > nowMinute } else change.old
+                        val old = change.old
+                        if (schedule.emergency) {
+                            if (schedule.date == now.date) notifier.postEmergency(place, schedule.date)
+                        } else if (old == null) {
+                            if (schedule.date == now.date) {
+                                notifier.postScheduleBack(place, schedule.date, schedule.ranges.filter { it.end > nowMinute })
+                            } else if (schedule.date > now.date) {
+                                notifier.postPublished(place, schedule.date, schedule.ranges)
+                            }
+                        } else if (movedUpcomingTime(schedule, old, now.date, nowMinute)) {
+                            val oldLeft = if (schedule.date == now.date) old.filter { it.end > nowMinute } else old
                             val new = if (schedule.date == now.date) schedule.ranges.filter { it.end > nowMinute } else schedule.ranges
-                            notifier.postChange(place, schedule.date, old, new)
+                            notifier.postChange(place, schedule.date, oldLeft, new)
                         }
                     }
 
                     is AppliedChange.FirstPublished -> {
                         val savedBefore = place.createdAt > instant || schedule.publishedAt.toInstant(Kyiv.zone) > place.createdAt
-                        if (schedule.date >= now.date && savedBefore) {
+                        if (!savedBefore) continue
+                        if (schedule.emergency) {
+                            if (schedule.date == now.date) notifier.postEmergency(place, schedule.date)
+                        } else if (schedule.date >= now.date) {
                             notifier.postPublished(place, schedule.date, schedule.ranges)
                         }
                     }
@@ -67,7 +82,9 @@ class ChangeNotifier(
 }
 
 /** Whether a time that has yet to come moved: any change to a later day, but for [today] only the part after [nowMinute]. */
-private fun AppliedChange.Changed.movedUpcomingTime(
+private fun movedUpcomingTime(
+    schedule: GroupSchedule,
+    old: List<TimeRange>,
     today: LocalDate,
     nowMinute: Int,
 ): Boolean =

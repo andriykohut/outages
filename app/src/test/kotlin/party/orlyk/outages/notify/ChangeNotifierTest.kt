@@ -358,6 +358,151 @@ class ChangeNotifierTest {
             assertEquals(emptyList(), posted)
         }
 
+    private fun emergency(date: LocalDate) = GroupSchedule("loe", "3.1", date, published, emptyList(), emergency = true)
+
+    /** Stores [schedules] and hands what the store reports to the notifier, as a refresh does. */
+    private suspend fun apply(vararg schedules: GroupSchedule) = changeNotifier.onChange(ScheduleStore(db, clock).apply(schedules.toList()))
+
+    private fun assertEmergencyAlert() {
+        val n = posted.single()
+        assertEquals("Дім · 3.1: екстрені відключення", n.title())
+        assertEquals("Графік сьогодні не діє", n.text())
+        assertEquals(Channels.CHANGES, n.channelId)
+    }
+
+    @Test
+    fun emergencyThatReplacesTodaysHoursNotifies() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(listOf(AppliedChange.Changed(emergency(today), old = HOME_TODAY)))
+
+            assertEmergencyAlert()
+        }
+
+    @Test
+    fun aFirstScheduleUnderEmergencyNotifies() =
+        runTest {
+            addPlace()
+
+            apply(emergency(today))
+
+            assertEmergencyAlert()
+        }
+
+    @Test
+    fun emergencyOlderThanThePlaceIsNotAnnounced() =
+        runTest {
+            addPlace(addedAt = Instant.parse("2026-12-16T12:01:00Z"))
+
+            apply(emergency(today))
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun emergencyThatGoesOnIntoTodayIsNotAnnouncedAgain() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(emergency(yesterday)))
+
+            apply(emergency(today))
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun tomorrowUnderEmergencyIsSilent() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(listOf(AppliedChange.Changed(emergency(tomorrow), old = HOME_TOMORROW)))
+            changeNotifier.onChange(listOf(AppliedChange.FirstPublished(emergency(tomorrow))))
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun scheduleThatReturnsTodayNotifiesWithTheHoursLeft() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(listOf(AppliedChange.Changed(schedule(today, HOME_TODAY), old = null)))
+
+            val n = posted.single()
+            assertEquals("Дім · 3.1: графік знову діє", n.title())
+            assertEquals("16:30–20:00", n.text())
+            assertEquals(Channels.CHANGES, n.channelId)
+        }
+
+    @Test
+    fun scheduleThatReturnsWithNothingLeftSaysNoOutages() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(listOf(AppliedChange.Changed(schedule(today, listOf(TimeRange(360, 570))), old = null)))
+
+            assertEquals("без відключень", posted.single().text())
+        }
+
+    @Test
+    fun scheduleThatReturnsTomorrowIsAnnouncedAsTomorrows() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(listOf(AppliedChange.Changed(schedule(tomorrow, HOME_TOMORROW), old = null)))
+
+            val n = posted.single()
+            assertEquals("Дім · 3.1: графік на завтра", n.title())
+            assertEquals("03:30–07:00, 14:00–17:30", n.text())
+            assertEquals(Channels.PUBLISHED, n.channelId)
+        }
+
+    @Test
+    fun emergencyThatGoesOnAndPastDaysAreSilent() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(emergency(today)))
+
+            apply(emergency(today))
+            changeNotifier.onChange(
+                listOf(
+                    AppliedChange.Changed(emergency(yesterday), old = HOME_TODAY),
+                    AppliedChange.FirstPublished(emergency(yesterday)),
+                    AppliedChange.Changed(schedule(yesterday, HOME_TODAY), old = null),
+                ),
+            )
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun emergencyReplacesTheChangeAlertOfTheDay() =
+        runTest {
+            addPlace()
+
+            changeNotifier.onChange(listOf(changed(today, HOME_TODAY, listOf(TimeRange(1020, 1230)))))
+            changeNotifier.onChange(listOf(AppliedChange.Changed(emergency(today), old = listOf(TimeRange(1020, 1230)))))
+
+            assertEmergencyAlert()
+        }
+
+    @Test
+    fun switchOffSuppressesEmergencyAlerts() =
+        runTest {
+            addPlace(changeAlerts = false)
+
+            changeNotifier.onChange(
+                listOf(
+                    AppliedChange.Changed(emergency(today), old = HOME_TODAY),
+                    AppliedChange.FirstPublished(emergency(today)),
+                    AppliedChange.Changed(schedule(today, HOME_TODAY), old = null),
+                ),
+            )
+
+            assertEquals(emptyList(), posted)
+        }
+
     @Test
     fun futurePartClipsTheOngoingRangeAndDropsThePast() {
         val ranges = listOf(TimeRange(360, 570), TimeRange(780, 900), TimeRange(990, 1200))

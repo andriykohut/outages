@@ -11,10 +11,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import party.orlyk.outages.alarm.Countdown
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.status.Outage
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.WORK_TODAY
+import party.orlyk.outages.testing.place
 import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
@@ -113,10 +115,10 @@ class NotificationTextTest {
     fun summary() {
         val entries =
             listOf(
-                "Дім · 3.1" to HOME_TODAY,
-                "Робота · 2.1" to WORK_TODAY,
-                "Дача · 1.1" to emptyList(),
-                "Батьки · 4.2" to null,
+                "Дім · 3.1" to today(HOME_TODAY),
+                "Робота · 2.1" to today(WORK_TODAY),
+                "Дача · 1.1" to today(emptyList()),
+                "Батьки · 4.2" to today(null),
             )
 
         assertEquals(
@@ -130,4 +132,17 @@ class NotificationTextTest {
             res.summaryNotification(entries),
         )
     }
+
+    @Test
+    fun summaryNamesEmergency() {
+        assertEquals(
+            "Дім · 3.1 — екстрені відключення, графік не діє",
+            res.summaryNotification(listOf(label to today(null, emergency = true))).text,
+        )
+    }
+
+    private fun today(
+        ranges: List<TimeRange>?,
+        emergency: Boolean = false,
+    ) = PlaceDays(place(1, "Дім", "3.1"), ranges, tomorrow = null, todayEmergency = emergency)
 }

@@ -6,6 +6,7 @@ import kotlinx.datetime.LocalDateTime
 import party.orlyk.outages.R
 import party.orlyk.outages.alarm.Countdown
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.status.Outage
 
 /** The title and body of a notification. */
@@ -20,6 +21,16 @@ fun Resources.changeNotification(
     old: List<TimeRange>,
     new: List<TimeRange>,
 ): NotificationText = NotificationText(getString(R.string.notif_change_title, label), changeText(old, new))
+
+/** The alert for emergency shutdowns that replace today's schedule at the place [label]. */
+fun Resources.emergencyNotification(label: String): NotificationText =
+    NotificationText(getString(R.string.notif_emergency_title, label), getString(R.string.notif_emergency_text))
+
+/** The alert for today's schedule that applies again at the place [label], with [ranges]. */
+fun Resources.scheduleBackNotification(
+    label: String,
+    ranges: List<TimeRange>,
+): NotificationText = NotificationText(getString(R.string.notif_schedule_back_title, label), rangesText(ranges))
 
 /** The alert for a schedule published for [day]: the place's [label] and the ranges of the day. */
 fun Resources.publishedNotification(
@@ -74,11 +85,17 @@ fun Resources.powerBackNotification(
         getString(R.string.notif_power_back_text, formatTime(end, today, this)),
     )
 
-/** The morning summary with one line per place; a null list of ranges is a place whose schedule is not known. */
-fun Resources.summaryNotification(entries: List<Pair<String, List<TimeRange>?>>): NotificationText =
+/** The morning summary with one line per place about its today. */
+fun Resources.summaryNotification(entries: List<Pair<String, PlaceDays>>): NotificationText =
     NotificationText(
         getString(R.string.notif_summary_title),
-        entries.joinToString("\n") { (label, ranges) ->
-            getString(R.string.notif_summary_line, label, ranges?.let { rangesText(it) } ?: getString(R.string.summary_unknown))
+        entries.joinToString("\n") { (label, days) ->
+            val today =
+                if (days.todayEmergency) {
+                    getString(R.string.summary_emergency)
+                } else {
+                    days.today?.let { rangesText(it) } ?: getString(R.string.summary_unknown)
+                }
+            getString(R.string.notif_summary_line, label, today)
         },
     )

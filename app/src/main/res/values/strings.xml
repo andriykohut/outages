@@ -49,6 +49,9 @@
     <string name="notif_change_title">%1$s: графік змінився</string>
     <string name="notif_published_today_title">%1$s: графік на сьогодні</string>
     <string name="notif_published_tomorrow_title">%1$s: графік на завтра</string>
+    <string name="notif_emergency_title">%1$s: екстрені відключення</string>
+    <string name="notif_emergency_text">Графік сьогодні не діє</string>
+    <string name="notif_schedule_back_title">%1$s: графік знову діє</string>
     <string name="notif_heads_up_title">%1$s: світло вимкнуть о %2$s</string>
     <string name="notif_heads_up_text">Без світла з %1$s до %2$s</string>
     <string name="notif_power_back_title">%1$s: за графіком світло вже є</string>
@@ -61,6 +64,7 @@
     <string name="notif_summary_title">Сьогодні без світла</string>
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">графік ще не отримано</string>
+    <string name="summary_emergency">екстрені відключення, графік не діє</string>
     <string name="channel_changes">Зміни графіка</string>
     <string name="channel_published">Опублікований графік</string>
     <string name="channel_heads_up">Попередження про відключення</string>

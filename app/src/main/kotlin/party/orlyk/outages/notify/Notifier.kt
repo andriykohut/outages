@@ -35,10 +35,12 @@ import party.orlyk.outages.text.DayLabel
 import party.orlyk.outages.text.NotificationText
 import party.orlyk.outages.text.changeNotification
 import party.orlyk.outages.text.countdownNotification
+import party.orlyk.outages.text.emergencyNotification
 import party.orlyk.outages.text.headsUpNotification
 import party.orlyk.outages.text.placeLabel
 import party.orlyk.outages.text.powerBackNotification
 import party.orlyk.outages.text.publishedNotification
+import party.orlyk.outages.text.scheduleBackNotification
 import party.orlyk.outages.text.summaryNotification
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -96,6 +98,24 @@ class Notifier(
         new: List<TimeRange>,
     ) = post(Channels.CHANGES, notificationId(KindChange, place.id, date), place.id, resources.changeNotification(label(place), old, new))
 
+    /** Tells the user that emergency shutdowns replace the schedule of [date] at [place]; it takes the place of a change alert. */
+    suspend fun postEmergency(
+        place: Place,
+        date: LocalDate,
+    ) = post(Channels.CHANGES, notificationId(KindChange, place.id, date), place.id, resources.emergencyNotification(label(place)))
+
+    /** Tells the user that the schedule of [date] applies again at [place], with [ranges]; it takes the place of a change alert. */
+    suspend fun postScheduleBack(
+        place: Place,
+        date: LocalDate,
+        ranges: List<TimeRange>,
+    ) = post(
+        Channels.CHANGES,
+        notificationId(KindChange, place.id, date),
+        place.id,
+        resources.scheduleBackNotification(label(place), ranges),
+    )
+
     /** Tells the user that the schedule of [date] was published for [place] with [ranges]; the title says today, or tomorrow for a later date. */
     suspend fun postPublished(
         place: Place,
@@ -144,7 +164,7 @@ class Notifier(
 
     /** Lists today's outages of every place in [places] in one notification. */
     suspend fun postSummary(places: List<PlaceDays>) =
-        post(Channels.SUMMARY, SummaryId, null, resources.summaryNotification(places.map { label(it.place) to it.today }))
+        post(Channels.SUMMARY, SummaryId, null, resources.summaryNotification(places.map { label(it.place) to it }))
 
     /**
      * Makes the pinned countdowns exactly [countdowns] as of [now]: posts or updates each and takes down every other one.

@@ -142,7 +142,8 @@ fun version(
     publishedAt: LocalDateTime,
     vararg groups: Pair<String, List<TimeRange>>,
     sourceId: String = LoeScheduleParser.SOURCE_ID,
-): ScheduleVersion = ScheduleVersion(sourceId, date, publishedAt, groups.toMap())
+    emergency: Set<String> = emptySet(),
+): ScheduleVersion = ScheduleVersion(sourceId, date, publishedAt, groups.toMap(), emergency)
 
 /**
  * An empty database that lives in memory; the caller closes it. A [queryContext] makes its queries and invalidation
@@ -169,7 +170,8 @@ fun pushPayload(
     previous: List<TimeRange>? = null,
     group: String = "3.1",
     sourceId: String = LoeScheduleParser.SOURCE_ID,
-): PushPayload = PushPayload(type, sourceId, group, date, publishedAt, ranges, previous)
+    emergency: Boolean = false,
+): PushPayload = PushPayload(type, sourceId, group, date, publishedAt, ranges, previous, emergency)
 
 /**
  * A [TopicSubscriber] that records every call, in order. A call for [failOn] throws an [IOException]; a call for
