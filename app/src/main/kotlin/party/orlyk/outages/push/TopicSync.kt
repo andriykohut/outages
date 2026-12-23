@@ -51,8 +51,8 @@ class FirebaseTopicSubscriber : TopicSubscriber {
 }
 
 /**
- * Keeps the FCM topic subscriptions equal to the groups of the saved places, so the server's `loe-<group>` pushes
- * reach exactly the groups the user follows. It does nothing while push is unavailable.
+ * Keeps the FCM topic subscriptions equal to the groups of the saved places, so the server's pushes, which go to
+ * `<sourceId>-<group>`, reach exactly the groups the user follows. It does nothing while push is unavailable.
  *
  * Subscriptions do not follow the install to a new FCM token, and token callbacks are deprecated, so the topics are
  * subscribed again once a day. Subscribing to a topic the install already has is harmless.

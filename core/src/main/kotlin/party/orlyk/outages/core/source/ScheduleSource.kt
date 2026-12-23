@@ -28,7 +28,13 @@ class SourceRateLimitedException(
     message: String,
 ) : SourceFetchException(message)
 
-/** What a [ScheduleSource] offers beyond its current schedule. */
+/**
+ * What a [ScheduleSource] offers beyond its current schedule.
+ *
+ * It travels in every [SourceInfo], and an installed app that does not know a value rejects the whole list of sources
+ * and every schedule answer that carries it. So the server may send another value only once the installed versions of
+ * the app know it.
+ */
 enum class Capability { SCHEDULE, ADDRESS_LOOKUP, LIVE_OUTAGES, ARCHIVE }
 
 /**

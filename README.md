@@ -10,7 +10,7 @@ This is an independent project. It is not affiliated with or endorsed by Lvivobl
 
 The YASNO endpoints were found with the help of [ukraine-energy-monitor](https://github.com/fastiuk/ukraine-energy-monitor) (MIT).
 
-Towards LOE and YASNO the server identifies itself with its own User-Agent. It sends LOE one request at a time, polls the current schedules every two minutes, and fetches the larger menu only when it needs to and the archive at most every six hours. It polls YASNO every three minutes, one request at a time. It backs off when either answers with an error or asks it to slow down. It never tries to get around bot protection.
+Towards LOE and YASNO the server identifies itself with its own User-Agent. It sends LOE one request at a time, polls the current schedules every two minutes, and fetches the larger menu only when it needs to and the archive at most every six hours. It polls YASNO every three minutes, one request at a time. When a source (LOE or one of the three operators read through YASNO) answers with an error or asks it to slow down, it backs off from that source alone. It never tries to get around bot protection.
 
 ## What is in the repository
 

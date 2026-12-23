@@ -86,8 +86,9 @@ class AlarmReceiver : BroadcastReceiver() {
 
     /**
      * Lists today's outages unless the summary is off, it is [SummaryWindow] late or no place has a schedule for today
-     * or is under emergency today. No schedule is published for a day without outages. The summary of the date of [dueAt] is recorded before
-     * anything is posted, and whether or not one is: it is not due again.
+     * or is under emergency today. A place can lack a schedule because the day has no outages: LOE publishes none then.
+     * The summary of the date of [dueAt] is recorded before anything is posted, and whether or not one is: it is not
+     * due again.
      */
     private suspend fun AppGraph.handleSummary(
         dueAt: Instant,
