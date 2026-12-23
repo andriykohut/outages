@@ -474,6 +474,33 @@ class ChangeNotifierTest {
         }
 
     @Test
+    fun hoursThatReturnTomorrowRemoveTheEmergencyAlertOfThatPlaceAndDayOnly() =
+        runTest {
+            addPlace()
+            addPlace("Робота", "2.1")
+            changeNotifier.onChange(
+                listOf(
+                    changed(today, HOME_TODAY, listOf(TimeRange(1020, 1230))),
+                    changed(tomorrow, WORK_TODAY, listOf(TimeRange(570, 750)), group = "2.1"),
+                ),
+            )
+            apply(schedule(tomorrow, HOME_TOMORROW))
+            apply(emergency(tomorrow))
+
+            apply(schedule(tomorrow, listOf(TimeRange(210, 420))))
+
+            assertEquals(
+                setOf(
+                    "Дім · 3.1: графік змінився" to "16:30–20:00 → 17:00–20:30",
+                    "Робота · 2.1: графік змінився" to "скасовано 18:30–20:30",
+                    "Дім · 3.1: графік на завтра" to "03:30–07:00",
+                ),
+                posted.map { it.title() to it.text() }.toSet(),
+            )
+            assertEquals(3, posted.size)
+        }
+
+    @Test
     fun emergencyAfterATomorrowThatWaitedIsSilent() =
         runTest {
             addPlace()

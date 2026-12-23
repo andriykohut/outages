@@ -124,7 +124,10 @@ class Notifier(
         resources.scheduleBackNotification(label(place), ranges),
     )
 
-    /** Tells the user that the schedule of [date] was published for [place] with [ranges]; the title says today, or tomorrow for a later date. */
+    /**
+     * Tells the user that the schedule of [date] was published for [place] with [ranges]; the title says today, or tomorrow
+     * for a later date. Once posted, it takes down the change or emergency alert of that place and date, if one is shown.
+     */
     suspend fun postPublished(
         place: Place,
         date: LocalDate,
@@ -135,6 +138,7 @@ class Notifier(
             notificationId(KindPublished, place.id, date),
             place.id,
             resources.publishedNotification(label(place), dayLabel(date), ranges),
+            outdated = notificationId(KindChange, place.id, date),
         )
     }
 
@@ -246,11 +250,13 @@ class Notifier(
 
     private fun dayLabel(date: LocalDate) = if (date > Kyiv.today(clock)) DayLabel.TOMORROW else DayLabel.TODAY
 
+    /** Posts [text] and, only if that was possible, takes down the notification with the id [outdated]. */
     private suspend fun post(
         channel: String,
         id: Int,
         placeId: Long?,
         text: NotificationText,
+        outdated: Int? = null,
     ) {
         val notification =
             NotificationCompat
@@ -263,20 +269,23 @@ class Notifier(
                 .setAutoCancel(true)
                 .setSilent(isQuiet(clock.now(), settings.current(), zone.current()))
                 .build()
-        notify(tag = null, id, notification)
+        if (notify(tag = null, id, notification) && outdated != null) NotificationManagerCompat.from(application).cancel(outdated)
     }
 
+    /** Returns false when notifications are off for the app or the permission is missing or revoked. */
     private fun notify(
         tag: String?,
         id: Int,
         notification: Notification,
-    ) {
+    ): Boolean {
         val manager = NotificationManagerCompat.from(application)
-        if (!manager.areNotificationsEnabled() || !hasPostPermission()) return
+        if (!manager.areNotificationsEnabled() || !hasPostPermission()) return false
         try {
             manager.notify(tag, id, notification)
+            return true
         } catch (e: SecurityException) {
             Log.w(Tag, "The permission to post notifications was revoked", e)
+            return false
         }
     }
 
