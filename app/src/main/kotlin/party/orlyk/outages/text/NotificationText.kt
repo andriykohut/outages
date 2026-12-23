@@ -22,9 +22,14 @@ fun Resources.changeNotification(
     new: List<TimeRange>,
 ): NotificationText = NotificationText(getString(R.string.notif_change_title, label), changeText(old, new))
 
-/** The alert for emergency shutdowns that replace today's schedule at the place [label]. */
-fun Resources.emergencyNotification(label: String): NotificationText =
-    NotificationText(getString(R.string.notif_emergency_title, label), getString(R.string.notif_emergency_text))
+/** The alert for emergency shutdowns that replace the schedule of [day] at the place [label]. */
+fun Resources.emergencyNotification(
+    label: String,
+    day: DayLabel,
+): NotificationText {
+    val text = if (day == DayLabel.TODAY) R.string.notif_emergency_text else R.string.notif_emergency_tomorrow_text
+    return NotificationText(getString(R.string.notif_emergency_title, label), getString(text))
+}
 
 /** The alert for today's schedule that applies again at the place [label], with [ranges]. */
 fun Resources.scheduleBackNotification(

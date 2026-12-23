@@ -36,6 +36,7 @@ import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MutableClock
 import party.orlyk.outages.testing.WORK_TODAY
 import party.orlyk.outages.testing.inMemoryDatabase
+import party.orlyk.outages.testing.version
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.time.Instant
@@ -363,10 +364,10 @@ class ChangeNotifierTest {
     /** Stores [schedules] and hands what the store reports to the notifier, as a refresh does. */
     private suspend fun apply(vararg schedules: GroupSchedule) = changeNotifier.onChange(ScheduleStore(db, clock).apply(schedules.toList()))
 
-    private fun assertEmergencyAlert() {
+    private fun assertEmergencyAlert(text: String = "Графік сьогодні не діє") {
         val n = posted.single()
         assertEquals("Дім · 3.1: екстрені відключення", n.title())
-        assertEquals("Графік сьогодні не діє", n.text())
+        assertEquals(text, n.text())
         assertEquals(Channels.CHANGES, n.channelId)
     }
 
@@ -412,12 +413,75 @@ class ChangeNotifierTest {
         }
 
     @Test
-    fun tomorrowUnderEmergencyIsSilent() =
+    fun emergencyThatReplacesTomorrowsHoursNotifies() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(schedule(tomorrow, HOME_TOMORROW)))
+
+            apply(emergency(tomorrow))
+            assertEmergencyAlert("Графік на завтра не діє")
+
+            manager.cancelAll()
+            apply(emergency(tomorrow))
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun emergencyThatReplacesATomorrowWithoutOutagesNotifies() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(schedule(tomorrow, emptyList())))
+
+            apply(emergency(tomorrow))
+
+            assertEmergencyAlert("Графік на завтра не діє")
+        }
+
+    @Test
+    fun emergencyReplacesTheChangeAlertOfTomorrow() =
         runTest {
             addPlace()
 
-            changeNotifier.onChange(listOf(AppliedChange.Changed(emergency(tomorrow), old = HOME_TOMORROW)))
-            changeNotifier.onChange(listOf(AppliedChange.FirstPublished(emergency(tomorrow))))
+            changeNotifier.onChange(listOf(changed(tomorrow, HOME_TOMORROW, listOf(TimeRange(210, 420)))))
+            changeNotifier.onChange(listOf(AppliedChange.Changed(emergency(tomorrow), old = listOf(TimeRange(210, 420)))))
+
+            assertEmergencyAlert("Графік на завтра не діє")
+        }
+
+    @Test
+    fun aFirstScheduleOfTomorrowUnderEmergencyIsSilentOnBothDays() =
+        runTest {
+            addPlace()
+            apply(emergency(tomorrow))
+            assertEquals(emptyList(), posted)
+
+            clock.now = Instant.parse("2026-12-16T22:05:00Z")
+            apply(emergency(tomorrow))
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun emergencyThatReplacesTheHoursOfBothDaysNotifiesForEach() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(schedule(today, HOME_TODAY), schedule(tomorrow, HOME_TOMORROW)))
+
+            apply(emergency(today), emergency(tomorrow))
+
+            assertEquals(setOf("Графік сьогодні не діє", "Графік на завтра не діє"), posted.map { it.text() }.toSet())
+            assertEquals(2, posted.size)
+        }
+
+    @Test
+    fun emergencyAfterATomorrowThatWaitedIsSilent() =
+        runTest {
+            addPlace()
+            val store = ScheduleStore(db, clock)
+            store.apply(listOf(schedule(today, HOME_TODAY), emergency(tomorrow)))
+            store.applyVersions(listOf(version(tomorrow, published)))
+
+            apply(emergency(tomorrow))
 
             assertEquals(emptyList(), posted)
         }
@@ -496,6 +560,7 @@ class ChangeNotifierTest {
                 listOf(
                     AppliedChange.Changed(emergency(today), old = HOME_TODAY),
                     AppliedChange.FirstPublished(emergency(today)),
+                    AppliedChange.Changed(emergency(tomorrow), old = HOME_TOMORROW),
                     AppliedChange.Changed(schedule(today, HOME_TODAY), old = null),
                 ),
             )

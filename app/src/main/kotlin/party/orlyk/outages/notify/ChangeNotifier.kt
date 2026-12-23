@@ -27,8 +27,10 @@ fun futurePart(
  * - A day's first schedule is announced to the places that were saved before it was published. One that was out already
  *   when the user added the place is no news: the first sync of a place announces nothing. A place whose saving time is
  *   still to come was added while the device's clock was ahead, and counts as saved before.
- * - Emergency shutdowns are announced for today only, when they start and when the schedule applies again. A later
- *   day that gets its schedule back is announced as that day's first schedule.
+ * - Emergency shutdowns are announced when they start today and when they replace hours that were stored for tomorrow.
+ *   Tomorrow's are not announced when no hours were stored for it, nor again when that day begins.
+ * - Today's schedule that applies again after emergency shutdowns is announced as such, and tomorrow's as that day's
+ *   first schedule.
  *
  * It only reads the places and posts, so it finishes in bounded time even where the caller cannot cancel it.
  */
@@ -52,7 +54,7 @@ class ChangeNotifier(
                     is AppliedChange.Changed -> {
                         val old = change.old
                         if (schedule.emergency) {
-                            if (schedule.date == now.date) notifier.postEmergency(place, schedule.date)
+                            if (schedule.date >= now.date) notifier.postEmergency(place, schedule.date)
                         } else if (old == null) {
                             if (schedule.date == now.date) {
                                 notifier.postScheduleBack(place, schedule.date, schedule.ranges.filter { it.end > nowMinute })

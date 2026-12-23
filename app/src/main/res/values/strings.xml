@@ -54,6 +54,7 @@
     <string name="notif_published_tomorrow_title">%1$s: графік на завтра</string>
     <string name="notif_emergency_title">%1$s: екстрені відключення</string>
     <string name="notif_emergency_text">Графік сьогодні не діє</string>
+    <string name="notif_emergency_tomorrow_text">Графік на завтра не діє</string>
     <string name="notif_schedule_back_title">%1$s: графік знову діє</string>
     <string name="notif_heads_up_title">%1$s: світло вимкнуть о %2$s</string>
     <string name="notif_heads_up_text">Без світла з %1$s до %2$s</string>

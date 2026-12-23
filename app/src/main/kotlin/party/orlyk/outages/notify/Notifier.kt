@@ -98,11 +98,19 @@ class Notifier(
         new: List<TimeRange>,
     ) = post(Channels.CHANGES, notificationId(KindChange, place.id, date), place.id, resources.changeNotification(label(place), old, new))
 
-    /** Tells the user that emergency shutdowns replace the schedule of [date] at [place]; it takes the place of a change alert. */
+    /**
+     * Tells the user that emergency shutdowns replace the schedule of [date] at [place]; the text says today, or tomorrow
+     * for a later date. It takes the place of a change alert.
+     */
     suspend fun postEmergency(
         place: Place,
         date: LocalDate,
-    ) = post(Channels.CHANGES, notificationId(KindChange, place.id, date), place.id, resources.emergencyNotification(label(place)))
+    ) = post(
+        Channels.CHANGES,
+        notificationId(KindChange, place.id, date),
+        place.id,
+        resources.emergencyNotification(label(place), dayLabel(date)),
+    )
 
     /** Tells the user that the schedule of [date] applies again at [place], with [ranges]; it takes the place of a change alert. */
     suspend fun postScheduleBack(
@@ -122,12 +130,11 @@ class Notifier(
         date: LocalDate,
         ranges: List<TimeRange>,
     ) {
-        val day = if (date > Kyiv.today(clock)) DayLabel.TOMORROW else DayLabel.TODAY
         post(
             Channels.PUBLISHED,
             notificationId(KindPublished, place.id, date),
             place.id,
-            resources.publishedNotification(label(place), day, ranges),
+            resources.publishedNotification(label(place), dayLabel(date), ranges),
         )
     }
 
@@ -236,6 +243,8 @@ class Notifier(
         )
 
     private fun label(place: Place) = resources.placeLabel(place.name, place.groupId)
+
+    private fun dayLabel(date: LocalDate) = if (date > Kyiv.today(clock)) DayLabel.TOMORROW else DayLabel.TODAY
 
     private suspend fun post(
         channel: String,

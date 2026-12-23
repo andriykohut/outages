@@ -54,6 +54,7 @@
     <string name="notif_published_tomorrow_title">%1$s: tomorrow\'s schedule</string>
     <string name="notif_emergency_title">%1$s: emergency outages</string>
     <string name="notif_emergency_text">Today\'s schedule does not apply</string>
+    <string name="notif_emergency_tomorrow_text">Tomorrow\'s schedule does not apply</string>
     <string name="notif_schedule_back_title">%1$s: schedule applies again</string>
     <string name="notif_heads_up_title">%1$s: power off at %2$s</string>
     <string name="notif_heads_up_text">No power from %1$s to %2$s</string>

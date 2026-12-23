@@ -53,6 +53,21 @@ class NotificationTextTest {
     }
 
     @Test
+    fun emergency() {
+        val title = "Дім · 3.1: екстрені відключення"
+
+        assertEquals(NotificationText(title, "Графік сьогодні не діє"), res.emergencyNotification(label, DayLabel.TODAY))
+        assertEquals(NotificationText(title, "Графік на завтра не діє"), res.emergencyNotification(label, DayLabel.TOMORROW))
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun emergencyInEnglish() {
+        assertEquals("Today's schedule does not apply", res.emergencyNotification(label, DayLabel.TODAY).text)
+        assertEquals("Tomorrow's schedule does not apply", res.emergencyNotification(label, DayLabel.TOMORROW).text)
+    }
+
+    @Test
     fun headsUp() {
         val outage = Outage(LocalDateTime(2026, 12, 16, 16, 30), LocalDateTime(2026, 12, 16, 20, 0))
 
