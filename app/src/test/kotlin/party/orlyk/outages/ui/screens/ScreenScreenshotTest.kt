@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -23,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.ThemeMode
@@ -124,6 +126,37 @@ class ScreenScreenshotTest {
         }
 
     @Test
+    fun group_kyiv() =
+        shoot("group_kyiv") {
+            val kyiv = SourceList.BuiltIn.first { it.id == "dtek-kem" }
+            GroupScreen(flowState(newDraft.copy(sourceId = kyiv.id), kyiv), onBack = {}, onGroup = {}, onNext = {})
+        }
+
+    @Test
+    fun nextStaysInViewWhenThePreviewComesAfterTheScroll() {
+        val kyiv = SourceList.BuiltIn.first { it.id == "dtek-kem" }
+        val draft = newDraft.copy(sourceId = kyiv.id)
+        var state by mutableStateOf(flowState(draft, kyiv))
+        compose.setContent {
+            OutagesTheme {
+                GroupScreen(
+                    state,
+                    onBack = {},
+                    onGroup = { state = flowState(draft.copy(groupId = it), kyiv).copy(groupPreview = null) },
+                    onNext = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("5.1").performClick()
+        compose.onNodeWithText("Далі").assertIsDisplayed()
+        state = flowState(draft.copy(groupId = "5.1"), kyiv)
+
+        compose.onNodeWithText("Група 5.1 сьогодні").assertIsDisplayed()
+        compose.onNodeWithText("Далі").assertIsDisplayed()
+    }
+
+    @Test
     fun editor_new() = shoot("editor_new") { Editor(flowState(newDraft.copy(groupId = "3.1"))) }
 
     @Test
@@ -180,21 +213,23 @@ class ScreenScreenshotTest {
             countdown = false,
         )
 
-    /** The flow's state as the view model derives it from [draft], with group 3.1's schedule stored. */
-    private fun flowState(draft: PlaceDraft) =
-        PlaceFlowState(
-            regions = regions,
-            draft = draft,
-            groups = loe.groups,
-            regionLine = "${loe.region} · ${loe.name}",
-            groupPreview = draft.groupId?.let { cards.dayView(DayLabel.TODAY, HOME_TODAY, now) },
-            groupLine = draft.groupId?.let { "$it · ${loe.name}" }.orEmpty(),
-            headsUpText = "${draft.headsUpMinutes} хв",
-            canDecrease = true,
-            canIncrease = true,
-            canSave = draft.groupId != null,
-            isNew = draft.placeId == null,
-        )
+    /** The flow's state as the view model derives it from [draft] in [source], with today's hours stored for its group. */
+    private fun flowState(
+        draft: PlaceDraft,
+        source: SourceInfo = loe,
+    ) = PlaceFlowState(
+        regions = regions,
+        draft = draft,
+        groups = source.groups,
+        regionLine = "${source.region} · ${source.name}",
+        groupPreview = draft.groupId?.let { cards.dayView(DayLabel.TODAY, HOME_TODAY, now) },
+        groupLine = draft.groupId?.let { "$it · ${source.name}" }.orEmpty(),
+        headsUpText = "${draft.headsUpMinutes} хв",
+        canDecrease = true,
+        canIncrease = true,
+        canSave = draft.groupId != null,
+        isNew = draft.placeId == null,
+    )
 
     private fun settingsState() =
         SettingsUiState(

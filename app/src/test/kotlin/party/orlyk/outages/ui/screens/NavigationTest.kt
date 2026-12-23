@@ -8,7 +8,9 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -360,6 +363,49 @@ class NavigationTest {
 
         waitFor("Додайте перше місце")
         compose.onAllNodesWithText("Оберіть область").assertCountEquals(0)
+    }
+
+    @Test
+    fun pickingAKyivGroupScrollsToNext() {
+        click("Додати місце")
+        click("ДТЕК Київські електромережі")
+
+        pickAndSeeNext("5.1")
+        scrollBackUp()
+        pickAndSeeNext("6.1")
+        // The same key again: nothing on the screen changes, and the tap still brings the button back.
+        scrollBackUp()
+        pickAndSeeNext("6.1")
+    }
+
+    @Test
+    fun openingTheGroupsOfASavedPlaceStaysAtTheTop() {
+        runBlocking {
+            app.graph.placeRepository.add("Дім", "dtek-kem", "60.1", changeAlerts = true, headsUpMinutes = 30)
+        }
+        openHome()
+        compose.onNodeWithContentDescription("Редагувати").performClick()
+        click("Група")
+
+        waitFor("Група 60.1 сьогодні")
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Оберіть групу").assertIsDisplayed()
+        compose.onNodeWithText("Далі").assertIsNotDisplayed()
+    }
+
+    private fun pickAndSeeNext(group: String) {
+        click(group)
+        waitFor("Група $group сьогодні")
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Група $group сьогодні").assertIsDisplayed()
+        compose.onNodeWithText("Далі").assertIsDisplayed()
+    }
+
+    private fun scrollBackUp() {
+        compose.onNodeWithText("Оберіть групу").performScrollTo()
+        compose.onNodeWithText("Далі").assertIsNotDisplayed()
     }
 
     /** Walks the flow of a new place in [group] under the name the app proposes, and waits for the place's card. */
