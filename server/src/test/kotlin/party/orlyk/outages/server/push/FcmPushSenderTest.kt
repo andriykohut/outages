@@ -16,9 +16,12 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -34,6 +37,8 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 class FcmPushSenderTest {
@@ -63,6 +68,7 @@ class FcmPushSenderTest {
     private var transportErrors = 0
     private val tokenStatuses = ArrayDeque<HttpStatusCode>()
     private var tokenTransportErrors = 0
+    private var tokenAnswerTime = Duration.ZERO
     private val tokenRequestTimes = mutableListOf<Long>()
     private var tokenRequests = 0
 
@@ -83,6 +89,7 @@ class FcmPushSenderTest {
                             respond("{}", fcmStatuses.removeFirstOrNull() ?: HttpStatusCode.OK, jsonHeaders)
                         } else {
                             tokenRequestTimes += testScheduler.currentTime
+                            delay(tokenAnswerTime)
                             if (tokenTransportErrors > 0) {
                                 tokenTransportErrors--
                                 throw IOException("connection reset")
@@ -274,6 +281,31 @@ class FcmPushSenderTest {
             sender().send(topic, payload)
 
             assertEquals(listOf(60_000L, 180_000L), fcmCalls.map { it.atMillis })
+        }
+
+    @Test
+    fun simultaneousPushesShareAFailedTokenRequest() =
+        runTest {
+            tokenAnswerTime = 10.seconds
+            tokenTransportErrors = Int.MAX_VALUE
+            val sender = sender()
+
+            List(12) { launch { sender.send(topic, payload) } }.joinAll()
+
+            assertEquals(listOf(0L, 70_000L, 200_000L), tokenRequestTimes)
+            assertEquals(210_000, currentTime)
+        }
+
+    @Test
+    fun simultaneousPushesReplaceARefusedTokenOnce() =
+        runTest {
+            repeat(12) { fcmStatuses += HttpStatusCode.Unauthorized }
+            val sender = sender()
+
+            List(12) { launch { sender.send(topic, payload) } }.joinAll()
+
+            assertEquals(2, tokenRequests)
+            assertEquals(24, fcmCalls.size)
         }
 
     @Test

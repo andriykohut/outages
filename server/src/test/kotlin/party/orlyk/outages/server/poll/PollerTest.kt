@@ -1,5 +1,14 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package party.orlyk.outages.server.poll
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -16,6 +25,7 @@ import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.loe.LoeScheduleParser
 import party.orlyk.outages.core.source.loe.LoeSource
+import party.orlyk.outages.server.push.PushSender
 import party.orlyk.outages.server.push.TestClock
 import party.orlyk.outages.server.store.VersionStore
 import java.nio.file.Path
@@ -23,8 +33,10 @@ import java.sql.DriverManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 class PollerTest {
@@ -602,6 +614,61 @@ class PollerTest {
             assertPublishedToEveryGroup(tomorrowSchedule)
             assertEquals("unknown line", store.health("loe").lastError)
             assertNull(store.health("loe").lastSuccess)
+        }
+
+    /** Takes 180 seconds of virtual time for each push; [started] holds the second it began at, its date and its group. */
+    private class SlowPushSender(
+        private val scope: TestScope,
+    ) : PushSender {
+        override val mode = "slow"
+
+        val started = mutableListOf<Triple<Long, LocalDate, String>>()
+
+        override suspend fun send(
+            topic: String,
+            payload: PushPayload,
+        ) {
+            started += Triple(scope.currentTime / 1000, payload.date, payload.group)
+            delay(180.seconds)
+        }
+    }
+
+    @Test
+    fun slowPushesDoNotHoldUpTheSchedule() =
+        runTest {
+            val todaySchedule = scheduleVersion(today, at(16, 9, 15))
+            val tomorrowSchedule = scheduleVersion(tomorrow, at(16, 9, 15))
+            val slow = SlowPushSender(this)
+            source.serve(todaySchedule, tomorrowSchedule)
+
+            val poll = launch { Poller(source, store, slow, clock).pollOnce() }
+            runCurrent()
+
+            assertEquals(listOf(todaySchedule, tomorrowSchedule), store.currentDays("loe", today))
+            assertEquals(clock.current, store.health("loe").lastSuccess)
+
+            poll.join()
+
+            val groups = LoeScheduleParser.GROUPS
+            assertEquals(groups.map { Triple(0L, today, it) } + groups.map { Triple(180L, tomorrow, it) }, slow.started)
+            assertEquals(360_000, currentTime)
+        }
+
+    @Test
+    fun aParseFailureIsRecordedBeforeThePushes() =
+        runTest {
+            val slow = SlowPushSender(this)
+            source.respond = {
+                CurrentResult(listOf(scheduleVersion(tomorrow, at(16, 18, 5))), listOf(ScheduleParseException("unknown line")))
+            }
+
+            val poll = async { runCatching { Poller(source, store, slow, clock).pollOnce() } }
+            runCurrent()
+
+            assertEquals("unknown line", store.health("loe").lastError)
+            assertEquals(LoeScheduleParser.GROUPS.size, slow.started.size)
+            assertEquals("unknown line", assertIs<ScheduleParseException>(poll.await().exceptionOrNull()).message)
+            assertEquals(180_000, currentTime)
         }
 
     @Test

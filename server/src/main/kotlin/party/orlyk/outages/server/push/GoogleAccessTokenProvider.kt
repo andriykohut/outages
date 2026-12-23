@@ -19,6 +19,7 @@ import java.security.PrivateKey
 import java.security.Signature
 import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -36,7 +37,8 @@ class TokenEndpointException(
  * and exchanges it at the account's token endpoint. The JWT is built with `java.security` directly so
  * the server needs no JWT library.
  *
- * A token is reused until five minutes before it expires. Concurrent callers share one refresh.
+ * A token is reused until five minutes before it expires. Concurrent callers share one refresh, and its
+ * failure too, so that a slow or unreachable endpoint delays them all by one request instead of one each.
  *
  * @throws java.security.GeneralSecurityException from the constructor if `account.privateKey` is not
  * a PKCS#8 RSA key.
@@ -61,6 +63,9 @@ class GoogleAccessTokenProvider(
     private val mutex = Mutex()
     private var cached: CachedToken? = null
 
+    @Volatile
+    private var lastFailure: Exception? = null
+
     /**
      * Returns a valid access token, requesting a new one when none is cached or the cached one is
      * within five minutes of expiry.
@@ -70,15 +75,32 @@ class GoogleAccessTokenProvider(
      * never quotes the body, which holds the token. A failure to reach the endpoint propagates as the HTTP
      * client reports it.
      */
-    suspend fun token(): String =
-        mutex.withLock {
+    suspend fun token(): String {
+        val failureBefore = lastFailure
+        return mutex.withLock {
             val current = cached
             if (current != null && clock.now() < current.refreshAt) return current.value
-            fetchToken().also { cached = it }.value
+            // Another failure than before the wait for the lock means that a refresh failed during that wait.
+            lastFailure?.let { if (it !== failureBefore) throw it }
+            try {
+                fetchToken().also { cached = it }.value
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastFailure = e
+                throw e
+            }
         }
+    }
 
-    /** Drops the cached token, so the next [token] call requests a new one; used when Google rejects the cached one. */
-    suspend fun invalidate() = mutex.withLock { cached = null }
+    /**
+     * Drops the token [refused] by Google from the cache, so the next [token] call requests a new one. A token that has
+     * already replaced it stays.
+     */
+    suspend fun invalidate(refused: String) =
+        mutex.withLock {
+            if (cached?.value == refused) cached = null
+        }
 
     private suspend fun fetchToken(): CachedToken {
         val requestedAt = clock.now()
