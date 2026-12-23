@@ -7,7 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
@@ -73,6 +75,31 @@ class ScreenScreenshotTest {
     fun main_unknownToday() = shoot("main_unknownToday") { Main(mainState(home(today = null), work(today = null))) }
 
     @Test
+    fun main_emergency() =
+        shoot("main_emergency") {
+            Main(
+                mainState(
+                    home(today = null, todayEmergency = true, tomorrowEmergency = true),
+                    work(today = null, todayEmergency = true, tomorrowEmergency = true),
+                ),
+            )
+        }
+
+    @Test
+    fun main_tomorrowDiffers() {
+        shoot("main_tomorrowDiffers") { Main(mainState(home(), work(tomorrowEmergency = true))) }
+
+        compose.onNodeWithText("Графік на завтра ще не опубліковано").assertIsDisplayed()
+        compose.onNodeWithText("Екстрені відключення: графік не діє").assertIsDisplayed()
+    }
+
+    @Test
+    fun place_emergency() =
+        shoot("place_emergency") {
+            PlaceScreen(home(today = null, todayEmergency = true, tomorrowEmergency = true), onBack = {}, onEdit = {})
+        }
+
+    @Test
     fun main_fontScale150() =
         shoot("main_fontScale150", themes = listOf(false)) {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f)) {
@@ -113,21 +140,19 @@ class ScreenScreenshotTest {
     private fun home(
         today: List<TimeRange>? = HOME_TODAY,
         tomorrow: List<TimeRange>? = null,
-    ) = card(1, "Дім", "3.1", today, tomorrow)
+        todayEmergency: Boolean = false,
+        tomorrowEmergency: Boolean = false,
+    ) = card(PlaceDays(place(1, "Дім", "3.1"), today, tomorrow, null, todayEmergency, tomorrowEmergency))
 
     private fun work(
         today: List<TimeRange>? = WORK_TODAY,
         tomorrow: List<TimeRange>? = null,
-    ) = card(2, "Робота", "2.1", today, tomorrow)
+        todayEmergency: Boolean = false,
+        tomorrowEmergency: Boolean = false,
+    ) = card(PlaceDays(place(2, "Робота", "2.1"), today, tomorrow, null, todayEmergency, tomorrowEmergency))
 
     /** A card as the app builds it, from a source that was checked three minutes ago. */
-    private fun card(
-        id: Long,
-        name: String,
-        group: String,
-        today: List<TimeRange>?,
-        tomorrow: List<TimeRange>?,
-    ): PlaceCard = cards.card(PlaceDays(place(id, name, group), today, tomorrow), SourceSync(loe.id, checkedAt = now - 3.minutes), now)
+    private fun card(days: PlaceDays): PlaceCard = cards.card(days, SourceSync(loe.id, checkedAt = now - 3.minutes), now)
 
     private fun mainState(vararg places: PlaceCard) =
         MainUiState(

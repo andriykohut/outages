@@ -158,6 +158,16 @@ class PlaceWidgetTest {
         }
 
     @Test
+    fun emergencyHasNoGlyphOrLamp() =
+        widget(MediumSize, card(today = null, todayEmergency = true)) {
+            onNode(hasTextEqualTo("Екстрені відключення")).assertExists()
+            onNode(hasTextEqualTo("Екстрені відключення: графік не діє")).assertExists()
+            // Neither on nor off is known: no glyph and no lamp, and the one bitmap is the well of the placeholder.
+            onAllNodes(isImage).assertCountEquals(0)
+            onAllNodes(isBitmap).assertCountEquals(1)
+        }
+
+    @Test
     fun deletedPlaceShowsMessage() =
         widget(MediumSize, card = null) {
             onNode(hasTextEqualTo("Місце видалено")).assertExists()
@@ -363,6 +373,7 @@ class PlaceWidgetTest {
                         "no outage ahead" to card(today = emptyList()),
                         "four outages" to card(today = FourOutages, tomorrow = FourOutages),
                         "unknown" to card(today = null),
+                        "emergency" to card(today = null, todayEmergency = true, tomorrowEmergency = true),
                         "deleted" to null,
                     )
                 for ((state, card) in states) {
@@ -461,6 +472,9 @@ class PlaceWidgetTest {
     fun widget_small_unknown() = shoot("widget_small_unknown", SmallSize, card(today = null))
 
     @Test
+    fun widget_small_emergency() = shoot("widget_small_emergency", SmallSize, card(today = null, todayEmergency = true))
+
+    @Test
     fun widget_small_tomorrow() = shoot("widget_small_tomorrow", SmallSize, card(tomorrow = HOME_TOMORROW, at = evening))
 
     @Test
@@ -488,6 +502,9 @@ class PlaceWidgetTest {
     fun widget_medium_unknown() = shoot("widget_medium_unknown", MediumSize, card(today = null))
 
     @Test
+    fun widget_medium_emergency() = shoot("widget_medium_emergency", MediumSize, card(today = null, todayEmergency = true))
+
+    @Test
     fun widget_medium_deleted() = shoot("widget_medium_deleted", MediumSize, card = null)
 
     @Test
@@ -507,6 +524,10 @@ class PlaceWidgetTest {
     fun widget_large() = shoot("widget_large", LargeSize, card())
 
     @Test
+    fun widget_large_emergency() =
+        shoot("widget_large_emergency", LargeSize, card(today = null, todayEmergency = true, tomorrowEmergency = true))
+
+    @Test
     fun widget_large_tomorrow() = shoot("widget_large_tomorrow", LargeSize, card(tomorrow = HOME_TOMORROW))
 
     @Test
@@ -515,13 +536,20 @@ class PlaceWidgetTest {
     @Test
     fun widget_large_font200() = shoot("widget_large_font200", DpSize(373.dp, 310.dp), card(tomorrow = HOME_TOMORROW), fontScale = 2f)
 
-    /** The card of «Дім» at [at], with [today]'s and [tomorrow]'s ranges; null ranges are a day whose schedule is unknown. */
+    /** The card of «Дім» at [at], with [today]'s and [tomorrow]'s ranges; null ranges are a day whose schedule is unknown or under emergency. */
     private fun card(
         today: List<TimeRange>? = HOME_TODAY,
         tomorrow: List<TimeRange>? = null,
         at: Instant = now,
         place: Place = home,
-    ): PlaceCard = cards.card(PlaceDays(place, today, tomorrow), sync = null, now = at)
+        todayEmergency: Boolean = false,
+        tomorrowEmergency: Boolean = false,
+    ): PlaceCard =
+        cards.card(
+            PlaceDays(place, today, tomorrow, todayEmergency = todayEmergency, tomorrowEmergency = tomorrowEmergency),
+            sync = null,
+            now = at,
+        )
 
     /** Composes the widget of [card] at [size] and runs [assertions] on what it emits. */
     private fun widget(

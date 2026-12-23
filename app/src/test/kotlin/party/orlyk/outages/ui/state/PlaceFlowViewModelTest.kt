@@ -424,6 +424,22 @@ class PlaceFlowViewModelTest {
         }
 
     @Test
+    fun previewOfAGroupUnderEmergency() =
+        runTest {
+            val published = LocalDateTime(2026, 12, 16, 8, 0)
+            store.apply(version(LocalDate(2026, 12, 16), published, emergency = setOf("2.1")).groupSchedules())
+            val viewModel = newPlace()
+
+            viewModel.chooseRegion("loe")
+            viewModel.chooseGroup("2.1")
+            runCurrent()
+
+            val preview = checkNotNull(viewModel.state.value.groupPreview)
+            assertNull(preview.ranges)
+            assertEquals("Екстрені відключення: графік не діє", preview.text)
+        }
+
+    @Test
     fun deleteDispatches() =
         runTest {
             val id = db.placeDao().insert(place(0, "Дім", "3.1"))

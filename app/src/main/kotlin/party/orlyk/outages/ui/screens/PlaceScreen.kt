@@ -21,8 +21,8 @@ import party.orlyk.outages.ui.theme.OutagesIcons
 import party.orlyk.outages.ui.theme.OutagesTheme
 
 /**
- * One place: its power state and today's scale on a card, then tomorrow, on a card of its own once it is published
- * and as a line of text until then, and last how fresh the place's source is.
+ * One place: its power state and today's scale on a card, then tomorrow, on a card of its own when it has hours and
+ * as a line of text when it has none, and last how fresh the place's source is.
  */
 @Composable
 fun PlaceScreen(

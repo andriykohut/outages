@@ -13,6 +13,8 @@
     <string name="status_on">Світло є</string>
     <string name="status_off">Світла немає</string>
     <string name="status_unknown">Графік невідомий</string>
+    <string name="status_emergency">Екстрені відключення</string>
+    <string name="status_emergency_until">Графік не діє, час увімкнення невідомий</string>
     <string name="until_on">до %1$s</string>
     <string name="until_off">повернеться о %1$s</string>
     <string name="time_tomorrow">%1$s завтра</string>
@@ -36,6 +38,7 @@
     <string name="bar_none">%1$s без відключень</string>
     <string name="today_unknown">Графік на сьогодні ще не отримано</string>
     <string name="tomorrow_unpublished">Графік на завтра ще не опубліковано</string>
+    <string name="day_emergency">Екстрені відключення: графік не діє</string>
 
     <string name="fresh_never">ще не оновлено</string>
     <string name="fresh_now">оновлено щойно</string>

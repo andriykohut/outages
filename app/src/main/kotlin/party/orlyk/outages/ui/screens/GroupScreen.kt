@@ -72,7 +72,7 @@ fun GroupScreen(
     }
 }
 
-/** Today's schedule of [group]: its scale with the present marked, or the placeholder of a day that is unknown. */
+/** Today's schedule of [group]: its scale with the present marked, or the placeholder of a day without hours. */
 @Composable
 private fun Preview(
     group: String,

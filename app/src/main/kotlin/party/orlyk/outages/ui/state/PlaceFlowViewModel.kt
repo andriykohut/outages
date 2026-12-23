@@ -23,6 +23,7 @@ import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
 import party.orlyk.outages.data.db.GroupDay
+import party.orlyk.outages.data.db.knownRanges
 import party.orlyk.outages.sync.RefreshScheduler
 import party.orlyk.outages.sync.Sources
 import party.orlyk.outages.text.DayLabel
@@ -281,7 +282,7 @@ class PlaceFlowViewModel(
             if (source != null && groupId != null) {
                 val today = now.kyivDate()
                 val stored = days.firstOrNull { it.sourceId == source.id && it.groupId == groupId && it.date == today }
-                cards.dayView(DayLabel.TODAY, stored?.ranges, now)
+                cards.dayView(DayLabel.TODAY, stored?.knownRanges, now, stored?.emergency == true)
             } else {
                 null
             }

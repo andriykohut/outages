@@ -23,10 +23,10 @@ import kotlin.time.Instant
 /**
  * One day of a place as a screen shows it.
  *
- * [ranges] null means the schedule for the day is unknown. Screens then show [text], which says so, where the day bar
- * would be, because an empty bar means power all day. [description] is what accessibility services read for the bar.
- * [nowMinute] (minutes after midnight, Kyiv) and [nowLabel] (such as "14:05") place the bar's marker of the present
- * and are set only for today.
+ * [ranges] null means the day has no hours to show: its schedule is unknown, or emergency shutdowns replace it.
+ * Screens then show [text], which says which of the two, where the day bar would be, because an empty bar means power
+ * all day. [description] is what accessibility services read for the bar. [nowMinute] (minutes after midnight, Kyiv)
+ * and [nowLabel] (such as "14:05") place the bar's marker of the present and are set only for today.
  */
 data class DayView(
     val ranges: List<TimeRange>?,
@@ -55,7 +55,8 @@ class PlaceCardFactory(
 ) {
     /**
      * The card of [days]' place at [now]. [sync] is the freshness of the place's source; null reads as never updated.
-     * A place whose schedule for today is unknown has [PowerStatus.Unknown].
+     * A place under emergency shutdowns today has [PowerStatus.Emergency], and one whose schedule for today is unknown
+     * has [PowerStatus.Unknown].
      */
     fun card(
         days: PlaceDays,
@@ -64,7 +65,7 @@ class PlaceCardFactory(
     ): PlaceCard {
         val place = days.place
         val sourceName = Sources.info(place.sourceId)?.name ?: place.sourceId
-        val status = powerStatus(now, days.today, days.tomorrow)
+        val status = powerStatus(now, days.today, days.tomorrow, days.todayEmergency)
         return PlaceCard(
             placeId = place.id,
             name = place.name,
@@ -72,24 +73,35 @@ class PlaceCardFactory(
             sourceLine = resources.sourceLine(sourceName, sync?.checkedAt, now),
             status = status,
             lines = resources.statusLines(status, now),
-            today = dayView(DayLabel.TODAY, days.today, now),
-            tomorrow = dayView(DayLabel.TOMORROW, days.tomorrow, now),
+            today = dayView(DayLabel.TODAY, days.today, now, days.todayEmergency),
+            tomorrow = dayView(DayLabel.TOMORROW, days.tomorrow, now, days.tomorrowEmergency),
         )
     }
 
-    /** The view of [day] with the stored [ranges], or with a placeholder text when they are null (unknown). */
+    /**
+     * The view of [day] with the stored [ranges], or with a placeholder text when they are null (unknown). Under
+     * [emergency] the view has no ranges, whatever [ranges] holds, and its text says that the schedule does not apply.
+     */
     fun dayView(
         day: DayLabel,
         ranges: List<TimeRange>?,
         now: Instant,
+        emergency: Boolean = false,
     ): DayView {
         val wallClock = now.toLocalDateTime(Kyiv.zone)
         val isToday = day == DayLabel.TODAY
         val nowMinute = if (isToday) wallClock.hour * 60 + wallClock.minute else null
         val nowLabel = if (isToday) formatTime(wallClock, wallClock.date, resources) else null
-        if (ranges == null) {
-            val unknown = resources.getString(if (isToday) R.string.today_unknown else R.string.tomorrow_unpublished)
-            return DayView(null, unknown, unknown, nowMinute, nowLabel)
+        if (emergency || ranges == null) {
+            val placeholder =
+                resources.getString(
+                    when {
+                        emergency -> R.string.day_emergency
+                        isToday -> R.string.today_unknown
+                        else -> R.string.tomorrow_unpublished
+                    },
+                )
+            return DayView(null, placeholder, placeholder, nowMinute, nowLabel)
         }
         return DayView(ranges, resources.rangesText(ranges), resources.dayBarDescription(day, ranges), nowMinute, nowLabel)
     }

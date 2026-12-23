@@ -102,6 +102,12 @@ fun Resources.statusLines(
             val headline = getString(R.string.status_unknown)
             StatusLines(headline, until = null, remaining = null, compact = headline, nextTime = null, nextDay = null)
         }
+
+        PowerStatus.Emergency -> {
+            val headline = getString(R.string.status_emergency)
+            val until = getString(R.string.status_emergency_until)
+            StatusLines(headline, until, remaining = null, compact = headline, nextTime = null, nextDay = null)
+        }
     }
 }
 

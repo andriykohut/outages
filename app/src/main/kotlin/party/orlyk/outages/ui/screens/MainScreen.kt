@@ -96,7 +96,9 @@ private fun Places(
             if (index == 0) LargeCard(card) else CompactCard(card)
         }
     }
-    if (places.any { it.tomorrow.ranges != null }) Tomorrow(places) else TomorrowLine(places.first().tomorrow.text)
+    // One line speaks for all places only when it is true of each of them.
+    val oneLine = places.all { it.tomorrow.ranges == null } && places.distinctBy { it.tomorrow.text }.size == 1
+    if (oneLine) TomorrowLine(places.first().tomorrow.text) else Tomorrow(places)
     KeyButton(
         stringResource(R.string.add_place),
         onAddPlace,
@@ -158,8 +160,8 @@ private fun NameAndGroup(
 }
 
 /**
- * Tomorrow once it is published for at least one place: a slim scale per place with its ranges in words. A place
- * whose tomorrow is still unknown has its placeholder text and no scale.
+ * Tomorrow place by place: a slim scale per place with its ranges in words. A place without hours for tomorrow has its
+ * placeholder text and no scale.
  */
 @Composable
 private fun Tomorrow(places: List<PlaceCard>) {

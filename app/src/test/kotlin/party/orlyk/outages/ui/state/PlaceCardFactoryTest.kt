@@ -65,6 +65,28 @@ class PlaceCardFactoryTest {
     }
 
     @Test
+    fun emergencyToday() {
+        val card = factory.card(PlaceDays(home, null, null, todayEmergency = true), sync = null, now = now)
+
+        assertEquals(PowerStatus.Emergency, card.status)
+        assertNull(card.today.ranges)
+        assertEquals("Екстрені відключення: графік не діє", card.today.text)
+        assertEquals("Екстрені відключення: графік не діє", card.today.description)
+        assertEquals(845, card.today.nowMinute)
+    }
+
+    @Test
+    fun emergencyTomorrowLeavesTodaysHours() {
+        val card = factory.card(PlaceDays(home, HOME_TODAY, null, tomorrowEmergency = true), sync = null, now = now)
+
+        assertEquals(PowerStatus.On(LocalDateTime(2026, 12, 16, 16, 30)), card.status)
+        assertEquals(HOME_TODAY, card.today.ranges)
+        assertNull(card.tomorrow.ranges)
+        assertEquals("Екстрені відключення: графік не діє", card.tomorrow.text)
+        assertEquals("Екстрені відключення: графік не діє", card.tomorrow.description)
+    }
+
+    @Test
     fun publishedEmptyDay() {
         val card = factory.card(PlaceDays(home, emptyList(), null), sync = null, now = now)
 

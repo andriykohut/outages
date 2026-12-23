@@ -13,6 +13,8 @@
     <string name="status_on">Power on</string>
     <string name="status_off">No power</string>
     <string name="status_unknown">Schedule unknown</string>
+    <string name="status_emergency">Emergency outages</string>
+    <string name="status_emergency_until">The schedule does not apply, return time unknown</string>
     <string name="until_on">until %1$s</string>
     <string name="until_off">back at %1$s</string>
     <string name="time_tomorrow">%1$s tomorrow</string>
@@ -36,6 +38,7 @@
     <string name="bar_none">%1$s no outages</string>
     <string name="today_unknown">Today\'s schedule not received yet</string>
     <string name="tomorrow_unpublished">Tomorrow\'s schedule not published yet</string>
+    <string name="day_emergency">Emergency outages: schedule does not apply</string>
 
     <string name="fresh_never">not updated yet</string>
     <string name="fresh_now">updated just now</string>
