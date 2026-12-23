@@ -56,9 +56,12 @@ import party.orlyk.outages.push.TopicSync
 import party.orlyk.outages.testing.FakeTopicSubscriber
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.MutableClock
+import party.orlyk.outages.testing.NEW_REGION
 import party.orlyk.outages.testing.inMemoryDatabase
 import party.orlyk.outages.testing.place
 import party.orlyk.outages.testing.scheduleBody
+import party.orlyk.outages.testing.sourcesBody
+import party.orlyk.outages.testing.unreachableServer
 import party.orlyk.outages.testing.version
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
@@ -110,11 +113,69 @@ class RefreshWorkerTest {
         clock,
     )
 
+    private fun sourceList(api: ServerApi) =
+        SourceList(PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("sources.preferences_pb") }), api)
+
+    /** A server that answers `/v1/sources` with [list] and [listStatus], and any schedule request with today's group 3.1. */
+    private fun server(
+        list: String,
+        listStatus: HttpStatusCode = HttpStatusCode.OK,
+    ): ServerApi {
+        val schedule = scheduleBody(now - 1.minutes, version(today, LocalDateTime(2026, 12, 15, 21, 32), "3.1" to HOME_TODAY))
+        val http =
+            HttpClient(
+                MockEngine { request ->
+                    val json = headersOf(HttpHeaders.ContentType, "application/json")
+                    if (request.url.encodedPath == "/v1/sources") {
+                        respond(list, listStatus, json)
+                    } else {
+                        respond(schedule, HttpStatusCode.OK, json)
+                    }
+                },
+            )
+        return ServerApi(http, "https://server.test", "outages-android/test")
+    }
+
+    @Test
+    fun aRefreshAlsoRefreshesTheSourceList() =
+        runTest {
+            val store = ScheduleStore(db, clock)
+            val places = PlaceRepository(db, clock)
+            val api = server(sourcesBody(NEW_REGION))
+            val sync = SyncEngine(api, FallbackReaders { null }, store, places, clock)
+            val sources = sourceList(api)
+
+            refreshWorker(sync, ChangeDispatcher(emptySet()), topicSync(places), sources = sources).doWork()
+
+            assertEquals(listOf(NEW_REGION), sources.current())
+        }
+
+    @Test
+    fun aSourceListThatCannotBeReadDoesNotFailRefresh() =
+        runTest {
+            val store = ScheduleStore(db, clock)
+            val places = PlaceRepository(db, clock)
+            db.placeDao().insert(place(1, "Дім", "3.1"))
+            val api = server("down", HttpStatusCode.ServiceUnavailable)
+            val sync = SyncEngine(api, FallbackReaders { null }, store, places, clock)
+            val sources = sourceList(api)
+            val subscriber = FakeTopicSubscriber()
+            val topics = topicSync(places, subscriber, pushEnabled = true)
+
+            val result = refreshWorker(sync, ChangeDispatcher(emptySet()), topics, sources = sources).doWork()
+
+            assertEquals(ListenableWorker.Result.success(), result)
+            assertEquals(HOME_TODAY, store.daysFrom(today).singleOrNull()?.ranges)
+            assertEquals(SourceList.BuiltIn, sources.current())
+            assertEquals(listOf("loe-3.1"), subscriber.subscribeCalls)
+        }
+
     private fun refreshWorker(
         sync: SyncEngine,
         dispatcher: ChangeDispatcher,
         topicSync: TopicSync,
         input: Data = Data.EMPTY,
+        sources: SourceList = sourceList(unreachableServer()),
     ): RefreshWorker =
         TestListenableWorkerBuilder<RefreshWorker>(context, input)
             .setWorkerFactory(
@@ -123,7 +184,7 @@ class RefreshWorkerTest {
                         appContext: Context,
                         workerClassName: String,
                         workerParameters: WorkerParameters,
-                    ): ListenableWorker = RefreshWorker(appContext, workerParameters, sync, dispatcher, topicSync)
+                    ): ListenableWorker = RefreshWorker(appContext, workerParameters, sync, dispatcher, sources, topicSync)
                 },
             ).build()
 

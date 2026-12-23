@@ -12,11 +12,14 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.utils.io.readBuffer
 import kotlinx.io.readByteArray
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.api.ScheduleResponse
+import party.orlyk.outages.core.source.SourceInfo
 import kotlin.coroutines.cancellation.CancellationException
 
-/** The server could not be read: it was unreachable, answered with an error status, or sent a body that is not a schedule. */
+/** The server could not be read: it was unreachable, answered with an error status, or sent a body that is not what was asked for. */
 class ServerException(
     message: String,
     cause: Throwable? = null,
@@ -37,8 +40,21 @@ class ServerApi(
      * @throws ServerException for a non-2xx status, a transport failure, a body over the cap or a body that is not
      * a [ScheduleResponse]. Cancellation passes through.
      */
-    suspend fun schedule(sourceId: String): ScheduleResponse {
-        val url = "$baseUrl/v1/sources/$sourceId/schedule"
+    suspend fun schedule(sourceId: String): ScheduleResponse =
+        get("$baseUrl/v1/sources/$sourceId/schedule", ScheduleResponse.serializer(), "a schedule")
+
+    /**
+     * Fetches the sources the server covers. The body is treated as that of [schedule] is.
+     *
+     * @throws ServerException as [schedule] does, for a body that is not a list of [SourceInfo].
+     */
+    suspend fun sources(): List<SourceInfo> = get("$baseUrl/v1/sources", ListSerializer(SourceInfo.serializer()), "a list of sources")
+
+    private suspend fun <T> get(
+        url: String,
+        serializer: KSerializer<T>,
+        expected: String,
+    ): T {
         val body =
             try {
                 http
@@ -61,10 +77,10 @@ class ServerApi(
                 throw ServerException("Request to $url failed: ${e.message}", e)
             }
         return try {
-            ApiJson.json.decodeFromString(ScheduleResponse.serializer(), body)
+            ApiJson.json.decodeFromString(serializer, body)
         } catch (e: IllegalArgumentException) {
             // Covers SerializationException and the validation errors that the model types throw while decoding.
-            throw ServerException("Server answered with a body that is not a schedule", e)
+            throw ServerException("Server answered with a body that is not $expected", e)
         }
     }
 

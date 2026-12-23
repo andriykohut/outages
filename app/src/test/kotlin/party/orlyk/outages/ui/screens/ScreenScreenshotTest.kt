@@ -27,6 +27,7 @@ import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.ThemeMode
 import party.orlyk.outages.data.db.SourceSync
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.WORK_TODAY
@@ -152,7 +153,8 @@ class ScreenScreenshotTest {
     ) = card(PlaceDays(place(2, "Робота", "2.1"), today, tomorrow, null, todayEmergency, tomorrowEmergency))
 
     /** A card as the app builds it, from a source that was checked three minutes ago. */
-    private fun card(days: PlaceDays): PlaceCard = cards.card(days, SourceSync(loe.id, checkedAt = now - 3.minutes), now)
+    private fun card(days: PlaceDays): PlaceCard =
+        cards.card(days, SourceSync(loe.id, checkedAt = now - 3.minutes), now, SourceList.BuiltIn)
 
     private fun mainState(vararg places: PlaceCard) =
         MainUiState(
@@ -164,7 +166,7 @@ class ScreenScreenshotTest {
             nowLabel = "14:05",
         )
 
-    private val regions = listOf(RegionOption(loe.id, loe.region, loe.name))
+    private val regions = SourceList.BuiltIn.map { RegionOption(it.id, it.region, it.name) }
 
     private val newDraft =
         PlaceDraft(

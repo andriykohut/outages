@@ -30,9 +30,9 @@ import party.orlyk.outages.push.TopicSync
 import java.util.concurrent.TimeUnit
 
 /**
- * Refreshes the schedules in the background and tells the change listeners what changed, then renews the topic
- * subscriptions if they are due. It always succeeds: a source that could not be read, or a topic sync that failed, is
- * tried again in the next period.
+ * Refreshes the schedules in the background and tells the change listeners what changed, then refreshes the
+ * [SourceList] and renews the topic subscriptions if they are due. It always succeeds: whatever could not be read or
+ * synced is tried again in the next period.
  */
 @AssistedInject
 class RefreshWorker(
@@ -40,20 +40,29 @@ class RefreshWorker(
     @Assisted params: WorkerParameters,
     private val sync: SyncEngine,
     private val dispatcher: ChangeDispatcher,
+    private val sources: SourceList,
     private val topicSync: TopicSync,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         // Changes are committed before they are dispatched, and a re-apply reports nothing, so a stop in between would lose them.
         withContext(NonCancellable) { dispatcher.dispatch(sync.refresh(inputData.getString(SourceId)).changes) }
         // Network work, so unlike the dispatch above it stays cancellable.
+        attempt("Source list refresh") { sources.refresh() }
+        attempt("Topic sync") { topicSync.syncIfDue() }
+        return Result.success()
+    }
+
+    private suspend fun attempt(
+        name: String,
+        block: suspend () -> Unit,
+    ) {
         try {
-            topicSync.syncIfDue()
+            block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Topic sync failed; the next refresh tries again", e)
+            Log.w(TAG, "$name failed; the next refresh tries again", e)
         }
-        return Result.success()
     }
 
     @WorkerKey(RefreshWorker::class)

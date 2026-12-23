@@ -64,6 +64,7 @@ import party.orlyk.outages.R
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.db.Place
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.WORK_TODAY
@@ -435,7 +436,10 @@ class PlaceWidgetTest {
     fun tapOpensItsOwnPlace() {
         val homeWidget = inflate(MediumSize, card())
         // A widget of another place is built after it, as a home screen with two widgets has them.
-        inflate(MediumSize, cards.card(PlaceDays(place(2, "Робота", "2.1"), WORK_TODAY, null), sync = null, now = now))
+        inflate(
+            MediumSize,
+            cards.card(PlaceDays(place(2, "Робота", "2.1"), WORK_TODAY, null), sync = null, now = now, sources = SourceList.BuiltIn),
+        )
 
         homeWidget.firstClickable().performClick()
 
@@ -549,6 +553,7 @@ class PlaceWidgetTest {
             PlaceDays(place, today, tomorrow, todayEmergency = todayEmergency, tomorrowEmergency = tomorrowEmergency),
             sync = null,
             now = at,
+            sources = SourceList.BuiltIn,
         )
 
     /** Composes the widget of [card] at [size] and runs [assertions] on what it emits. */

@@ -6,11 +6,11 @@ import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.R
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.db.SourceSync
 import party.orlyk.outages.status.PowerStatus
 import party.orlyk.outages.status.powerStatus
-import party.orlyk.outages.sync.Sources
 import party.orlyk.outages.text.DayLabel
 import party.orlyk.outages.text.StatusLines
 import party.orlyk.outages.text.dayBarDescription
@@ -55,6 +55,7 @@ class PlaceCardFactory(
 ) {
     /**
      * The card of [days]' place at [now]. [sync] is the freshness of the place's source; null reads as never updated.
+     * The source is named from [sources], and by its id when it is not in the list.
      * A place under emergency shutdowns today has [PowerStatus.Emergency], and one whose schedule for today is unknown
      * has [PowerStatus.Unknown].
      */
@@ -62,9 +63,10 @@ class PlaceCardFactory(
         days: PlaceDays,
         sync: SourceSync?,
         now: Instant,
+        sources: List<SourceInfo>,
     ): PlaceCard {
         val place = days.place
-        val sourceName = Sources.info(place.sourceId)?.name ?: place.sourceId
+        val sourceName = sources.firstOrNull { it.id == place.sourceId }?.name ?: place.sourceId
         val status = powerStatus(now, days.today, days.tomorrow, days.todayEmergency)
         return PlaceCard(
             placeId = place.id,

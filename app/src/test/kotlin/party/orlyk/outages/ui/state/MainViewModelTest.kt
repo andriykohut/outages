@@ -4,7 +4,9 @@ package party.orlyk.outages.ui.state
 
 import android.app.Application
 import android.content.res.Resources
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
@@ -18,6 +20,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -25,6 +28,7 @@ import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.groupSchedules
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MainDispatcherRule
@@ -32,6 +36,7 @@ import party.orlyk.outages.testing.SchedulerClock
 import party.orlyk.outages.testing.WORK_TODAY
 import party.orlyk.outages.testing.inMemoryDatabase
 import party.orlyk.outages.testing.place
+import party.orlyk.outages.testing.unreachableServer
 import party.orlyk.outages.testing.version
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -53,6 +58,19 @@ class MainViewModelTest {
 
     private lateinit var db: OutagesDatabase
 
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val sources by lazy {
+        SourceList(
+            PreferenceDataStoreFactory.create(
+                scope = CoroutineScope(main.dispatcher),
+                produceFile = { tmp.newFile("sources.preferences_pb") },
+            ),
+            unreachableServer(),
+        )
+    }
+
     @Before
     fun setUp() {
         db = inMemoryDatabase(main.dispatcher)
@@ -66,7 +84,7 @@ class MainViewModelTest {
     private fun clockAt(instant: String) = SchedulerClock(main.scheduler, Instant.parse(instant))
 
     private fun viewModel(clock: SchedulerClock) =
-        MainViewModel(PlaceRepository(db, clock), ScheduleStore(db, clock), PlaceCardFactory(res), clock, res)
+        MainViewModel(PlaceRepository(db, clock), ScheduleStore(db, clock), PlaceCardFactory(res), sources, clock, res)
 
     @Test
     fun cardsInCreationOrder() =

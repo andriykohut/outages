@@ -12,6 +12,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.junit.Test
+import party.orlyk.outages.core.source.Capability
+import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.scheduleBody
@@ -52,6 +54,28 @@ class ServerApiTest {
             assertEquals("/v1/sources/loe/schedule", request.url.encodedPath)
             assertEquals(userAgent, request.headers[HttpHeaders.UserAgent])
             assertEquals("application/json", request.headers[HttpHeaders.Accept])
+        }
+
+    @Test
+    fun decodesSources() =
+        runTest {
+            val requests = mutableListOf<HttpRequestData>()
+            val api =
+                api { request ->
+                    requests += request
+                    respond(
+                        """[{"id":"new-region","name":"Оператор","region":"Область","groups":["1.1"],"capabilities":["SCHEDULE"]}]""",
+                        HttpStatusCode.OK,
+                        jsonHeaders,
+                    )
+                }
+
+            val sources = api.sources()
+
+            assertEquals(listOf(SourceInfo("new-region", "Оператор", "Область", listOf("1.1"), setOf(Capability.SCHEDULE))), sources)
+            val request = requests.single()
+            assertEquals("/v1/sources", request.url.encodedPath)
+            assertEquals(userAgent, request.headers[HttpHeaders.UserAgent])
         }
 
     @Test

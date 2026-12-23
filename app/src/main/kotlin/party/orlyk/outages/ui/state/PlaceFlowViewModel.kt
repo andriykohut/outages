@@ -19,13 +19,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import party.orlyk.outages.R
+import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
 import party.orlyk.outages.data.db.GroupDay
 import party.orlyk.outages.data.db.knownRanges
 import party.orlyk.outages.sync.RefreshScheduler
-import party.orlyk.outages.sync.Sources
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.text.DayLabel
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -95,10 +96,10 @@ class PlaceFlowViewModel(
     private val dispatcher: ChangeDispatcher,
     private val refresh: RefreshScheduler,
     private val cards: PlaceCardFactory,
+    sources: SourceList,
     private val resources: Resources,
     clock: Clock,
 ) : ViewModel() {
-    private val regions = Sources.all.map { RegionOption(it.id, it.region, it.name) }
     private val draft = MutableStateFlow<PlaceDraft?>(null)
     private val loadingDraft = MutableStateFlow(false)
     private var loading: Job? = null
@@ -106,9 +107,14 @@ class PlaceFlowViewModel(
     private val saving = Mutex()
 
     val state: StateFlow<PlaceFlowState> =
-        combine(draft, loadingDraft, minuteTicksWithDay(clock, store::observeFrom)) { draft, isLoading, (now, days) ->
-            flowState(draft, isLoading, days, now)
-        }.stateIn(viewModelScope, WhileScreenVisible, flowState(null, true, emptyList(), clock.now()))
+        combine(
+            draft,
+            loadingDraft,
+            minuteTicksWithDay(clock, store::observeFrom),
+            sources.observe(),
+        ) { draft, isLoading, (now, days), list ->
+            flowState(draft, isLoading, days, now, list)
+        }.stateIn(viewModelScope, WhileScreenVisible, flowState(null, true, emptyList(), clock.now(), SourceList.BuiltIn))
 
     /** Starts a draft for a new place, named "Дім" for the first place and "Місце N" for the Nth. */
     fun startNew() =
@@ -274,8 +280,9 @@ class PlaceFlowViewModel(
         loading: Boolean,
         days: List<GroupDay>,
         now: Instant,
+        sources: List<SourceInfo>,
     ): PlaceFlowState {
-        val source = draft?.sourceId?.let(Sources::info)
+        val source = sources.firstOrNull { it.id == draft?.sourceId }
         val groupId = draft?.groupId
         val lead = draft?.headsUpMinutes
         val preview =
@@ -287,7 +294,7 @@ class PlaceFlowViewModel(
                 null
             }
         return PlaceFlowState(
-            regions = regions,
+            regions = sources.map { RegionOption(it.id, it.region, it.name) },
             draft = draft,
             groups = source?.groups.orEmpty(),
             regionLine = source?.let { resources.getString(R.string.region_line, it.region, it.name) }.orEmpty(),

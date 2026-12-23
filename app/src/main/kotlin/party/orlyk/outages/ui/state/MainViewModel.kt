@@ -18,6 +18,7 @@ import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.text.dateHeader
 import party.orlyk.outages.text.formatTime
 import kotlin.time.Clock
@@ -49,18 +50,19 @@ class MainViewModel(
     places: PlaceRepository,
     store: ScheduleStore,
     private val cards: PlaceCardFactory,
+    sources: SourceList,
     clock: Clock,
     private val resources: Resources,
 ) : ViewModel() {
     /**
-     * The places in creation order, rebuilt every minute and whenever a place, a schedule or a source's freshness
-     * changes. When Kyiv's date changes it moves to the new day by itself: yesterday's tomorrow becomes today, and
+     * The places in creation order, rebuilt every minute and whenever a place, a schedule, a source's freshness or the
+     * [SourceList] changes. When Kyiv's date changes it moves to the new day by itself: yesterday's tomorrow becomes today, and
      * the day after is unknown until it is published.
      */
     val state: StateFlow<MainUiState> =
-        combine(minuteTicksWithDay(clock, places::observePlaceDays), store.observeSync()) { (now, days), syncs ->
+        combine(minuteTicksWithDay(clock, places::observePlaceDays), store.observeSync(), sources.observe()) { (now, days), syncs, list ->
             val syncBySource = syncs.associateBy { it.sourceId }
-            uiState(now, days.map { cards.card(it, syncBySource[it.place.sourceId], now) }, loaded = true)
+            uiState(now, days.map { cards.card(it, syncBySource[it.place.sourceId], now, list) }, loaded = true)
         }.stateIn(viewModelScope, WhileScreenVisible, uiState(clock.now(), places = emptyList(), loaded = false))
 
     /** The card of place [placeId]; null once the places are loaded and there is none with that id, such as after a delete. */

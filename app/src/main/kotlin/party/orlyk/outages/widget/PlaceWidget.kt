@@ -205,14 +205,15 @@ private fun contextOfCurrentConfiguration(): Context {
 }
 
 /**
- * The card of the place with [placeId], built again every minute and whenever the place, its schedule or its source's
- * freshness changes; null when there is no id or no place with it.
+ * The card of the place with [placeId], built again every minute and whenever the place, its schedule, its source's
+ * freshness or the list of sources changes; null when there is no id or no place with it.
  */
 private fun AppGraph.widgetCard(placeId: Long?): Flow<PlaceCard?> {
     if (placeId == null) return flowOf(null)
-    return combine(minuteTicksWithDay(clock, placeRepository::observePlaceDays), scheduleStore.observeSync()) { (now, days), syncs ->
+    val ticks = minuteTicksWithDay(clock, placeRepository::observePlaceDays)
+    return combine(ticks, scheduleStore.observeSync(), sourceList.observe()) { (now, days), syncs, sources ->
         val day = days.firstOrNull { it.place.id == placeId } ?: return@combine null
-        placeCardFactory.card(day, syncs.firstOrNull { it.sourceId == day.place.sourceId }, now)
+        placeCardFactory.card(day, syncs.firstOrNull { it.sourceId == day.place.sourceId }, now, sources)
     }
 }
 

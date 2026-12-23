@@ -3,12 +3,18 @@
 package party.orlyk.outages.ui.state
 
 import android.app.Application
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.WorkManagerTestInitHelper
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -22,10 +28,12 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import party.orlyk.outages.core.source.loe.LoeScheduleParser
+import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.data.ChangeListener
@@ -35,12 +43,16 @@ import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.data.groupSchedules
 import party.orlyk.outages.sync.PushAvailability
 import party.orlyk.outages.sync.RefreshScheduler
+import party.orlyk.outages.sync.ServerApi
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.MainDispatcherRule
+import party.orlyk.outages.testing.NEW_REGION
 import party.orlyk.outages.testing.SchedulerClock
 import party.orlyk.outages.testing.WORK_TODAY
 import party.orlyk.outages.testing.inMemoryDatabase
 import party.orlyk.outages.testing.place
+import party.orlyk.outages.testing.sourcesBody
 import party.orlyk.outages.testing.version
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -53,6 +65,28 @@ import kotlin.time.Instant
 class PlaceFlowViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private var serverSources = sourcesBody()
+    private val sources by lazy {
+        val engine =
+            MockEngine(
+                MockEngineConfig().apply {
+                    // On the test's dispatcher, so that virtual time does not run on while the answer is on its way.
+                    dispatcher = main.dispatcher
+                    addHandler { respond(serverSources) }
+                },
+            )
+        SourceList(
+            PreferenceDataStoreFactory.create(
+                scope = CoroutineScope(main.dispatcher),
+                produceFile = { tmp.newFile("sources.preferences_pb") },
+            ),
+            ServerApi(HttpClient(engine), "https://server.test", "outages-android/test"),
+        )
+    }
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val res = context.resources
@@ -90,6 +124,7 @@ class PlaceFlowViewModelTest {
                 ChangeDispatcher(setOf(listener)),
                 RefreshScheduler(context, PushAvailability { false }),
                 PlaceCardFactory(res),
+                sources,
                 res,
                 clock,
             )
@@ -128,6 +163,29 @@ class PlaceFlowViewModelTest {
             assertTrue(viewModel.state.value.loading)
             runCurrent()
             assertFalse(viewModel.state.value.loading)
+        }
+
+    @Test
+    fun regionsFollowTheList() =
+        runTest {
+            val viewModel = newPlace()
+            viewModel.chooseRegion("loe")
+            runCurrent()
+            assertEquals(
+                listOf("loe", "dtek-kem", "dtek-dnem", "cek"),
+                viewModel.state.value.regions
+                    .map { it.sourceId },
+            )
+
+            val renumbered = LoeSource.INFO.copy(groups = listOf("1.1", "1.2"))
+            serverSources = sourcesBody(*(SourceList.BuiltIn.drop(1) + renumbered + NEW_REGION).toTypedArray())
+            sources.refresh()
+            runCurrent()
+
+            val state = viewModel.state.value
+            assertEquals(listOf("dtek-kem", "dtek-dnem", "cek", "loe", "new-region"), state.regions.map { it.sourceId })
+            assertEquals(RegionOption("new-region", "Нова область", "Оператор"), state.regions.last())
+            assertEquals(listOf("1.1", "1.2"), state.groups)
         }
 
     @Test
