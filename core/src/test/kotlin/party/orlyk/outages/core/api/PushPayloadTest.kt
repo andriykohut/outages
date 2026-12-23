@@ -6,6 +6,7 @@ import party.orlyk.outages.core.model.TimeRange
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PushPayloadTest {
@@ -37,6 +38,27 @@ class PushPayloadTest {
         val original = payload(previous = null).copy(type = PushType.PUBLISHED)
 
         assertEquals(original, PushPayload.fromData(original.toData()))
+    }
+
+    @Test
+    fun emergencyRoundTrips() {
+        val original = payload(ranges = emptyList()).copy(emergency = true)
+
+        assertEquals(original, PushPayload.fromData(original.toData()))
+    }
+
+    @Test
+    fun payloadWithoutEmergencyDecodes() {
+        val json =
+            """{"type":"PUBLISHED","sourceId":"loe","group":"3.1","date":"2026-12-16",""" +
+                """"publishedAt":"2026-12-15T21:32","ranges":[],"previous":null}"""
+
+        assertFalse(PushPayload.fromData(mapOf("payload" to json)).emergency)
+    }
+
+    @Test
+    fun emergencyWithRangesIsRejected() {
+        assertFailsWith<IllegalArgumentException> { payload().copy(emergency = true) }
     }
 
     @Test
