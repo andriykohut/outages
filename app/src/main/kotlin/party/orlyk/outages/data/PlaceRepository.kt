@@ -68,6 +68,7 @@ class PlaceRepository(
         changeAlerts: Boolean,
         headsUpMinutes: Int,
         powerBackAlerts: Boolean = false,
+        countdown: Boolean = false,
     ): Long =
         placeDao.insert(
             Place(
@@ -78,6 +79,7 @@ class PlaceRepository(
                 headsUpMinutes = headsUpMinutes,
                 createdAt = clock.now(),
                 powerBackAlerts = powerBackAlerts,
+                countdown = countdown,
             ),
         )
 

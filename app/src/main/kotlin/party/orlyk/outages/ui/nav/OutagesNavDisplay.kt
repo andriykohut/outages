@@ -183,6 +183,7 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
                             if (backStack.any { it is Key.Group }) close(key) else flowState.draft?.sourceId?.let { open(Key.Group(it)) }
                         },
                         onChangeAlerts = flow::setChangeAlerts,
+                        onCountdown = flow::setCountdown,
                         onDecrease = flow::decreaseLead,
                         onIncrease = flow::increaseLead,
                         onPowerBackAlerts = flow::setPowerBackAlerts,

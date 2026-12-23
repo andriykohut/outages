@@ -20,6 +20,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 import org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm
 import party.orlyk.outages.core.model.Kyiv
+import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
 import party.orlyk.outages.data.SettingsStore
@@ -280,6 +281,139 @@ class AlarmSchedulerTest {
             places.update(places.places().single().copy(powerBackAlerts = false))
             scheduler.reschedule()
             assertNull(alarm(AlarmKind.POWER_BACK))
+        }
+
+    private suspend fun switchCountdownOn() = places.update(places.places().single().copy(countdown = true))
+
+    @Test
+    fun countdownIsArmedForEachOfItsPhasesOnlyWhenSwitchedOn() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            homeWithTodaysSchedule()
+            scheduler.reschedule()
+            assertNull(alarm(AlarmKind.COUNTDOWN))
+
+            switchCountdownOn()
+            scheduler.reschedule()
+
+            val countdown = alarm(AlarmKind.COUNTDOWN)!!
+            assertEquals(Instant.parse("2026-12-16T13:30:00Z").toEpochMilliseconds(), countdown.triggerAtMs)
+            assertEquals(ShadowAlarmManager.WINDOW_EXACT, countdown.windowLengthMs)
+            assertEquals(AlarmManager.RTC_WAKEUP, countdown.getType())
+            assertTrue(countdown.isAllowWhileIdle)
+
+            clock.now = Instant.parse("2026-12-16T13:30:00Z")
+            scheduler.reschedule()
+            assertEquals(Instant.parse("2026-12-16T14:30:00Z").toEpochMilliseconds(), alarm(AlarmKind.COUNTDOWN)!!.triggerAtMs)
+
+            clock.now = Instant.parse("2026-12-16T18:00:00Z")
+            scheduler.reschedule()
+            assertNull(alarm(AlarmKind.COUNTDOWN))
+        }
+
+    /** It only moves the needle, which nobody sees while the device sleeps. */
+    @Test
+    fun needleMovesWhileACountdownIsShownAndNeverWakesTheDevice() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(true)
+            homeWithTodaysSchedule()
+            switchCountdownOn()
+            scheduler.reschedule()
+            assertNull(alarm(AlarmKind.COUNTDOWN_TICK))
+
+            clock.now = Instant.parse("2026-12-16T13:31:00Z")
+            scheduler.reschedule()
+
+            val tick = alarm(AlarmKind.COUNTDOWN_TICK)!!
+            assertEquals(Instant.parse("2026-12-16T13:45:00Z").toEpochMilliseconds(), tick.triggerAtMs)
+            assertEquals(AlarmManager.RTC, tick.getType())
+            assertFalse(tick.isAllowWhileIdle)
+
+            clock.now = Instant.parse("2026-12-16T18:00:00Z")
+            scheduler.reschedule()
+            assertNull(alarm(AlarmKind.COUNTDOWN_TICK))
+        }
+
+    @Test
+    @Config(sdk = [34])
+    fun needleHasNoAlarmBelowAndroid16() =
+        runTest {
+            homeWithTodaysSchedule()
+            switchCountdownOn()
+            clock.now = Instant.parse("2026-12-16T13:31:00Z")
+
+            scheduler.reschedule()
+
+            assertNotNull(alarm(AlarmKind.COUNTDOWN))
+            assertNull(alarm(AlarmKind.COUNTDOWN_TICK))
+        }
+
+    private fun setBucket(bucket: Int) =
+        shadowOf(application.getSystemService(UsageStatsManager::class.java)).setCurrentAppStandbyBucket(bucket)
+
+    /** Without exact alarms the stages of the alerts need the alarms that Android leaves an app outside the Active bucket. */
+    @Test
+    fun needleLeavesTheAlarmsToTheAlerts() =
+        runTest {
+            homeWithTodaysSchedule()
+            switchCountdownOn()
+            clock.now = Instant.parse("2026-12-16T13:31:00Z")
+
+            val moves =
+                listOf(
+                    false to UsageStatsManager.STANDBY_BUCKET_ACTIVE,
+                    false to UsageStatsManager.STANDBY_BUCKET_WORKING_SET,
+                    false to UsageStatsManager.STANDBY_BUCKET_RARE,
+                    true to UsageStatsManager.STANDBY_BUCKET_WORKING_SET,
+                ).map { (exactAllowed, bucket) ->
+                    ShadowAlarmManager.setCanScheduleExactAlarms(exactAllowed)
+                    setBucket(bucket)
+                    scheduler.reschedule()
+                    alarm(AlarmKind.COUNTDOWN_TICK) != null
+                }
+
+            assertEquals(listOf(true, false, false, true), moves)
+        }
+
+    /** Android gives an app in the Rare bucket one alarm an hour, and the heads-up is the one that must not be late. */
+    @Test
+    fun countdownLeavesTheOnlyAlarmToTheHeadsUp() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(false)
+            setBucket(UsageStatsManager.STANDBY_BUCKET_RARE)
+            homeWithTodaysSchedule()
+            switchCountdownOn()
+            clock.now = Instant.parse("2026-12-16T13:15:00Z")
+
+            scheduler.reschedule()
+
+            assertNotNull(alarm(AlarmKind.HEADS_UP))
+            assertNull(alarm(AlarmKind.COUNTDOWN))
+
+            scheduler.warn(until = headsUpAt)
+
+            assertNull(alarm(AlarmKind.HEADS_UP))
+            assertEquals(Instant.parse("2026-12-16T13:30:00Z").toEpochMilliseconds(), alarm(AlarmKind.COUNTDOWN)!!.triggerAtMs)
+        }
+
+    @Test
+    fun countdownIsArmedWhenTheNextHeadsUpIsFarOff() =
+        runTest {
+            ShadowAlarmManager.setCanScheduleExactAlarms(false)
+            setBucket(UsageStatsManager.STANDBY_BUCKET_RARE)
+            ScheduleStore(db, clock).apply(
+                version(
+                    today,
+                    LocalDateTime(2026, 12, 16, 8, 0),
+                    "3.1" to listOf(TimeRange(870, 960), TimeRange(1260, 1380)),
+                ).groupSchedules(),
+            )
+            places.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30, countdown = true)
+
+            scheduler.reschedule()
+
+            // The outage of 14:30 has been warned about; the next heads-up is due at 20:30.
+            assertEquals(Instant.parse("2026-12-16T12:30:00Z").toEpochMilliseconds(), alarm(AlarmKind.COUNTDOWN)!!.triggerAtMs)
         }
 
     @Test

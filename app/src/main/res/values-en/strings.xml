@@ -53,6 +53,11 @@
     <string name="notif_heads_up_text">No power from %1$s to %2$s</string>
     <string name="notif_power_back_title">%1$s: power due back</string>
     <string name="notif_power_back_text">The scheduled outage ended at %1$s</string>
+    <string name="notif_countdown_before_title">Power off at %1$s</string>
+    <string name="notif_countdown_before_text">%1$s · %2$s to %3$s</string>
+    <string name="notif_countdown_during_title">Power back at %1$s</string>
+    <string name="notif_countdown_during_text">%1$s · by the schedule</string>
+    <string name="countdown_hide">Hide</string>
     <string name="notif_summary_title">Outages today</string>
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">schedule not received yet</string>
@@ -61,6 +66,7 @@
     <string name="channel_heads_up">Outage heads-ups</string>
     <string name="channel_summary">Morning summary</string>
     <string name="channel_power_back">Power back</string>
+    <string name="channel_countdown">Outage countdown</string>
 
     <string name="default_place_first">Home</string>
     <string name="default_place_n">Place %1$d</string>
@@ -92,6 +98,8 @@
     <string name="place_alerts_label">Alerts for this place</string>
     <string name="change_alerts_title">Notify about schedule changes</string>
     <string name="change_alerts_description">Only when your hours change</string>
+    <string name="countdown_title">Lock screen countdown</string>
+    <string name="countdown_description">From an hour before an outage until it ends</string>
     <string name="heads_up_title">Warn me</string>
     <string name="heads_up_description">before an outage</string>
     <string name="power_back_alerts_title">When power returns</string>

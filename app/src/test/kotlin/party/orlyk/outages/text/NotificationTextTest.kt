@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import party.orlyk.outages.alarm.Countdown
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.status.Outage
 import party.orlyk.outages.testing.HOME_TODAY
@@ -64,6 +65,36 @@ class NotificationTextTest {
         val outage = Outage(LocalDateTime(2026, 12, 16, 21, 30), LocalDateTime(2026, 12, 17, 2, 0))
 
         assertEquals("Без світла з 21:30 до 02:00 завтра", res.headsUpNotification(label, outage, today).text)
+    }
+
+    @Test
+    fun countdownToTheStart() {
+        val outage = Outage(LocalDateTime(2026, 12, 16, 16, 30), LocalDateTime(2026, 12, 16, 20, 0))
+
+        assertEquals(
+            NotificationText("Світло вимкнуть о 16:30", "Дім · 3.1 · з 16:30 до 20:00"),
+            res.countdownNotification(label, Countdown(7, outage, started = false), today),
+        )
+    }
+
+    @Test
+    fun countdownToTheEnd() {
+        val outage = Outage(LocalDateTime(2026, 12, 16, 16, 30), LocalDateTime(2026, 12, 16, 20, 0))
+
+        assertEquals(
+            NotificationText("Світло повернеться о 20:00", "Дім · 3.1 · за графіком"),
+            res.countdownNotification(label, Countdown(7, outage, started = true), today),
+        )
+    }
+
+    @Test
+    fun countdownToAnEndPastMidnight() {
+        val outage = Outage(LocalDateTime(2026, 12, 16, 23, 0), LocalDateTime(2026, 12, 17, 2, 0))
+
+        assertEquals(
+            "Світло повернеться о 02:00 завтра",
+            res.countdownNotification(label, Countdown(7, outage, started = true), today).title,
+        )
     }
 
     @Test

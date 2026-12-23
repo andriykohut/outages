@@ -4,6 +4,7 @@ import android.content.res.Resources
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import party.orlyk.outages.R
+import party.orlyk.outages.alarm.Countdown
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.status.Outage
 
@@ -39,6 +40,27 @@ fun Resources.headsUpNotification(
     val start = formatTime(outage.start, today, this)
     val end = formatTime(outage.end, today, this)
     return NotificationText(getString(R.string.notif_heads_up_title, label, start), getString(R.string.notif_heads_up_text, start, end))
+}
+
+/**
+ * The text beside the timer of [countdown]. It names the time that the timer counts to, relative to [today] as in
+ * [formatTime], because Android moves the timer by itself but not a text with the minutes that are left.
+ */
+fun Resources.countdownNotification(
+    label: String,
+    countdown: Countdown,
+    today: LocalDate,
+): NotificationText {
+    val start = formatTime(countdown.outage.start, today, this)
+    val end = formatTime(countdown.outage.end, today, this)
+    return if (countdown.started) {
+        NotificationText(getString(R.string.notif_countdown_during_title, end), getString(R.string.notif_countdown_during_text, label))
+    } else {
+        NotificationText(
+            getString(R.string.notif_countdown_before_title, start),
+            getString(R.string.notif_countdown_before_text, label, start, end),
+        )
+    }
 }
 
 /** The alert at the scheduled [end] of an outage at the place [label]; the time is relative to [today], as in [formatTime]. */

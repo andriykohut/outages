@@ -203,6 +203,7 @@ class StoreGraphicsTest {
                     changeAlerts = true,
                     headsUpMinutes = 30,
                     powerBackAlerts = false,
+                    countdown = false,
                 ),
             groups = loe.groups,
             regionLine = "${loe.region} · ${loe.name}",

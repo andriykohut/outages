@@ -27,8 +27,9 @@ private val BroadcastBudget = 8.seconds
  * stage ([AlarmScheduler.warnsAtFirstStage]). Otherwise a heads-up alarm warns of the outages that have come due and
  * have not started, a power-back alarm tells of the outages that have ended, a summary alarm lists today's outages
  * unless it is more than two hours late, and a transition alarm tells the change listeners to redraw what shows the
- * present. Each of them plans the next alarms afterwards, even when it fails to post, and records what it handled in
- * [AlarmState] first so that the plan does not set the same alarm again.
+ * present. The alarms of the countdowns only plan again, as every plan brings the pinned countdowns up to date. Each of
+ * them plans the next alarms afterwards, even when it fails to post, and records what it handled in [AlarmState] first
+ * so that the plan does not set the same alarm again.
  */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(
@@ -57,6 +58,7 @@ class AlarmReceiver : BroadcastReceiver() {
             AlarmKind.HEADS_UP -> alarmScheduler.warn(until = maxOf(now, dueAt))
             AlarmKind.POWER_BACK -> handlePowerBacks(dueAt, now)
             AlarmKind.SUMMARY -> handleSummary(dueAt, now)
+            AlarmKind.COUNTDOWN, AlarmKind.COUNTDOWN_TICK -> alarmScheduler.reschedule()
         }
     }
 

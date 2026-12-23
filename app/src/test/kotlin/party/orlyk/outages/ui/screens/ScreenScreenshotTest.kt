@@ -150,6 +150,7 @@ class ScreenScreenshotTest {
             changeAlerts = true,
             headsUpMinutes = 30,
             powerBackAlerts = false,
+            countdown = false,
         )
 
     /** The flow's state as the view model derives it from [draft], with group 3.1's schedule stored. */
@@ -197,6 +198,7 @@ class ScreenScreenshotTest {
             onName = {},
             onGroupClick = {},
             onChangeAlerts = {},
+            onCountdown = {},
             onDecrease = {},
             onIncrease = {},
             onPowerBackAlerts = {},

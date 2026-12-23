@@ -2,6 +2,7 @@ package party.orlyk.outages.notify
 
 import android.Manifest
 import android.app.Application
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,8 +17,13 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.MainActivity
 import party.orlyk.outages.R
+import party.orlyk.outages.alarm.Countdown
+import party.orlyk.outages.alarm.CountdownEvent
+import party.orlyk.outages.alarm.countdownIntent
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.data.PlaceDays
@@ -28,12 +34,15 @@ import party.orlyk.outages.status.Outage
 import party.orlyk.outages.text.DayLabel
 import party.orlyk.outages.text.NotificationText
 import party.orlyk.outages.text.changeNotification
+import party.orlyk.outages.text.countdownNotification
 import party.orlyk.outages.text.headsUpNotification
 import party.orlyk.outages.text.placeLabel
 import party.orlyk.outages.text.powerBackNotification
 import party.orlyk.outages.text.publishedNotification
 import party.orlyk.outages.text.summaryNotification
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 private const val Tag = "Notifier"
 private const val KindChange = "change"
@@ -41,6 +50,15 @@ private const val KindPublished = "published"
 private const val KindHeadsUp = "heads_up"
 private const val KindPowerBack = "power_back"
 private const val SummaryId = 1
+
+/** The tag of the pinned countdowns, whose ids are the ids of their places. */
+private const val CountdownTag = "countdown"
+
+/**
+ * How long after the start of an outage the countdown to it goes by itself. The alarm that turns it to the end can be
+ * late, and until then its timer runs below zero.
+ */
+private val CountdownOverrun = 5.minutes
 
 /**
  * The id of the notification of [kind] for [placeId] on [date]. Posting again with the same id replaces the earlier
@@ -55,6 +73,8 @@ fun notificationId(
 /**
  * Posts the app's notifications. Each one is posted silently during the quiet hours of the user's settings, on the
  * device's clock, and tapping it opens the place it is about, or only the app for the summary.
+ *
+ * The countdowns are apart from that: they are pinned, and always silent.
  *
  * Nothing is posted, and nothing is thrown, when notifications are off for the app or the notification permission is
  * missing or revoked.
@@ -126,6 +146,75 @@ class Notifier(
     suspend fun postSummary(places: List<PlaceDays>) =
         post(Channels.SUMMARY, SummaryId, null, resources.summaryNotification(places.map { label(it.place) to it.today }))
 
+    /**
+     * Makes the pinned countdowns exactly [countdowns] as of [now]: posts or updates each and takes down every other one.
+     * [days] hold their places and the days of Kyiv's date at [now].
+     */
+    fun showCountdowns(
+        now: Instant,
+        countdowns: List<Countdown>,
+        days: List<PlaceDays>,
+    ) {
+        val manager = NotificationManagerCompat.from(application)
+        val ids = countdowns.map { it.placeId.toInt() }
+        manager.activeNotifications
+            .filter { it.tag == CountdownTag && it.id !in ids }
+            .forEach { manager.cancel(it.tag, it.id) }
+        for (countdown in countdowns) {
+            val place = days.first { it.place.id == countdown.placeId }
+            notify(CountdownTag, countdown.placeId.toInt(), countdownNotification(now, countdown, place))
+        }
+    }
+
+    private fun countdownNotification(
+        now: Instant,
+        countdown: Countdown,
+        days: PlaceDays,
+    ): Notification {
+        val kyivNow = now.toLocalDateTime(Kyiv.zone)
+        val text = resources.countdownNotification(label(days.place), countdown, kyivNow.date)
+        val end = countdown.outage.end.toInstant(Kyiv.zone)
+        val start = countdown.outage.start.toInstant(Kyiv.zone)
+        val expiresAt = if (countdown.started) end else start + CountdownOverrun
+        val builder =
+            NotificationCompat
+                .Builder(application, Channels.COUNTDOWN)
+                .setSmallIcon(R.drawable.ic_stat_bolt)
+                .setContentTitle(text.title)
+                .setContentText(text.text)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setRequestPromotedOngoing(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setWhen((if (countdown.started) end else start).toEpochMilliseconds())
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+                .setTimeoutAfter((expiresAt - now).inWholeMilliseconds)
+                .setContentIntent(contentIntent("$CountdownTag:${countdown.placeId}".hashCode(), countdown.placeId))
+                .setDeleteIntent(countdownPendingIntent(CountdownEvent.REMOVED, countdown, expiresAt))
+                .addAction(
+                    0,
+                    resources.getString(R.string.countdown_hide),
+                    countdownPendingIntent(CountdownEvent.HIDE, countdown, expiresAt),
+                )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && days.today != null) {
+            builder.setStyle(countdownBar(application, days.today, kyivNow.hour * 60 + kyivNow.minute))
+        }
+        return builder.build()
+    }
+
+    private fun countdownPendingIntent(
+        event: CountdownEvent,
+        countdown: Countdown,
+        expiresAt: Instant,
+    ): PendingIntent =
+        PendingIntent.getBroadcast(
+            application,
+            countdown.placeId.toInt(),
+            countdownIntent(application, event, countdown, expiresAt),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
     private fun label(place: Place) = resources.placeLabel(place.name, place.groupId)
 
     private suspend fun post(
@@ -134,8 +223,6 @@ class Notifier(
         placeId: Long?,
         text: NotificationText,
     ) {
-        val manager = NotificationManagerCompat.from(application)
-        if (!manager.areNotificationsEnabled() || !hasPostPermission()) return
         val notification =
             NotificationCompat
                 .Builder(application, channel)
@@ -147,8 +234,18 @@ class Notifier(
                 .setAutoCancel(true)
                 .setSilent(isQuiet(clock.now(), settings.current(), zone.current()))
                 .build()
+        notify(tag = null, id, notification)
+    }
+
+    private fun notify(
+        tag: String?,
+        id: Int,
+        notification: Notification,
+    ) {
+        val manager = NotificationManagerCompat.from(application)
+        if (!manager.areNotificationsEnabled() || !hasPostPermission()) return
         try {
-            manager.notify(id, notification)
+            manager.notify(tag, id, notification)
         } catch (e: SecurityException) {
             Log.w(Tag, "The permission to post notifications was revoked", e)
         }

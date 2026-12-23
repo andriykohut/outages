@@ -90,6 +90,46 @@ class AlarmState(
         return before
     }
 
+    /** Records at [now] that the user put away the countdown of [dismissed], and forgets the ones whose outage is over. */
+    suspend fun dismissCountdown(
+        dismissed: DismissedCountdown,
+        now: Instant,
+    ) {
+        dataStore.edit { preferences ->
+            preferences[DismissedCountdowns] =
+                (preferences.dismissedCountdowns().filterNot { it.isOver(now) } + dismissed).mapTo(mutableSetOf()) { it.encoded() }
+        }
+    }
+
+    /**
+     * Replaces the countdowns that the user put away and whose outage is not over by [now] with what [update] makes of
+     * them, and returns the result. One that is put away at the same time is either given to [update] or recorded after it.
+     */
+    suspend fun updateDismissedCountdowns(
+        now: Instant,
+        update: (Set<DismissedCountdown>) -> Set<DismissedCountdown>,
+    ): Set<DismissedCountdown> {
+        var updated = emptySet<DismissedCountdown>()
+        dataStore.edit { preferences ->
+            updated = update(preferences.dismissedCountdowns().filterNotTo(mutableSetOf()) { it.isOver(now) })
+            preferences[DismissedCountdowns] = updated.mapTo(mutableSetOf()) { it.encoded() }
+        }
+        return updated
+    }
+
+    private fun DismissedCountdown.isOver(now: Instant) = end.toInstant(Kyiv.zone) <= now
+
+    private fun DismissedCountdown.encoded() = "$placeId $start $end"
+
+    /** What [encoded] wrote; an entry that it did not write is left out. */
+    private fun Preferences.dismissedCountdowns(): List<DismissedCountdown> =
+        this[DismissedCountdowns].orEmpty().mapNotNull { text ->
+            runCatching {
+                val (placeId, start, end) = text.split(' ')
+                DismissedCountdown(placeId.toLong(), LocalDateTime.parse(start), LocalDateTime.parse(end))
+            }.getOrNull()
+        }
+
     private fun Preferences.powerBacksHandledUntil(now: Instant): Instant? =
         this[PowerBacksHandledUntil]?.let(Instant::fromEpochMilliseconds)?.takeIf { it <= now + ConcurrentCallers }
 
@@ -124,6 +164,7 @@ class AlarmState(
         /** How far apart the clock readings of two callers at about the same time can be. */
         val ConcurrentCallers = 1.minutes
         val HeadsUps = stringSetPreferencesKey("headsUps")
+        val DismissedCountdowns = stringSetPreferencesKey("dismissedCountdowns")
         val LastSummaryDate = stringPreferencesKey("lastSummaryDate")
         val PowerBacksHandledUntil = longPreferencesKey("powerBacksHandledUntil")
     }
