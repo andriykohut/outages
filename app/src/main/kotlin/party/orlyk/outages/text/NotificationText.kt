@@ -85,10 +85,12 @@ fun Resources.powerBackNotification(
         getString(R.string.notif_power_back_text, formatTime(end, today, this)),
     )
 
-/** The morning summary with one line per place about its today. */
+/** The morning summary with one line per place about its today. Its title names outages only when no place is under emergency. */
 fun Resources.summaryNotification(entries: List<Pair<String, PlaceDays>>): NotificationText =
     NotificationText(
-        getString(R.string.notif_summary_title),
+        getString(
+            if (entries.any { (_, days) -> days.todayEmergency }) R.string.notif_summary_title_emergency else R.string.notif_summary_title,
+        ),
         entries.joinToString("\n") { (label, days) ->
             val today =
                 if (days.todayEmergency) {

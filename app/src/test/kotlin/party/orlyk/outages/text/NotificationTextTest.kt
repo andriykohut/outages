@@ -135,10 +135,22 @@ class NotificationTextTest {
 
     @Test
     fun summaryNamesEmergency() {
+        val entries = listOf("Робота · 2.1" to today(WORK_TODAY), label to today(null, emergency = true))
+
         assertEquals(
-            "Дім · 3.1 — екстрені відключення, графік не діє",
-            res.summaryNotification(listOf(label to today(null, emergency = true))).text,
+            NotificationText(
+                "Графік на сьогодні",
+                "Робота · 2.1 — 09:30–12:30, 18:30–20:30\n" +
+                    "Дім · 3.1 — екстрені відключення, графік не діє",
+            ),
+            res.summaryNotification(entries),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun summaryNamesEmergencyInEnglish() {
+        assertEquals("Today's schedule", res.summaryNotification(listOf(label to today(null, emergency = true))).title)
     }
 
     private fun today(

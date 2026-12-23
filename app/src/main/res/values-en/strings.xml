@@ -65,6 +65,7 @@
     <string name="notif_countdown_during_text">%1$s · by the schedule</string>
     <string name="countdown_hide">Hide</string>
     <string name="notif_summary_title">Outages today</string>
+    <string name="notif_summary_title_emergency">Today\'s schedule</string>
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">schedule not received yet</string>
     <string name="summary_emergency">emergency outages, schedule does not apply</string>
