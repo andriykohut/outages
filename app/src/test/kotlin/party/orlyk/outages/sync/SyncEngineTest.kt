@@ -374,6 +374,33 @@ class SyncEngineTest {
         }
 
     @Test
+    fun aServerAnswerInWhichTheDayWaitsEndsTheEmergency() =
+        runTest {
+            addHome()
+            store.apply(homeEmergency.groupSchedules())
+            serverBody = scheduleBody(start, version(today, published))
+
+            val result = engine.refresh()
+
+            assertEquals(SyncResult(emptyList(), emptySet()), result)
+            assertEquals(emptyList(), store.daysFrom(today))
+        }
+
+    @Test
+    fun aDirectReadingInWhichEveryDayWaitsEndsTheEmergency() =
+        runTest {
+            addHome()
+            store.apply(homeEmergency.groupSchedules())
+            loeReturns(version(today, published), version(tomorrow, published))
+
+            val result = engine.refresh()
+
+            assertEquals(SyncResult(emptyList(), emptySet()), result)
+            assertEquals(emptyList(), store.daysFrom(today))
+            assertEquals(start, store.sync("loe").checkedAt)
+        }
+
+    @Test
     fun aServerAnswerReadAfterTheDirectReadingIsApplied() =
         runTest {
             addHome()

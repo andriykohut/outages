@@ -16,8 +16,10 @@ import org.junit.jupiter.api.io.TempDir
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.api.HealthResponse
 import party.orlyk.outages.core.api.ScheduleResponse
+import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.SourceInfo
+import party.orlyk.outages.core.source.loe.LoeScheduleParser
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.server.poll.FakeScheduleSource
 import party.orlyk.outages.server.poll.baseRanges
@@ -101,6 +103,18 @@ class RoutesTest {
             val day = body.days.single()
             assertEquals(setOf("3.1"), day.emergency)
             assertEquals(hours.groups.keys - "3.1", day.groups.keys)
+        }
+
+    @Test
+    fun scheduleHasNoGroupsForADayThatWaitsAfterAnEmergency() =
+        withApi {
+            val date = LocalDate(2026, 12, 17)
+            store.record(ScheduleVersion("loe", date, at(15, 20), emptyMap(), LoeScheduleParser.GROUPS.toSet()), now)
+            store.record(ScheduleVersion("loe", date, at(16, 11), emptyMap()), now)
+
+            val body = ApiJson.json.decodeFromString(ScheduleResponse.serializer(), client.get("/v1/sources/loe/schedule").bodyAsText())
+
+            assertEquals(listOf(ScheduleVersion("loe", date, at(16, 11), emptyMap())), body.days)
         }
 
     @Test

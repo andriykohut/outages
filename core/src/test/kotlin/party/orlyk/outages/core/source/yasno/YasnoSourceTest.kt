@@ -59,7 +59,7 @@ class YasnoSourceTest {
 
             assertEquals("cek", source.info.id)
             assertEquals(listOf("/api/blackout-service/public/shutdowns/regions/3/dsos/303/planned-outages"), requested)
-            assertEquals(listOf(LocalDate(2026, 12, 23)), current.versions.map { it.date })
+            assertEquals(listOf(LocalDate(2026, 12, 23), LocalDate(2026, 12, 24)), current.versions.map { it.date })
             assertEquals(emptyList(), current.parseFailures)
         }
 

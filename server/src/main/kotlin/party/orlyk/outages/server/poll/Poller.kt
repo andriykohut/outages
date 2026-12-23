@@ -113,11 +113,17 @@ class Poller(
     /**
      * Stores [polled] and, when it became the latest for its date, pushes it. Returns whether it was stored.
      *
+     * A version with neither hours nor emergency only says that its date waits for a schedule. It is stored when it
+     * ends an emergency, that is, when the stored latest version of the date has groups under emergency, and is
+     * skipped otherwise.
+     *
      * The stored and pushed publication time can be later than the source's: one millisecond past that of the
      * stored latest version of the date, when both fall in the same second and either the groups under emergency
      * differ or the source's time is the earlier one.
      */
     private suspend fun handle(polled: ScheduleVersion): Boolean {
+        val waits = polled.groups.isEmpty() && polled.emergency.isEmpty()
+        if (waits && store.latest(sourceId, polled.date)?.emergency.isNullOrEmpty()) return false
         val version = polled.publishedAfterLatest()
         val result = store.record(version, clock.now())
         if (result !is RecordResult.Inserted) return false

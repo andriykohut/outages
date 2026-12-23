@@ -17,6 +17,9 @@ import java.security.MessageDigest
  * [emergency] holds the groups for which the source says the day's schedule does not apply because
  * emergency shutdowns are in force. Their hours are unknown, so none of them is a key of [groups].
  *
+ * A group of the source that is in neither has no published schedule for the day. A version without
+ * any group says so of the whole day.
+ *
  * @throws IllegalArgumentException if a group is both in [emergency] and in [groups].
  */
 @Serializable

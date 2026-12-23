@@ -19,7 +19,8 @@ object ApiJson {
 }
 
 /**
- * The schedules a source currently publishes: one entry of [days] per published date.
+ * The schedules a source currently publishes: one entry of [days] per date it has published. A day that
+ * waits for its schedule after emergency shutdowns has an entry with neither groups nor emergency.
  * [checkedAt] is when the server last fetched the source successfully, or null if it never has.
  */
 @Serializable

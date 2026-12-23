@@ -96,7 +96,7 @@ class YasnoScheduleParserTest {
 
     @Test
     fun dniproBeforeTomorrowIsPublished() {
-        val version = YasnoScheduleParser.parse(dnipro, document("dtek-dnem")).single()
+        val (version, waiting) = YasnoScheduleParser.parse(dnipro, document("dtek-dnem"))
 
         assertEquals("dtek-dnem", version.sourceId)
         assertEquals(today, version.date)
@@ -104,11 +104,12 @@ class YasnoScheduleParserTest {
         assertEquals(18, version.groups.size)
         assertEquals(emptyList(), version.groups["1.1"])
         assertEquals(emptySet(), version.emergency)
+        assertEquals(ScheduleVersion("dtek-dnem", tomorrow, LocalDateTime(2026, 12, 23, 18, 45, 1), emptyMap()), waiting)
     }
 
     @Test
-    fun waitingDayWithSlotsIsNotPublished() {
-        val version = parse(document).single()
+    fun waitingDayWithSlotsHasNoGroups() {
+        val (version, waiting) = parse(document)
 
         assertEquals("cek", version.sourceId)
         assertEquals(today, version.date)
@@ -116,11 +117,12 @@ class YasnoScheduleParserTest {
         assertEquals(12, version.groups.size)
         assertEquals(hours11, version.groups["1.1"])
         assertEquals(emptySet(), version.emergency)
+        assertEquals(ScheduleVersion("cek", tomorrow, LocalDateTime(2026, 12, 23, 9, 36, 11), emptyMap()), waiting)
     }
 
     @Test
     fun noOutagesIsAnEmptyList() {
-        val version = parse(today11("NoOutages", slots())).single()
+        val version = parse(today11("NoOutages", slots())).first()
 
         assertEquals(emptyList(), version.groups["1.1"])
         assertEquals(12, version.groups.size)
@@ -128,9 +130,9 @@ class YasnoScheduleParserTest {
 
     @Test
     fun emergencyGroupHasNoHours() {
-        val original = parse(document).single()
+        val original = parse(document).first()
 
-        val version = parse(today11("EmergencyShutdowns", slots(Triple(0, 1440, "Definite")))).single()
+        val version = parse(today11("EmergencyShutdowns", slots(Triple(0, 1440, "Definite")))).first()
 
         assertEquals(setOf("1.1"), version.emergency)
         assertEquals(original.groups - "1.1", version.groups)
@@ -138,9 +140,9 @@ class YasnoScheduleParserTest {
 
     @Test
     fun waitingGroupIsLeftOut() {
-        val original = parse(document).single()
+        val original = parse(document).first()
 
-        val version = parse(today11("WaitingForSchedule", slots(Triple(0, 1440, "NotPlanned")))).single()
+        val version = parse(today11("WaitingForSchedule", slots(Triple(0, 1440, "NotPlanned")))).first()
 
         assertEquals(emptySet(), version.emergency)
         assertEquals(original.groups - "1.1", version.groups)
@@ -153,7 +155,7 @@ class YasnoScheduleParserTest {
                 .group("1.1") { it.text("updatedOn", "2026-12-23T06:00:00+00:00") }
                 .group("3.2") { it.text("updatedOn", "2026-12-23T08:15:00+00:00") }
 
-        assertEquals(LocalDateTime(2026, 12, 23, 10, 15), parse(changed).single().publishedAt)
+        assertEquals(LocalDateTime(2026, 12, 23, 10, 15), parse(changed).first().publishedAt)
     }
 
     @Test
@@ -238,7 +240,7 @@ class YasnoScheduleParserTest {
 
     @Test
     fun keepsTouchingSlotsAsSent() {
-        val version = parse(today11(slots = slots(Triple(0, 600, "Definite"), Triple(600, 1440, "Definite")))).single()
+        val version = parse(today11(slots = slots(Triple(0, 600, "Definite"), Triple(600, 1440, "Definite")))).first()
 
         assertEquals(listOf(TimeRange(0, 600), TimeRange(600, 1440)), version.groups["1.1"])
     }

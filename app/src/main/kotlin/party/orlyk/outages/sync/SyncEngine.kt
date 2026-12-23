@@ -13,7 +13,6 @@ import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
-import party.orlyk.outages.data.groupSchedules
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -82,7 +81,7 @@ class SyncEngine(
             val lastRead = store.sync(sourceId).checkedAt?.takeIf { it <= now }
             val readAt = response.checkedAt
             if (lastRead == null || (readAt != null && readAt >= lastRead)) {
-                changes += store.apply(response.days.flatMap { it.groupSchedules() })
+                changes += store.applyVersions(response.days)
             }
             val fresh = response.checkedAt?.let { now - it <= FreshWindow } == true
             store.updateSync(sourceId) {
@@ -117,7 +116,7 @@ class SyncEngine(
             }
         result.parseFailures.forEach { Log.w(Tag, "A $sourceId document did not parse", it) }
         if (result.versions.isEmpty()) return false
-        changes += store.apply(result.versions.flatMap { it.groupSchedules() })
+        changes += store.applyVersions(result.versions)
         store.updateSync(sourceId) { it.copy(checkedAt = now) }
         return true
     }

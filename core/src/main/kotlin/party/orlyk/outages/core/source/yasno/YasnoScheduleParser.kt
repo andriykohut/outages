@@ -41,13 +41,14 @@ object YasnoScheduleParser {
     private val json = Json { ignoreUnknownKeys = true }
 
     /**
-     * Parses [document] into the schedules of [info]'s groups, today's before tomorrow's, leaving
-     * out a day that is not published for any group.
+     * Parses [document] into the schedules of [info]'s groups: always two versions, today's and
+     * tomorrow's.
      *
      * A group without outages maps to an empty list, a group under emergency shutdowns is in
-     * [ScheduleVersion.emergency], and a group that waits for a schedule is in neither. Outage
-     * slots that touch are kept as sent, not merged. [ScheduleVersion.publishedAt] is the latest
-     * `updatedOn` of any group, the same for both days; it can be older than the day it schedules.
+     * [ScheduleVersion.emergency], and a group that waits for a schedule is in neither, so a day
+     * that no group has a schedule for yet is a version without any group. Outage slots that
+     * touch are kept as sent, not merged. [ScheduleVersion.publishedAt] is the latest `updatedOn`
+     * of any group, the same for both days; it can be older than the day it schedules.
      *
      * @throws ScheduleParseException if the document deviates from the format or its groups are
      * not exactly those of [info].
@@ -61,7 +62,7 @@ object YasnoScheduleParser {
         val today = commonDate(groups.values.map { it.today })
         val tomorrow = commonDate(groups.values.map { it.tomorrow })
         if (tomorrow != today.plus(1, DateTimeUnit.DAY)) fail("tomorrow $tomorrow is not the day after today $today")
-        return listOfNotNull(
+        return listOf(
             version(info, today, publishedAt, groups.mapValues { it.value.today }),
             version(info, tomorrow, publishedAt, groups.mapValues { it.value.tomorrow }),
         )
@@ -99,7 +100,7 @@ object YasnoScheduleParser {
         date: LocalDate,
         publishedAt: LocalDateTime,
         days: Map<String, Day>,
-    ): ScheduleVersion? {
+    ): ScheduleVersion {
         val hours = LinkedHashMap<String, List<TimeRange>>()
         val emergency = LinkedHashSet<String>()
         for ((group, day) in days) {
@@ -124,7 +125,6 @@ object YasnoScheduleParser {
                 }
             }
         }
-        if (hours.isEmpty() && emergency.isEmpty()) return null
         return ScheduleVersion(info.id, date, publishedAt, hours, emergency)
     }
 

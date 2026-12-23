@@ -50,8 +50,9 @@ interface ScheduleSource {
     val info: SourceInfo
 
     /**
-     * Fetches the schedules the source currently publishes, one version per published date;
-     * a date the source has not published yet is absent from the result.
+     * Fetches the schedules the source currently publishes, one version per date. A date the
+     * source has not published yet is absent from the result, or its version has neither groups
+     * nor emergency when the source itself says that the date waits for its schedule.
      *
      * A published document that is not in the format the parser knows, meaning the source changed
      * its format, does not fail the call: its [ScheduleParseException] is returned in
@@ -64,8 +65,8 @@ interface ScheduleSource {
 }
 
 /**
- * What [ScheduleSource.fetchCurrent] read: the [versions] whose documents parsed, one per published
- * date, and a [ScheduleParseException] for each published document that did not. Callers report
+ * What [ScheduleSource.fetchCurrent] read: the [versions] whose documents parsed, one per date, and
+ * a [ScheduleParseException] for each published document that did not. Callers report
  * [parseFailures] separately from fetch failures.
  */
 data class CurrentResult(

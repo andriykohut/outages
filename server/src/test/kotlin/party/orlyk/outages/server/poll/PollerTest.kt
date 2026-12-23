@@ -10,10 +10,12 @@ import party.orlyk.outages.core.api.PushPayload
 import party.orlyk.outages.core.api.PushType
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.Capability
 import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.loe.LoeScheduleParser
+import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.server.push.TestClock
 import party.orlyk.outages.server.store.VersionStore
 import java.nio.file.Path
@@ -33,6 +35,10 @@ class PollerTest {
     private val push = RecordingPushSender()
     private val clock = TestClock(Instant.parse("2026-12-16T10:00:00Z"))
     private val poller by lazy { Poller(source, store, push, clock) }
+
+    /** A source under LOE's id that has no archive, as YASNO's operators have none, and its poller. */
+    private val live = FakeScheduleSource(LoeSource.INFO.copy(capabilities = setOf(Capability.SCHEDULE)))
+    private val livePoller by lazy { Poller(live, store, push, clock) }
 
     private val yesterday = LocalDate(2026, 12, 15)
     private val today = LocalDate(2026, 12, 16)
@@ -301,6 +307,58 @@ class PollerTest {
 
             assertEquals(listOf("loe-5.2" to raised(2)), push.sent.map { it.first to it.second.publishedAt })
             assertEquals(corrected.copy(publishedAt = raised(2)), store.latest("loe", today))
+        }
+
+    /** [version] with every group under emergency instead of its hours, published at [publishedAt]. */
+    private fun emergencyInsteadOf(
+        version: ScheduleVersion,
+        publishedAt: LocalDateTime,
+    ) = ScheduleVersion("loe", version.date, publishedAt, emptyMap(), LoeScheduleParser.GROUPS.toSet())
+
+    private fun waiting(
+        date: LocalDate,
+        publishedAt: LocalDateTime,
+    ) = ScheduleVersion("loe", date, publishedAt, emptyMap())
+
+    @Test
+    fun aDayThatWaitsAfterAnEmergencyHasNeitherHoursNorEmergency() =
+        runTest {
+            val todaySchedule = scheduleVersion(today, at(16, 11, 30))
+            val tomorrowSchedule = scheduleVersion(tomorrow, at(16, 18, 5))
+            alreadyStored(emergencyInsteadOf(todaySchedule, at(15, 21, 30)))
+            alreadyStored(emergencyInsteadOf(tomorrowSchedule, at(15, 21, 30)))
+
+            live.serve(todaySchedule, waiting(tomorrow, at(16, 11, 30)))
+            livePoller.pollOnce()
+
+            assertEquals(LoeScheduleParser.GROUPS.map { it to today }, push.sent.map { it.second.group to it.second.date })
+            assertEquals(waiting(tomorrow, at(16, 11, 30)), store.latest("loe", tomorrow))
+            assertEquals(4, storedRows())
+
+            push.sent.clear()
+            livePoller.pollOnce()
+            assertEquals(emptyList(), push.sent)
+            assertEquals(4, storedRows())
+
+            live.serve(todaySchedule, tomorrowSchedule)
+            livePoller.pollOnce()
+            assertEquals(LoeScheduleParser.GROUPS.map { it to tomorrow }, push.sent.map { it.second.group to it.second.date })
+            assertEquals(LoeScheduleParser.GROUPS.map { baseRanges(it) }, push.sent.map { it.second.ranges })
+        }
+
+    @Test
+    fun aDayThatWaitsIsNotStoredWithoutAnEmergencyBeforeIt() =
+        runTest {
+            val hours = scheduleVersion(today, at(15, 21, 30))
+            alreadyStored(hours)
+            live.serve(waiting(today, at(16, 11, 30)), waiting(tomorrow, at(16, 11, 30)))
+
+            livePoller.pollOnce()
+
+            assertEquals(emptyList(), push.sent)
+            assertEquals(hours, store.latest("loe", today))
+            assertNull(store.latest("loe", tomorrow))
+            assertEquals(1, storedRows())
         }
 
     @Test

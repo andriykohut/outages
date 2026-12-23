@@ -81,11 +81,34 @@ class ScheduleStore(
      *
      * The first row of a day under emergency is not reported when the day before is stored under emergency too.
      */
-    suspend fun apply(schedules: List<GroupSchedule>): List<AppliedChange> =
+    suspend fun apply(schedules: List<GroupSchedule>): List<AppliedChange> = db.withWriteTransaction { applyAll(schedules) }
+
+    /**
+     * Stores the schedules of [versions], which are all that a source says about their dates, as [apply] does and returns
+     * the same.
+     *
+     * In the same transaction, a stored day under emergency is deleted, without being reported, when the version of its
+     * date has its group neither with hours nor under emergency: the group waits for a schedule. A row published later than
+     * that version stays, and so does a row with hours.
+     */
+    suspend fun applyVersions(versions: List<ScheduleVersion>): List<AppliedChange> =
         db.withWriteTransaction {
-            val receivedAt = clock.now()
-            schedules.mapNotNull { applyOne(it, receivedAt) }
+            versions.forEach { deleteEndedEmergencies(it) }
+            applyAll(versions.flatMap { it.groupSchedules() })
         }
+
+    private suspend fun deleteEndedEmergencies(version: ScheduleVersion) {
+        val ended =
+            dayDao.underEmergency(version.sourceId, version.date).filter {
+                it.groupId !in version.groups && it.groupId !in version.emergency && it.publishedAt <= version.publishedAt
+            }
+        dayDao.delete(ended)
+    }
+
+    private suspend fun applyAll(schedules: List<GroupSchedule>): List<AppliedChange> {
+        val receivedAt = clock.now()
+        return schedules.mapNotNull { applyOne(it, receivedAt) }
+    }
 
     private suspend fun applyOne(
         schedule: GroupSchedule,

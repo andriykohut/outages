@@ -1,6 +1,7 @@
 package party.orlyk.outages.data.db
 
 import androidx.room3.Dao
+import androidx.room3.Delete
 import androidx.room3.Insert
 import androidx.room3.Query
 import androidx.room3.Update
@@ -41,6 +42,16 @@ interface GroupDayDao {
 
     @Upsert
     suspend fun upsert(day: GroupDay)
+
+    /** The rows of [sourceId] on [date] that are under emergency. */
+    @Query("SELECT * FROM group_days WHERE sourceId = :sourceId AND date = :date AND emergency")
+    suspend fun underEmergency(
+        sourceId: String,
+        date: LocalDate,
+    ): List<GroupDay>
+
+    @Delete
+    suspend fun delete(days: List<GroupDay>)
 
     /** Deletes the rows dated before [date] and returns how many there were. */
     @Query("DELETE FROM group_days WHERE date < :date")
