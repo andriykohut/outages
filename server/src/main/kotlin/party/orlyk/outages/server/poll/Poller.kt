@@ -1,6 +1,9 @@
 package party.orlyk.outages.server.poll
 
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.minus
 import kotlinx.datetime.toJavaLocalDateTime
 import kotlinx.datetime.toKotlinLocalDateTime
@@ -12,6 +15,7 @@ import party.orlyk.outages.core.diff.diff
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.source.ArchiveSource
+import party.orlyk.outages.core.source.Capability
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.SourceFetchException
@@ -19,6 +23,8 @@ import party.orlyk.outages.server.push.PushSender
 import party.orlyk.outages.server.store.RecordResult
 import party.orlyk.outages.server.store.VersionStore
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /** How long the history goes back: versions dated more than this many days before today are pruned. */
 internal const val RETENTION_DAYS = 365
@@ -39,6 +45,14 @@ class Poller(
 ) {
     private val log = LoggerFactory.getLogger(Poller::class.java)
     val sourceId get() = source.info.id
+
+    /** An answer for a date, by its [contentHash], that is older than the stored latest version; first given at [since]. */
+    private class AnswerThatWentBack(
+        val contentHash: String,
+        val since: Instant,
+    )
+
+    private val answersThatWentBack = mutableMapOf<LocalDate, AnswerThatWentBack>()
 
     /**
      * Fetches the source's current schedules, stores the new ones and sends the pushes they call for.
@@ -63,6 +77,8 @@ class Poller(
             recordError(failure)
             throw failure
         }
+        // For a date that this answer leaves out, the run of equal answers has ended.
+        answersThatWentBack.keys.retainAll(current.versions.mapTo(mutableSetOf()) { it.date })
         store.markSuccess(sourceId, clock.now())
     }
 
@@ -111,20 +127,11 @@ class Poller(
     }
 
     /**
-     * Stores [polled] and, when it became the latest for its date, pushes it. Returns whether it was stored.
-     *
-     * A version with neither hours nor emergency only says that its date waits for a schedule. It is stored when it
-     * ends an emergency, that is, when the stored latest version of the date has groups under emergency, and is
-     * skipped otherwise.
-     *
-     * The stored and pushed publication time can be later than the source's: one millisecond past that of the
-     * stored latest version of the date, when both fall in the same second and either the groups under emergency
-     * differ or the source's time is the earlier one.
+     * Stores [polled] as [toStore] gives it and, when it became the latest for its date, pushes it. Returns whether
+     * it was stored.
      */
     private suspend fun handle(polled: ScheduleVersion): Boolean {
-        val waits = polled.groups.isEmpty() && polled.emergency.isEmpty()
-        if (waits && store.latest(sourceId, polled.date)?.emergency.isNullOrEmpty()) return false
-        val version = polled.publishedAfterLatest()
+        val version = toStore(polled) ?: return false
         val result = store.record(version, clock.now())
         if (result !is RecordResult.Inserted) return false
         log.info("{}: stored the schedule for {} published at {}", sourceId, version.date, version.publishedAt)
@@ -133,23 +140,49 @@ class Poller(
     }
 
     /**
-     * Devices order schedules by publication time, and a source can start or end emergency shutdowns without
-     * moving it. Once such a change has been given a later time, the source's own time is behind it, so the
-     * source's next correction would count as older unless it is raised too.
+     * Returns [polled] with the publication time to store and push it under, or null when it is not to be stored.
+     *
+     * A version with neither hours nor emergency only says that its date waits for a schedule. It is stored when it
+     * ends an emergency, that is, when the stored latest version of the date has groups under emergency, and is
+     * skipped otherwise.
+     *
+     * The versions of a source with an archive keep their time. Any other source's answer is its current state, so one
+     * that differs from the stored latest version of its date has to become the latest, and devices order versions by
+     * publication time:
+     * - published in a later second than the latest, it keeps its time;
+     * - published in the same second, it gets the time one millisecond after the latest;
+     * - published in an earlier second, it gets that time too, but only once it has been the answer for its date in
+     *   every successful poll for more than [STALE_ANSWER_LIMIT]. Until then it can be an outdated copy and is not
+     *   stored. The wait is kept in memory, so a restart starts it again.
      */
-    private fun ScheduleVersion.publishedAfterLatest(): ScheduleVersion {
-        val latest = store.latest(sourceId, date) ?: return this
-        val sameSecond =
-            publishedAt.date == latest.publishedAt.date &&
-                publishedAt.time.toSecondOfDay() == latest.publishedAt.time.toSecondOfDay()
-        if (!sameSecond || (emergency == latest.emergency && publishedAt >= latest.publishedAt)) return this
+    private fun toStore(polled: ScheduleVersion): ScheduleVersion? {
+        val latest = store.latest(sourceId, polled.date)
+        val wentBack = answersThatWentBack.remove(polled.date)
+        val waits = polled.groups.isEmpty() && polled.emergency.isEmpty()
+        if (waits && latest?.emergency.isNullOrEmpty()) return null
+        if (latest == null || Capability.ARCHIVE in source.info.capabilities) return polled
+        if (polled.contentHash == latest.contentHash) return polled
+
+        val second = polled.publishedAt.wholeSecond()
+        val latestSecond = latest.publishedAt.wholeSecond()
+        if (second > latestSecond) return polled
+        if (second < latestSecond) {
+            val now = clock.now()
+            val answer = wentBack?.takeIf { it.contentHash == polled.contentHash } ?: AnswerThatWentBack(polled.contentHash, now)
+            if (now - answer.since <= STALE_ANSWER_LIMIT) {
+                answersThatWentBack[polled.date] = answer
+                return null
+            }
+        }
         val next =
             latest.publishedAt
                 .toJavaLocalDateTime()
                 .plusNanos(NANOS_PER_MILLISECOND)
                 .toKotlinLocalDateTime()
-        return copy(publishedAt = next)
+        return polled.copy(publishedAt = next)
     }
+
+    private fun LocalDateTime.wholeSecond() = LocalDateTime(date, LocalTime.fromSecondOfDay(time.toSecondOfDay()))
 
     /**
      * Pushes [version], which just became the latest for its date after [previous], to the devices of
@@ -192,5 +225,8 @@ class Poller(
         const val KNOWN_UNPARSEABLE_ARCHIVE_ENTRIES = 1
 
         const val NANOS_PER_MILLISECOND = 1_000_000L
+
+        /** YASNO allows caches to keep an answer for 5 minutes, so what is still the answer after twice that is current. */
+        val STALE_ANSWER_LIMIT = 10.minutes
     }
 }

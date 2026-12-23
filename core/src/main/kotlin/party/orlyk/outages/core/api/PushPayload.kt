@@ -16,7 +16,7 @@ enum class PushType { SCHEDULE_CHANGED, PUBLISHED }
  * The content of one push notification for [group] of [sourceId] on [date]: its new [ranges] and,
  * when the group had an earlier schedule for [date], the [previous] ones. [publishedAt] is the
  * publication time of the [party.orlyk.outages.core.model.ScheduleVersion] that the push comes from, which
- * can be slightly later than the source's own. With [emergency] the source says emergency shutdowns replace
+ * can be later than the source's own. With [emergency] the source says emergency shutdowns replace
  * the schedule of [date]; [ranges] is then empty and says nothing about outages.
  *
  * It travels as an FCM data message to a topic, where FCM caps the data (keys and values, in UTF-8)

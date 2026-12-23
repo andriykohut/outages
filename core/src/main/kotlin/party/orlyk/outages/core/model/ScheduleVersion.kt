@@ -11,8 +11,8 @@ import java.security.MessageDigest
  * [groups] maps a group id such as "3.1" to its outage ranges in chronological order;
  * a group with no outages maps to an empty list. [publishedAt] is the publication time in
  * Europe/Kyiv wall-clock time that versions of a date are ordered by. It is the source's own, except
- * that our server publishes a time slightly later than the source's where emergency shutdowns start
- * or end under an unchanged one, and for the source's later versions under that same time.
+ * where the current answer of a source without an archive has no later time than the version it
+ * replaces: our server then publishes a time slightly later than that version's.
  *
  * [emergency] holds the groups for which the source says the day's schedule does not apply because
  * emergency shutdowns are in force. Their hours are unknown, so none of them is a key of [groups].
