@@ -54,6 +54,36 @@ class MigrationTest {
             }
         }
 
+    @Test
+    fun version2PlacesGetTheCountdownOff() =
+        runTest {
+            createVersion(2) {
+                it.execSQL(
+                    "INSERT INTO places (id, name, sourceId, groupId, changeAlerts, headsUpMinutes, createdAt, powerBackAlerts) " +
+                        "VALUES (7, 'Дім', 'loe', '3.1', 0, 45, 0, 1)",
+                )
+            }
+
+            val db = Room.databaseBuilder<OutagesDatabase>(context, file.path).build()
+            try {
+                val expected =
+                    Place(
+                        id = 7,
+                        name = "Дім",
+                        sourceId = "loe",
+                        groupId = "3.1",
+                        changeAlerts = false,
+                        headsUpMinutes = 45,
+                        powerBackAlerts = true,
+                        countdown = false,
+                        createdAt = Instant.fromEpochMilliseconds(0),
+                    )
+                assertEquals(listOf(expected), db.placeDao().all())
+            } finally {
+                db.close()
+            }
+        }
+
     /** Creates the database of [version] from the schema that Room exported for it, then runs [fill] on it. */
     private fun createVersion(
         version: Int,

@@ -92,6 +92,8 @@
     <string name="place_alerts_label">Alerts for this place</string>
     <string name="change_alerts_title">Notify about schedule changes</string>
     <string name="change_alerts_description">Only when your hours change</string>
+    <string name="countdown_title">Lock screen countdown</string>
+    <string name="countdown_description">From an hour before an outage until it ends</string>
     <string name="heads_up_title">Warn me</string>
     <string name="heads_up_description">before an outage</string>
     <string name="power_back_alerts_title">When power returns</string>

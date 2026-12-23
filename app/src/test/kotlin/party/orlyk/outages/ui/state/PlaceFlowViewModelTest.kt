@@ -111,7 +111,7 @@ class PlaceFlowViewModelTest {
 
             val state = viewModel.state.value
             assertEquals(
-                PlaceDraft(null, "Дім", null, null, changeAlerts = true, headsUpMinutes = 30, powerBackAlerts = false),
+                PlaceDraft(null, "Дім", null, null, changeAlerts = true, headsUpMinutes = 30, powerBackAlerts = false, countdown = false),
                 state.draft,
             )
             assertEquals("30 хв", state.headsUpText)
@@ -269,7 +269,7 @@ class PlaceFlowViewModelTest {
             viewModel.startEdit(id)
             runCurrent()
             assertEquals(
-                PlaceDraft(id, "Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30, powerBackAlerts = false),
+                PlaceDraft(id, "Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30, powerBackAlerts = false, countdown = false),
                 viewModel.state.value.draft,
             )
             assertFalse(viewModel.state.value.isNew)
@@ -302,6 +302,30 @@ class PlaceFlowViewModelTest {
             editor.save()
 
             assertEquals(false, places.place(id)?.powerBackAlerts)
+        }
+
+    @Test
+    fun countdownIsSavedAndLoadedBack() =
+        runTest {
+            val viewModel = newPlace()
+            viewModel.chooseRegion("loe")
+            viewModel.chooseGroup("3.1")
+            viewModel.setCountdown(true)
+            val id = viewModel.save()
+            assertEquals(true, places.place(id)?.countdown)
+
+            val editor = viewModel()
+            editor.startEdit(id)
+            runCurrent()
+            assertEquals(
+                true,
+                editor.state.value.draft
+                    ?.countdown,
+            )
+            editor.setCountdown(false)
+            editor.save()
+
+            assertEquals(false, places.place(id)?.countdown)
         }
 
     @Test

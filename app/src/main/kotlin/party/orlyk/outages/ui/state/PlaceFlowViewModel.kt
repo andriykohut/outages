@@ -54,6 +54,7 @@ data class PlaceDraft(
     val changeAlerts: Boolean,
     val headsUpMinutes: Int,
     val powerBackAlerts: Boolean,
+    val countdown: Boolean,
 )
 
 /**
@@ -126,6 +127,7 @@ class PlaceFlowViewModel(
                     changeAlerts = true,
                     headsUpMinutes = 30,
                     powerBackAlerts = false,
+                    countdown = false,
                 )
         }
 
@@ -134,7 +136,16 @@ class PlaceFlowViewModel(
         load {
             draft.value =
                 places.place(placeId)?.let {
-                    PlaceDraft(it.id, it.name, it.sourceId, it.groupId, it.changeAlerts, it.headsUpMinutes, it.powerBackAlerts)
+                    PlaceDraft(
+                        it.id,
+                        it.name,
+                        it.sourceId,
+                        it.groupId,
+                        it.changeAlerts,
+                        it.headsUpMinutes,
+                        it.powerBackAlerts,
+                        it.countdown,
+                    )
                 }
         }
 
@@ -154,6 +165,8 @@ class PlaceFlowViewModel(
     fun setChangeAlerts(on: Boolean) = edit { it.copy(changeAlerts = on) }
 
     fun setPowerBackAlerts(on: Boolean) = edit { it.copy(powerBackAlerts = on) }
+
+    fun setCountdown(on: Boolean) = edit { it.copy(countdown = on) }
 
     /** Moves the heads-up to the next longer step of [HEADS_UP_STEPS]; the longest step stays. */
     fun increaseLead() =
@@ -189,7 +202,16 @@ class PlaceFlowViewModel(
                 val name = current.name.trim()
                 val id: Long
                 if (current.placeId == null) {
-                    id = places.add(name, sourceId, groupId, current.changeAlerts, current.headsUpMinutes, current.powerBackAlerts)
+                    id =
+                        places.add(
+                            name,
+                            sourceId,
+                            groupId,
+                            current.changeAlerts,
+                            current.headsUpMinutes,
+                            current.powerBackAlerts,
+                            current.countdown,
+                        )
                     draft.update { it?.copy(placeId = id) }
                 } else {
                     id = current.placeId
@@ -202,6 +224,7 @@ class PlaceFlowViewModel(
                             changeAlerts = current.changeAlerts,
                             headsUpMinutes = current.headsUpMinutes,
                             powerBackAlerts = current.powerBackAlerts,
+                            countdown = current.countdown,
                         )
                     if (edited == saved) return@withContext id
                     places.update(edited)

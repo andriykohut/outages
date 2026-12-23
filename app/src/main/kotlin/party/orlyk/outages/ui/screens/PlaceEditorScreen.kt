@@ -52,6 +52,7 @@ fun PlaceEditorScreen(
     onName: (String) -> Unit,
     onGroupClick: () -> Unit,
     onChangeAlerts: (Boolean) -> Unit,
+    onCountdown: (Boolean) -> Unit,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
     onPowerBackAlerts: (Boolean) -> Unit,
@@ -88,6 +89,12 @@ fun PlaceEditorScreen(
                 draft.changeAlerts,
                 onChangeAlerts,
                 description = stringResource(R.string.change_alerts_description),
+            )
+            SwitchLine(
+                stringResource(R.string.countdown_title),
+                draft.countdown,
+                onCountdown,
+                description = stringResource(R.string.countdown_description),
             )
             Line(stringResource(R.string.heads_up_title), description = stringResource(R.string.heads_up_description)) {
                 Stepper(

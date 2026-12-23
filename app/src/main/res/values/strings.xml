@@ -92,6 +92,8 @@
     <string name="place_alerts_label">Сповіщення для цього місця</string>
     <string name="change_alerts_title">Сповіщати про зміни графіка</string>
     <string name="change_alerts_description">Лише коли змінюється ваш час</string>
+    <string name="countdown_title">Відлік на екрані блокування</string>
+    <string name="countdown_description">За годину до відключення й поки воно триває</string>
     <string name="heads_up_title">Попереджати за</string>
     <string name="heads_up_description">до відключення</string>
     <string name="power_back_alerts_title">Коли світло повернеться</string>
