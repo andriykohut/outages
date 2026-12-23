@@ -23,8 +23,10 @@ import androidx.compose.ui.graphics.Color
  * @property keyTop the top of the opposite-tone primary key, which runs down to [keyBottom] and
  *   carries [keyInk].
  * @property note the surface of a system notification, which Android draws flat.
- * @property noteOn a notification bar's segment with power.
- * @property noteOff a notification bar's segment without power.
+ * @property noteOn a notification bar's segment with power, the same in both themes. Android darkens
+ *   it to a mid grey on a light card, where it has less than 3:1 of contrast.
+ * @property noteOff a notification bar's segment without power, the same in both themes and the
+ *   darker of the two on either card. Android lightens it to a mid grey on a dark card.
  */
 @Immutable
 data class OutagesColors(
@@ -74,7 +76,7 @@ val LightColors =
         keyInk = Color(0xFFF2F5F9),
         note = Color(0xFFF6F8FB),
         noteOn = Color(0xFFCBD2DC),
-        noteOff = Color(0xFF263040),
+        noteOff = Color(0xFF21252B),
     )
 
 /** Graphite: the dark theme. Outages stay the darkest thing on screen, black wells inside a lit rim. */
@@ -99,6 +101,6 @@ val DarkColors =
         keyBottom = Color(0xFFD7DCE5),
         keyInk = Color(0xFF1B2430),
         note = Color(0xFF2A2E36),
-        noteOn = Color(0xFF7A8494),
-        noteOff = Color(0xFF0A0C10),
+        noteOn = Color(0xFFCBD2DC),
+        noteOff = Color(0xFF21252B),
     )

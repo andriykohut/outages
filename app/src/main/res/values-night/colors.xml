@@ -9,8 +9,4 @@
     <color name="widget_preview_tick">#7E8898</color>
     <color name="widget_preview_cap">#030405</color>
     <color name="widget_preview_cap_rim">#828C9B</color>
-
-    <!-- The day bar of the countdown notification: noteOn and noteOff of DarkColors. -->
-    <color name="countdown_on">#7A8494</color>
-    <color name="countdown_off">#0A0C10</color>
 </resources>
