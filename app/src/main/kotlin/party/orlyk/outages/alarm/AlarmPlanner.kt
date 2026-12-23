@@ -187,7 +187,7 @@ object AlarmPlanner {
     }
 
     /** The merged outages of [days] as seen from [now]; a day that is unknown adds none. */
-    private fun outagesOf(
+    internal fun outagesOf(
         now: Instant,
         days: PlaceDays,
     ): List<Outage> = mergedOutages(kyivDate(now), days.today.orEmpty(), days.tomorrow)
