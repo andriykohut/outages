@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.pm.PackageManager
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.test.runTest
@@ -24,10 +25,14 @@ import org.robolectric.shadows.ShadowNotificationManager
 import party.orlyk.outages.MainActivity
 import party.orlyk.outages.OutagesApp
 import party.orlyk.outages.R
+import party.orlyk.outages.alarm.Countdown
+import party.orlyk.outages.alarm.CountdownEvent
+import party.orlyk.outages.alarm.CountdownReceiver
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.SettingsStore
+import party.orlyk.outages.data.db.Place
 import party.orlyk.outages.di.DeviceZone
 import party.orlyk.outages.status.Outage
 import party.orlyk.outages.testing.HOME_TODAY
@@ -39,6 +44,10 @@ import party.orlyk.outages.testing.place
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
@@ -71,7 +80,7 @@ class NotifierTest {
         Channels.create(application)
 
         val channels = manager.notificationChannels.associateBy { it.id }
-        assertEquals(setOf("changes", "published", "heads_up", "summary", "power_back"), channels.keys)
+        assertEquals(setOf("changes", "published", "heads_up", "summary", "power_back", "countdown"), channels.keys)
         assertEquals(
             "Зміни графіка" to NotificationManager.IMPORTANCE_DEFAULT,
             channels.getValue(Channels.CHANGES).let {
@@ -87,6 +96,10 @@ class NotifierTest {
             "Попередження про відключення" to NotificationManager.IMPORTANCE_HIGH,
             channels.getValue(Channels.HEADS_UP).let { it.name to it.importance },
         )
+        val countdown = channels.getValue(Channels.COUNTDOWN)
+        assertEquals("Відлік до відключення" to NotificationManager.IMPORTANCE_DEFAULT, countdown.name to countdown.importance)
+        assertNull(countdown.sound)
+        assertFalse(countdown.shouldVibrate())
         assertEquals(
             "Світло повернулося" to NotificationManager.IMPORTANCE_DEFAULT,
             channels.getValue(Channels.POWER_BACK).let { it.name to it.importance },
@@ -106,13 +119,14 @@ class NotifierTest {
         Channels.create(application)
 
         assertEquals(
-            listOf("Schedule changes", "Published schedule", "Outage heads-ups", "Morning summary", "Power back"),
+            listOf("Schedule changes", "Published schedule", "Outage heads-ups", "Morning summary", "Power back", "Outage countdown"),
             listOf(
                 Channels.CHANGES,
                 Channels.PUBLISHED,
                 Channels.HEADS_UP,
                 Channels.SUMMARY,
                 Channels.POWER_BACK,
+                Channels.COUNTDOWN,
             ).map { manager.getNotificationChannel(it).name },
         )
     }
@@ -122,7 +136,7 @@ class NotifierTest {
     fun theApplicationCreatesChannelsOnStart() {
         val manager = ApplicationProvider.getApplicationContext<OutagesApp>().getSystemService(NotificationManager::class.java)
 
-        assertEquals(5, manager.notificationChannels.size)
+        assertEquals(6, manager.notificationChannels.size)
     }
 
     @Test
@@ -234,6 +248,133 @@ class NotifierTest {
             assertEquals(Channels.POWER_BACK, n.channelId)
             assertEquals(home.id, shadowOf(n.contentIntent).savedIntent.getLongExtra(MainActivity.EXTRA_PLACE_ID, -1))
         }
+
+    private val evening = Outage(LocalDateTime(2026, 12, 16, 16, 30), LocalDateTime(2026, 12, 16, 20, 0))
+
+    private fun showCountdowns(
+        at: String,
+        started: Boolean,
+        vararg places: Place = arrayOf(home),
+    ) = notifier.showCountdowns(
+        Instant.parse(at),
+        places.map { Countdown(it.id, evening, started) },
+        listOf(home, place(8, "Мама", "3.1")).map { PlaceDays(it, HOME_TODAY, null) },
+    )
+
+    private fun bar(notification: Notification) =
+        Notification.Builder.recoverBuilder(application, notification).style as Notification.ProgressStyle
+
+    @Test
+    fun countdownBeforeTheOutage() {
+        showCountdowns("2026-12-16T13:45:00Z", started = false)
+
+        val n = posted.single()
+        assertEquals("Світло вимкнуть о 16:30", n.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Дім · 3.1 · з 16:30 до 20:00", n.extras.getString(Notification.EXTRA_TEXT))
+        assertEquals(Channels.COUNTDOWN, n.channelId)
+        assertEquals(Instant.parse("2026-12-16T14:30:00Z").toEpochMilliseconds(), n.`when`)
+        assertTrue(n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        assertTrue(n.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+        assertEquals(Notification.FLAG_ONGOING_EVENT, n.flags and Notification.FLAG_ONGOING_EVENT)
+        assertEquals(0, n.flags and Notification.FLAG_AUTO_CANCEL)
+        assertEquals(50.minutes.inWholeMilliseconds, n.timeoutAfter)
+        assertEquals(Notification.VISIBILITY_PUBLIC, n.visibility)
+        assertEquals(home.id, shadowOf(n.contentIntent).savedIntent.getLongExtra(MainActivity.EXTRA_PLACE_ID, -1))
+    }
+
+    @Test
+    fun countdownDuringTheOutage() {
+        showCountdowns("2026-12-16T16:00:00Z", started = true)
+
+        val n = posted.single()
+        assertEquals("Світло повернеться о 20:00", n.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Дім · 3.1 · за графіком", n.extras.getString(Notification.EXTRA_TEXT))
+        assertEquals(Instant.parse("2026-12-16T18:00:00Z").toEpochMilliseconds(), n.`when`)
+        assertEquals(2.hours.inWholeMilliseconds, n.timeoutAfter)
+    }
+
+    @Test
+    fun countdownShowsTheDayWithTheNeedleAtNow() {
+        showCountdowns("2026-12-16T13:45:00Z", started = false)
+
+        val bar = bar(posted.single())
+        assertEquals(listOf(360, 210, 420, 210, 240), bar.progressSegments.map { it.length })
+        assertEquals(945, bar.progress)
+        assertEquals(R.drawable.ic_countdown_needle, bar.progressTrackerIcon?.resId)
+    }
+
+    @Test
+    fun countdownCanBecomeALiveUpdate() {
+        showCountdowns("2026-12-16T13:45:00Z", started = false)
+
+        val requested =
+            application.packageManager
+                .getPackageInfo(application.packageName, PackageManager.GET_PERMISSIONS)
+                .requestedPermissions
+                .orEmpty()
+                .toSet()
+        assertTrue(Manifest.permission.POST_PROMOTED_NOTIFICATIONS in requested)
+        assertTrue(posted.single().hasPromotableCharacteristics())
+    }
+
+    @Test
+    fun countdownCanBePutAway() {
+        showCountdowns("2026-12-16T13:45:00Z", started = false)
+
+        val n = posted.single()
+        val hide = shadowOf(n.actions.single().actionIntent)
+        val removed = shadowOf(n.deleteIntent)
+        assertEquals("Прибрати", n.actions.single().title)
+        assertEquals(
+            listOf(CountdownEvent.HIDE.name, CountdownEvent.REMOVED.name),
+            listOf(hide.savedIntent.action, removed.savedIntent.action),
+        )
+        assertEquals(
+            setOf<String?>(CountdownReceiver::class.java.name),
+            setOf(hide.savedIntent.component?.className, removed.savedIntent.component?.className),
+        )
+        assertEquals(PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT, hide.flags)
+    }
+
+    @Test
+    fun showCountdownsTakesDownTheRest() =
+        runTest {
+            val other = place(8, "Мама", "3.1")
+            notifier.postHeadsUp(home, evening)
+            showCountdowns("2026-12-16T14:15:00Z", started = false, home, other)
+            assertEquals(3, posted.size)
+
+            showCountdowns("2026-12-16T14:16:00Z", started = false, other)
+
+            assertEquals(
+                setOf("Дім · 3.1: світло вимкнуть о 16:30", "Світло вимкнуть о 16:30"),
+                posted.map { it.extras.getString(Notification.EXTRA_TITLE) }.toSet(),
+            )
+            assertEquals(
+                listOf("Мама · 3.1 · з 16:30 до 20:00"),
+                posted.filter { it.channelId == Channels.COUNTDOWN }.map { it.extras.getString(Notification.EXTRA_TEXT) },
+            )
+        }
+
+    @Test
+    @Config(sdk = [30])
+    fun countdownHasNoBarBelowAndroid16() {
+        showCountdowns("2026-12-16T13:45:00Z", started = false)
+
+        val n = posted.single()
+        assertEquals("Світло вимкнуть о 16:30", n.extras.getString(Notification.EXTRA_TITLE))
+        assertTrue(n.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+        assertNull(n.extras.getString(Notification.EXTRA_TEMPLATE))
+    }
+
+    @Test
+    fun countdownIsNotPostedWithoutThePermission() {
+        shadowOf(application).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+        showCountdowns("2026-12-16T13:45:00Z", started = false)
+
+        assertEquals(0, shadowOf(manager).size())
+    }
 
     @Test
     fun summaryHasNoPlaceAndTheFixedId() =

@@ -14,4 +14,8 @@
     <color name="widget_preview_tick">#7B8697</color>
     <color name="widget_preview_cap">#263040</color>
     <color name="widget_preview_cap_rim">#00000000</color>
+
+    <!-- The day bar of the countdown notification: noteOn and noteOff of LightColors. -->
+    <color name="countdown_on">#CBD2DC</color>
+    <color name="countdown_off">#263040</color>
 </resources>

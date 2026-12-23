@@ -53,6 +53,11 @@
     <string name="notif_heads_up_text">Без світла з %1$s до %2$s</string>
     <string name="notif_power_back_title">%1$s: за графіком світло вже є</string>
     <string name="notif_power_back_text">Відключення закінчилося о %1$s</string>
+    <string name="notif_countdown_before_title">Світло вимкнуть о %1$s</string>
+    <string name="notif_countdown_before_text">%1$s · з %2$s до %3$s</string>
+    <string name="notif_countdown_during_title">Світло повернеться о %1$s</string>
+    <string name="notif_countdown_during_text">%1$s · за графіком</string>
+    <string name="countdown_hide">Прибрати</string>
     <string name="notif_summary_title">Сьогодні без світла</string>
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">графік ще не отримано</string>
@@ -61,6 +66,7 @@
     <string name="channel_heads_up">Попередження про відключення</string>
     <string name="channel_summary">Ранкове зведення</string>
     <string name="channel_power_back">Світло повернулося</string>
+    <string name="channel_countdown">Відлік до відключення</string>
 
     <string name="default_place_first">Дім</string>
     <string name="default_place_n">Місце %1$d</string>
