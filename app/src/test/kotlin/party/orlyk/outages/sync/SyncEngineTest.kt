@@ -44,7 +44,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
@@ -330,23 +329,5 @@ class SyncEngineTest {
 
             assertEquals(1, mostInFlight.get())
             assertEquals(2, serverRequests.get())
-        }
-
-    @Test
-    fun serverAnswerReadBeforeAPushDoesNotUndoIt() =
-        runTest {
-            addHome()
-            clock.now = start - 5.minutes
-            store.apply(version(today, published, emergency = setOf("3.1")).groupSchedules())
-            clock.now = start
-            serverBody = scheduleBody(start - 5.minutes - 30.seconds, version(today, published, "3.1" to HOME_TODAY))
-
-            assertEquals(emptyList(), engine.refresh().changes)
-            assertEquals(true, homeDays().todayEmergency)
-
-            serverBody = scheduleBody(start - 2.minutes, version(today, published, "3.1" to HOME_TODAY))
-            engine.refresh()
-
-            assertEquals(HOME_TODAY, homeDays().today)
         }
 }

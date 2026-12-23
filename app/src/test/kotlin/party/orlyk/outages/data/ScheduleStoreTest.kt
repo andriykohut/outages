@@ -241,19 +241,20 @@ class ScheduleStoreTest {
         }
 
     @Test
-    fun aCachedAnswerDoesNotUndoANewerPush() =
+    fun anAnswerFromBeforeTheEmergencyDoesNotUndoIt() =
         runTest {
-            clock.now = Instant.parse("2026-12-16T12:00:00Z")
-            store.apply(listOf(emergency(d, p1)))
-            val hours = home(d, p1, HOME_TODAY)
+            val raisedOnce = LocalDateTime(2026, 12, 15, 21, 32, 0, 1_000_000)
+            val raisedTwice = LocalDateTime(2026, 12, 15, 21, 32, 0, 2_000_000)
+            val push = pushPayload(PushType.SCHEDULE_CHANGED, d, raisedOnce, emptyList(), emergency = true).groupSchedule()
+            store.apply(listOf(home(d, p1, HOME_TODAY)))
+            store.apply(listOf(push))
 
-            assertEquals(emptyList(), store.apply(listOf(hours), readAt = Instant.parse("2026-12-16T11:59:30Z")))
+            assertEquals(emptyList(), store.apply(listOf(home(d, p1, HOME_TODAY))))
             assertEquals(true, store.daysFrom(d).single().emergency)
 
-            assertEquals(
-                listOf(AppliedChange.Changed(hours, old = null)),
-                store.apply(listOf(hours), readAt = Instant.parse("2026-12-16T12:03:00Z")),
-            )
+            store.apply(listOf(home(d, raisedTwice, HOME_TODAY)))
+
+            assertEquals(emptyList(), store.apply(listOf(push)))
             assertEquals(HOME_TODAY, store.daysFrom(d).single().knownRanges)
         }
 }

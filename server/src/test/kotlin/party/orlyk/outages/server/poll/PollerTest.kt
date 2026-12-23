@@ -201,6 +201,9 @@ class PollerTest {
             assertEquals(changed, store.latest("loe", today))
         }
 
+    /** The publication time [milliseconds] after 21:30 on the 15th, which the source below never moves from. */
+    private fun raised(milliseconds: Int) = LocalDateTime(2026, 12, 15, 21, 30, 0, milliseconds * 1_000_000)
+
     @Test
     fun emergencyIsPushedOnceEachWay() =
         runTest {
@@ -208,32 +211,96 @@ class PollerTest {
             val emergency = hours.copy(groups = emptyMap(), emergency = LoeScheduleParser.GROUPS.toSet())
             alreadyStored(hours)
 
-            fun changes(underEmergency: Boolean) =
-                LoeScheduleParser.GROUPS.map {
-                    "loe-$it" to
-                        PushPayload(
-                            type = PushType.SCHEDULE_CHANGED,
-                            sourceId = "loe",
-                            group = it,
-                            date = today,
-                            publishedAt = hours.publishedAt,
-                            ranges = if (underEmergency) emptyList() else baseRanges(it),
-                            previous = if (underEmergency) baseRanges(it) else null,
-                            emergency = underEmergency,
-                        )
-                }
+            fun changes(
+                underEmergency: Boolean,
+                publishedAt: LocalDateTime,
+            ) = LoeScheduleParser.GROUPS.map {
+                "loe-$it" to
+                    PushPayload(
+                        type = PushType.SCHEDULE_CHANGED,
+                        sourceId = "loe",
+                        group = it,
+                        date = today,
+                        publishedAt = publishedAt,
+                        ranges = if (underEmergency) emptyList() else baseRanges(it),
+                        previous = if (underEmergency) baseRanges(it) else null,
+                        emergency = underEmergency,
+                    )
+            }
 
             source.serve(emergency)
             poller.pollOnce()
-            assertEquals(changes(underEmergency = true), push.sent)
+            assertEquals(changes(underEmergency = true, raised(1)), push.sent)
 
             push.sent.clear()
             poller.pollOnce()
             assertEquals(emptyList(), push.sent)
+            assertEquals(2, storedRows())
 
             source.serve(hours)
             poller.pollOnce()
-            assertEquals(changes(underEmergency = false), push.sent)
+            assertEquals(changes(underEmergency = false, raised(2)), push.sent)
+
+            push.sent.clear()
+            poller.pollOnce()
+            assertEquals(emptyList(), push.sent)
+            assertEquals(3, storedRows())
+            assertEquals(hours.copy(publishedAt = raised(2)), store.latest("loe", today))
+        }
+
+    @Test
+    fun emergencyWithANewPublicationTimeKeepsIt() =
+        runTest {
+            alreadyStored(scheduleVersion(today, at(15, 21, 30)))
+            val emergency = ScheduleVersion("loe", today, at(15, 22, 30), emptyMap(), LoeScheduleParser.GROUPS.toSet())
+            source.serve(emergency)
+
+            poller.pollOnce()
+
+            assertEquals(List(LoeScheduleParser.GROUPS.size) { at(15, 22, 30) }, push.sent.map { it.second.publishedAt })
+            assertEquals(emergency, store.latest("loe", today))
+        }
+
+    @Test
+    fun correctionAfterAnEmergencyIsPushed() =
+        runTest {
+            val hours = scheduleVersion(today, at(15, 21, 30))
+            val corrected = scheduleVersion(today, at(15, 21, 30), "3.1" to newRanges)
+            alreadyStored(hours)
+            source.serve(hours.copy(groups = emptyMap(), emergency = LoeScheduleParser.GROUPS.toSet()))
+            poller.pollOnce()
+            source.serve(hours)
+            poller.pollOnce()
+            push.sent.clear()
+
+            source.serve(corrected)
+            poller.pollOnce()
+
+            assertEquals(listOf("loe-3.1" to raised(3)), push.sent.map { it.first to it.second.publishedAt })
+            assertEquals(corrected.copy(publishedAt = raised(3)), store.latest("loe", today))
+
+            poller.pollOnce()
+
+            assertEquals(1, push.sent.size)
+            assertEquals(4, storedRows())
+        }
+
+    @Test
+    fun correctionOfAnotherGroupDuringAnEmergencyIsPushed() =
+        runTest {
+            val hours = scheduleVersion(today, at(15, 21, 30))
+            val emergency = hours.copy(groups = hours.groups - "3.1", emergency = setOf("3.1"))
+            val corrected = emergency.copy(groups = emergency.groups + ("5.2" to newRanges))
+            alreadyStored(hours)
+            source.serve(emergency)
+            poller.pollOnce()
+            push.sent.clear()
+
+            source.serve(corrected)
+            poller.pollOnce()
+
+            assertEquals(listOf("loe-5.2" to raised(2)), push.sent.map { it.first to it.second.publishedAt })
+            assertEquals(corrected.copy(publishedAt = raised(2)), store.latest("loe", today))
         }
 
     @Test

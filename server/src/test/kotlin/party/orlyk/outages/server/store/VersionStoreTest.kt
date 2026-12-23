@@ -132,19 +132,6 @@ class VersionStoreTest {
         }
 
     @Test
-    fun scheduleThatReturnsAtTheSamePublicationTimeIsTheLatest() =
-        withStore { store ->
-            val hours = version(at(16, 18))
-            val emergency = version(at(16, 18), groups = emptyMap()).copy(emergency = setOf("3.1"))
-            store.record(hours, fetchedAt)
-            store.record(emergency, fetchedAt)
-
-            assertEquals(RecordResult.Inserted(previousLatest = emergency, isNewLatest = true), store.record(hours, fetchedAt))
-            assertEquals(hours, store.latest("loe", today))
-            assertEquals(listOf(hours), store.currentDays("loe", today))
-        }
-
-    @Test
     fun emergencyRoundTrips() =
         withStore { store ->
             val v = version(at(16, 18)).copy(emergency = setOf("1.1", "6.2"))

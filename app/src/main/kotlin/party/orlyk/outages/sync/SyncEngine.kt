@@ -75,7 +75,7 @@ class SyncEngine(
                 null
             }
         if (response != null) {
-            changes += store.apply(response.days.flatMap { it.groupSchedules() }, readAt = response.checkedAt)
+            changes += store.apply(response.days.flatMap { it.groupSchedules() })
             val fresh = response.checkedAt?.let { now - it <= FreshWindow } == true
             store.updateSync(sourceId) {
                 it.copy(

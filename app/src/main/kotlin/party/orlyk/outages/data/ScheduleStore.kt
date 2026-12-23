@@ -76,27 +76,20 @@ class ScheduleStore(
      * - no row: the entry is inserted and reported as [AppliedChange.FirstPublished];
      * - the stored row was published later than the entry: the entry is ignored, so a late or replayed delivery never
      *   brings back older times;
-     * - the stored row has the entry's publication time and was stored after [readAt]: the entry is ignored, because
-     *   the server read it before the row arrived and a source can change a day without moving its publication time;
      * - the same ranges, or emergency before and after: only the publication and receipt times are updated, and nothing is reported;
      * - anything else: the row is replaced and reported as [AppliedChange.Changed].
      *
      * The first row of a day under emergency is not reported when the day before is stored under emergency too.
-     * [readAt] is when the server last read the source; null, as for a push or a direct reading, ignores no entry.
      */
-    suspend fun apply(
-        schedules: List<GroupSchedule>,
-        readAt: Instant? = null,
-    ): List<AppliedChange> =
+    suspend fun apply(schedules: List<GroupSchedule>): List<AppliedChange> =
         db.withWriteTransaction {
             val receivedAt = clock.now()
-            schedules.mapNotNull { applyOne(it, receivedAt, readAt) }
+            schedules.mapNotNull { applyOne(it, receivedAt) }
         }
 
     private suspend fun applyOne(
         schedule: GroupSchedule,
         receivedAt: Instant,
-        readAt: Instant?,
     ): AppliedChange? {
         val stored = dayDao.find(schedule.sourceId, schedule.date, schedule.groupId)
         val row =
@@ -115,7 +108,6 @@ class ScheduleStore(
             return if (goesOn) null else AppliedChange.FirstPublished(schedule)
         }
         if (stored.publishedAt > schedule.publishedAt) return null
-        if (stored.publishedAt == schedule.publishedAt && readAt != null && readAt < stored.receivedAt) return null
         dayDao.upsert(row)
         return if (stored.knownRanges == row.knownRanges) null else AppliedChange.Changed(schedule, old = stored.knownRanges)
     }

@@ -18,10 +18,7 @@ import kotlin.time.Instant
 
 /** The outcome of [VersionStore.record]. */
 sealed interface RecordResult {
-    /**
-     * The store already held this content as its latest version, or this exact version and
-     * [VersionStore.record] does not store it again. Nothing was stored.
-     */
+    /** The store already held this content as its latest version, or this exact version. Nothing was stored. */
     data object Unchanged : RecordResult
 
     /**
@@ -90,13 +87,10 @@ class VersionStore(
      *
      * Returns [RecordResult.Unchanged], storing nothing, when the latest version for the same source and date has
      * the same content (regardless of `publishedAt`), or when a row with the same source, date, `publishedAt`
-     * and content exists. The exception to the latter: a version with the latest one's `publishedAt` but other
-     * [ScheduleVersion.emergency] groups is stored even if it was stored before, and becomes the latest, because
-     * emergency shutdowns can start and end without the source changing its publication time.
-     *
-     * Otherwise inserts the version and returns [RecordResult.Inserted]. A version published earlier than the
-     * latest one is kept in the history without becoming the latest. One published at the same time as the latest
-     * does become the latest, because the source can correct a schedule without changing its publication time.
+     * and content exists. Otherwise inserts the version and returns [RecordResult.Inserted]. A version published
+     * earlier than the latest one is kept in the history without becoming the latest. One published at the same
+     * time as the latest does become the latest, because the source can correct a schedule without changing
+     * its publication time.
      */
     @Synchronized
     fun record(
@@ -107,19 +101,13 @@ class VersionStore(
         val previousLatest = latest(version.sourceId, version.date)
         if (previousLatest?.contentHash == contentHash) return RecordResult.Unchanged
 
-        val emergencyChangedInPlace =
-            previousLatest != null &&
-                previousLatest.publishedAt == version.publishedAt &&
-                previousLatest.emergency != version.emergency
-        // REPLACE gives the returning version a new id, which wins the publishedAt tie.
-        val onConflict = if (emergencyChangedInPlace) "REPLACE" else "IGNORE"
         val inserted =
             connection
                 .prepareStatement(
                     """
-            INSERT OR $onConflict INTO versions
-                (source, date, published_at, content_hash, groups_json, fetched_at, emergency_json)
+            INSERT INTO versions (source, date, published_at, content_hash, groups_json, fetched_at, emergency_json)
             VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT DO NOTHING
             """,
                 ).use { statement ->
                     statement.setString(1, version.sourceId)

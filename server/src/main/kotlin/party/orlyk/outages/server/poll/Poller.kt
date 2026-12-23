@@ -2,6 +2,8 @@ package party.orlyk.outages.server.poll
 
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.minus
+import kotlinx.datetime.toJavaLocalDateTime
+import kotlinx.datetime.toKotlinLocalDateTime
 import org.slf4j.LoggerFactory
 import party.orlyk.outages.core.api.PushPayload
 import party.orlyk.outages.core.api.PushType
@@ -108,13 +110,39 @@ class Poller(
         return result.versions.filter { it.date >= oldestKept }
     }
 
-    /** Stores [version] and, when it became the latest for its date, pushes it. Returns whether it was stored. */
-    private suspend fun handle(version: ScheduleVersion): Boolean {
+    /**
+     * Stores [polled] and, when it became the latest for its date, pushes it. Returns whether it was stored.
+     *
+     * The stored and pushed publication time can be later than the source's: one millisecond past that of the
+     * stored latest version of the date, when both fall in the same second and either the groups under emergency
+     * differ or the source's time is the earlier one.
+     */
+    private suspend fun handle(polled: ScheduleVersion): Boolean {
+        val version = polled.publishedAfterLatest()
         val result = store.record(version, clock.now())
         if (result !is RecordResult.Inserted) return false
         log.info("{}: stored the schedule for {} published at {}", sourceId, version.date, version.publishedAt)
         if (result.isNewLatest) pushChanges(result.previousLatest, version)
         return true
+    }
+
+    /**
+     * Devices order schedules by publication time, and a source can start or end emergency shutdowns without
+     * moving it. Once such a change has been given a later time, the source's own time is behind it, so the
+     * source's next correction would count as older unless it is raised too.
+     */
+    private fun ScheduleVersion.publishedAfterLatest(): ScheduleVersion {
+        val latest = store.latest(sourceId, date) ?: return this
+        val sameSecond =
+            publishedAt.date == latest.publishedAt.date &&
+                publishedAt.time.toSecondOfDay() == latest.publishedAt.time.toSecondOfDay()
+        if (!sameSecond || (emergency == latest.emergency && publishedAt >= latest.publishedAt)) return this
+        val next =
+            latest.publishedAt
+                .toJavaLocalDateTime()
+                .plusNanos(NANOS_PER_MILLISECOND)
+                .toKotlinLocalDateTime()
+        return copy(publishedAt = next)
     }
 
     /**
@@ -156,5 +184,7 @@ class Poller(
     private companion object {
         /** LOE's archive holds one malformed placeholder from 2024, which is no reason to warn. */
         const val KNOWN_UNPARSEABLE_ARCHIVE_ENTRIES = 1
+
+        const val NANOS_PER_MILLISECOND = 1_000_000L
     }
 }
