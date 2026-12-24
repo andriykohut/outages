@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import party.orlyk.outages.R
 import party.orlyk.outages.alarm.Countdown
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.data.PlaceDays
@@ -65,6 +66,16 @@ class NotificationTextTest {
     fun emergencyInEnglish() {
         assertEquals("Today's schedule does not apply", res.emergencyNotification(label, DayLabel.TODAY).text)
         assertEquals("Tomorrow's schedule does not apply", res.emergencyNotification(label, DayLabel.TOMORROW).text)
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun aNoticeDoesNotReadLikeAnEmergencyInEnglish() {
+        assertEquals(
+            NotificationText("Дім · 3.1: schedule may not hold", "Emergency outages announced at 09:32"),
+            res.noticeNotification(label, LocalDateTime(2026, 12, 16, 9, 32, 30)),
+        )
+        assertEquals("Schedule may not hold", res.getString(R.string.notice_widget))
     }
 
     @Test

@@ -62,8 +62,8 @@
     <string name="notif_emergency_title">%1$s: emergency outages</string>
     <string name="notif_emergency_text">Today\'s schedule does not apply</string>
     <string name="notif_emergency_tomorrow_text">Tomorrow\'s schedule does not apply</string>
-    <string name="notif_notice_title">%1$s: emergency outages</string>
-    <string name="notif_notice_text">Announced at %1$s, today\'s schedule may not hold</string>
+    <string name="notif_notice_title">%1$s: schedule may not hold</string>
+    <string name="notif_notice_text">Emergency outages announced at %1$s</string>
     <string name="notif_schedule_back_title">%1$s: schedule applies again</string>
     <string name="notif_heads_up_title">%1$s: power off at %2$s</string>
     <string name="notif_heads_up_text">No power from %1$s to %2$s</string>
@@ -161,7 +161,7 @@
 
     <string name="widget_description">Power now and the outage schedule</string>
     <string name="widget_until">until %1$s</string>
-    <string name="notice_widget">Emergency outages</string>
+    <string name="notice_widget">Schedule may not hold</string>
     <string name="widget_place_deleted">Place deleted</string>
     <string name="widget_choose_place">Choose a place</string>
     <string name="widget_config_title">Place for the widget</string>
