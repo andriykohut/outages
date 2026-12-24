@@ -13,12 +13,14 @@ import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.source.Capability
 import party.orlyk.outages.core.source.CurrentResult
+import party.orlyk.outages.core.source.DAY
+import party.orlyk.outages.core.source.MAX_DAYS_AHEAD
 import party.orlyk.outages.core.source.SIX_QUEUES
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceInfo
-import party.orlyk.outages.core.source.cherkasy.CherkasyPostParser.isDayOf
+import party.orlyk.outages.core.source.dayNear
 import party.orlyk.outages.core.source.getBounded
 import party.orlyk.outages.core.source.htmlLines
 import kotlin.time.Clock
@@ -186,13 +188,10 @@ class CherkasySource(
         private const val NEWEST_POSTS = 40
         private const val MAX_BYTES = 1L shl 20
 
-        /** The latest day a post can be for, in days after its publication. */
-        private const val MAX_DAYS_AHEAD = 2
-
         private const val FIRST = "Графік"
         private const val UPDATE = "Оновлено графік"
         private val TOPIC = Regex("погодинних відключень", RegexOption.IGNORE_CASE)
-        private val DAY_OF_TITLE = Regex("на ${CherkasyPostParser.DAY.pattern}", RegexOption.IGNORE_CASE)
+        private val DAY_OF_TITLE = Regex("на ${DAY.pattern}", RegexOption.IGNORE_CASE)
 
         /** How the title of a schedule starts, but not that of an article about schedules («Графіки погодинних…»). */
         private val SCHEDULE_START = Regex("^($FIRST|$UPDATE) погодинних відключень", RegexOption.IGNORE_CASE)
@@ -217,10 +216,7 @@ class CherkasySource(
                 } catch (_: IllegalArgumentException) {
                     throw ScheduleParseException("not a publication time: \"${post.publishedAt}\" of \"$title\"")
                 }
-            val date =
-                (0..MAX_DAYS_AHEAD)
-                    .map { publishedAt.date.plus(it, DateTimeUnit.DAY) }
-                    .firstOrNull { day?.isDayOf(it) == true }
+            val date = day?.dayNear(publishedAt.date)
             if (date == null && !isSchedule) return null
             return SchedulePost(title, post.slug, date, publishedAt)
         }

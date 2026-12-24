@@ -4,10 +4,12 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.DAY
 import party.orlyk.outages.core.source.SPAN
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.htmlLines
+import party.orlyk.outages.core.source.isDayOf
 import party.orlyk.outages.core.source.outageHours
 
 /**
@@ -18,25 +20,6 @@ import party.orlyk.outages.core.source.outageHours
  * the groups whose outages are over.
  */
 internal object CherkasyPostParser {
-    private val MONTHS =
-        listOf(
-            "січня",
-            "лютого",
-            "березня",
-            "квітня",
-            "травня",
-            "червня",
-            "липня",
-            "серпня",
-            "вересня",
-            "жовтня",
-            "листопада",
-            "грудня",
-        )
-
-    /** A day as posts write it, without its year, such as "17 грудня". Compare a match with a date by [isDayOf]. */
-    val DAY = Regex("""(?<!\d)(\d{1,2}) (${MONTHS.joinToString("|")})""", RegexOption.IGNORE_CASE)
-
     private val GROUP_LINE = Regex("""(\d\.\d) (${SPAN.pattern}(?:, ${SPAN.pattern})*)""")
 
     /** A group id anywhere in a line, but not a part of a date or a time. */
@@ -44,10 +27,6 @@ internal object CherkasyPostParser {
 
     /** The words for a group, "черга", "підчерга" and "група", in any of their forms. */
     private val GROUP_WORD = Regex("чер[гз]|груп", RegexOption.IGNORE_CASE)
-
-    /** Whether this match of [DAY] is the day and month of [date]. */
-    fun MatchResult.isDayOf(date: LocalDate): Boolean =
-        groupValues[1].toInt() == date.day && groupValues[2].lowercase() == MONTHS[date.month.ordinal]
 
     /**
      * Parses the HTML [content] of the post for [date] into a version with every group of [info]. A group that an

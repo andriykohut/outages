@@ -1,8 +1,10 @@
 package party.orlyk.outages.core.source
 
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.format.char
+import kotlinx.datetime.plus
 import party.orlyk.outages.core.model.TimeRange
 
 /** The groups of an operator that has six queues of two halves each: "1.1", "1.2" and so on to "6.2". */
@@ -10,6 +12,31 @@ internal val SIX_QUEUES: List<String> = (1..6).flatMap { listOf("$it.1", "$it.2"
 
 /** A range of hours in an operator's text, such as "08:00 - 10:00"; its groups are the start and the end. */
 internal val SPAN = Regex("""(\d{1,2}:\d{2}) ?[-–] ?(\d{1,2}:\d{2})""")
+
+private val MONTHS =
+    listOf(
+        "січня",
+        "лютого",
+        "березня",
+        "квітня",
+        "травня",
+        "червня",
+        "липня",
+        "серпня",
+        "вересня",
+        "жовтня",
+        "листопада",
+        "грудня",
+    )
+
+/**
+ * A day as posts write it, without its year, such as "17 грудня". Compare a match with a date by [isDayOf], or get its
+ * date by [dayNear].
+ */
+internal val DAY = Regex("""(?<!\d)(\d{1,2}) (${MONTHS.joinToString("|")})""", RegexOption.IGNORE_CASE)
+
+/** The latest day a post can be for, in days after its publication. */
+internal const val MAX_DAYS_AHEAD = 2
 
 private const val MINUTES_PER_DAY = 1440
 private const val LAST_MINUTE = MINUTES_PER_DAY - 1
@@ -51,6 +78,14 @@ internal fun htmlLines(markup: String): List<String> =
         .lines()
         .map { BLANKS.replace(it, " ").trim() }
         .filter { it.isNotEmpty() }
+
+/** Whether this match of [DAY] is the day and month of [date]. */
+internal fun MatchResult.isDayOf(date: LocalDate): Boolean =
+    groupValues[1].toInt() == date.day && groupValues[2].lowercase() == MONTHS[date.month.ordinal]
+
+/** Returns the date of this match of [DAY] in a post of [published], or null if it is not within [MAX_DAYS_AHEAD] days after it. */
+internal fun MatchResult.dayNear(published: LocalDate): LocalDate? =
+    (0..MAX_DAYS_AHEAD).map { published.plus(it, DateTimeUnit.DAY) }.firstOrNull { isDayOf(it) }
 
 /** Returns the date that [text] writes as "24.12.2026". Throws [ScheduleParseException] if it is not one. */
 internal fun dottedDate(text: String): LocalDate =

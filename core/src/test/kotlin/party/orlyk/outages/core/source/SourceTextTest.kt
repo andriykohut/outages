@@ -56,6 +56,20 @@ class SourceTextTest {
     }
 
     @Test
+    fun aDayWithoutAYearIsTheOneNearItsPublication() {
+        fun near(
+            text: String,
+            published: LocalDate,
+        ) = checkNotNull(DAY.find(text)).dayNear(published)
+
+        assertEquals(LocalDate(2026, 12, 24), near("на 24 грудня", LocalDate(2026, 12, 24)))
+        assertEquals(LocalDate(2026, 12, 24), near("на 24 Грудня", LocalDate(2026, 12, 22)))
+        assertEquals(LocalDate(2027, 1, 1), near("на 1 січня", LocalDate(2026, 12, 31)))
+        assertEquals(null, near("на 24 грудня", LocalDate(2026, 12, 21)))
+        assertEquals(null, near("на 24 грудня", LocalDate(2026, 12, 25)))
+    }
+
+    @Test
     fun midnightIsTheEndOfTheDayHoweverItIsWritten() {
         for (end in listOf("24:00", "00:00", "23:59")) {
             assertEquals(listOf(TimeRange(1320, 1440)), outageHours(listOf("22:00" to end), "x"), end)
