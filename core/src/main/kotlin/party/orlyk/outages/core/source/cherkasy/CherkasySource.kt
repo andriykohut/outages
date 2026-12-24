@@ -23,6 +23,7 @@ import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.dayNear
 import party.orlyk.outages.core.source.getBounded
 import party.orlyk.outages.core.source.htmlLines
+import party.orlyk.outages.core.source.withPastHoursOf
 import kotlin.time.Clock
 
 /**

@@ -1,4 +1,4 @@
-package party.orlyk.outages.core.source.cherkasy
+package party.orlyk.outages.core.source
 
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime

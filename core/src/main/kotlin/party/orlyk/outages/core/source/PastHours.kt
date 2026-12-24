@@ -1,4 +1,4 @@
-package party.orlyk.outages.core.source.cherkasy
+package party.orlyk.outages.core.source
 
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
