@@ -13,7 +13,7 @@ import kotlinx.io.readByteArray
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Requests [url] as [accept] with [userAgent] and returns the body of a 2xx answer, read through a cap
+ * Requests [url] as [accept] with [userAgent] and returns the text of a 2xx answer, read through a cap
  * of [maxBytes], which counts decoded bytes when this client decodes compressed responses.
  * [provider] names the source in exception messages.
  *
@@ -31,7 +31,17 @@ internal suspend fun HttpClient.getBounded(
     maxBytes: Long,
     notFound: (String) -> SourceFetchException = ::SourceFetchException,
     accept: ContentType = ContentType.Application.Json,
-): String {
+): String = getBoundedBytes(provider, url, userAgent, maxBytes, notFound, accept).decodeToString()
+
+/** Like [getBounded], for an answer that is not text. */
+internal suspend fun HttpClient.getBoundedBytes(
+    provider: String,
+    url: String,
+    userAgent: String,
+    maxBytes: Long,
+    notFound: (String) -> SourceFetchException = ::SourceFetchException,
+    accept: ContentType,
+): ByteArray {
     try {
         return prepareGet(url) {
             header(HttpHeaders.UserAgent, userAgent)
@@ -47,7 +57,7 @@ internal suspend fun HttpClient.getBounded(
             // One byte past the cap tells "exactly maxBytes" from "more than maxBytes" without reading the rest.
             val bytes = response.bodyAsChannel().readBuffer(maxBytes + 1).readByteArray()
             if (bytes.size > maxBytes) throw SourceFetchException("$provider response for $url exceeds $maxBytes bytes")
-            bytes.decodeToString()
+            bytes
         }
     } catch (e: SourceFetchException) {
         // Already classified above; only unclassified failures are wrapped below.
