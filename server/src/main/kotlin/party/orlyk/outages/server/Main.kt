@@ -18,6 +18,7 @@ import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.cherkasy.CherkasySource
 import party.orlyk.outages.core.source.kharkiv.KharkivSource
 import party.orlyk.outages.core.source.khmelnytskyi.KhmelnytskyiSource
+import party.orlyk.outages.core.source.kirovohrad.KirovohradSource
 import party.orlyk.outages.core.source.loe.LoeClient
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.core.source.prykarpattia.PrykarpattiaSource
@@ -51,13 +52,13 @@ private const val REQUEST_TIMEOUT_MILLIS = 90_000L
 
 private val YASNO_POLL_INTERVAL = 3.minutes
 
-/** For Kharkiv's Telegram channel and the operators' own sites, which are smaller than LOE's and YASNO's APIs. */
+/** For the Telegram channels of two operators and the other operators' own sites, which are smaller than LOE's and YASNO's APIs. */
 private val OBLENERGO_POLL_INTERVAL = 5.minutes
 
 /**
  * Runs the server until the process is stopped: polls LOE, YASNO's operators and the operators of Cherkasy, Rivne,
- * Ivano-Frankivsk, Kharkiv and Khmelnytskyi regions in the background, each on its own loop, and serves the HTTP API
- * on the configured port, with settings from the environment (see [Config.fromEnv]).
+ * Ivano-Frankivsk, Kharkiv, Khmelnytskyi and Kirovohrad regions in the background, each on its own loop, and serves
+ * the HTTP API on the configured port, with settings from the environment (see [Config.fromEnv]).
  *
  * Exits with status 1 when the configuration is invalid, when a service-account file is present but unusable (the
  * server never falls back to logging pushes silently, because that would hide a broken production setup), or when
@@ -93,6 +94,7 @@ fun main() {
             PrykarpattiaSource(http, config.userAgent),
             KharkivSource(http, config.userAgent, clock),
             KhmelnytskyiSource(http, config.userAgent, clock),
+            KirovohradSource(http, config.userAgent, clock),
         )
 
     fun pollLoop(

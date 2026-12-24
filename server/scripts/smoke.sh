@@ -42,7 +42,7 @@ until [ "$(curl --silent --max-time 2 --output "$body" --write-out '%{http_code}
   fi
   sleep 0.5
 done
-ids="loe dtek-kem dtek-dnem cek cherkasy rivne prykarpattia kharkiv khmelnytskyi"
+ids="loe dtek-kem dtek-dnem cek cherkasy rivne prykarpattia kharkiv khmelnytskyi kirovohrad"
 for id in $ids; do
   if ! grep -q "\"$id\"" "$body"; then
     echo "FAIL: /v1/sources does not list $id: $(cat "$body")" >&2

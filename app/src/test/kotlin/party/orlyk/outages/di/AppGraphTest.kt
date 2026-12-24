@@ -113,6 +113,7 @@ class AppGraphTest {
         assertEquals(SourceList.BuiltIn.map { it.id }, SourceList.BuiltIn.map { readers.reader(it.id)?.info?.id })
         assertNull(readers.reader("new-region"))
         assertNull(readers.reader("kharkiv"))
+        assertNull(readers.reader("kirovohrad"))
     }
 
     @Test
