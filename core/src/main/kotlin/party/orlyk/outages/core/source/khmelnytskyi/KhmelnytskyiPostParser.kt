@@ -6,6 +6,8 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
 import kotlinx.datetime.minus
+import kotlinx.datetime.toInstant
+import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.DAY
@@ -17,6 +19,7 @@ import party.orlyk.outages.core.source.htmlLines
 import party.orlyk.outages.core.source.isDayOf
 import party.orlyk.outages.core.source.outageHours
 import party.orlyk.outages.core.source.withPastHoursOf
+import kotlin.time.Duration.Companion.hours
 
 /**
  * Strict parser for a schedule post of Хмельницькобленерго.
@@ -42,14 +45,20 @@ internal object KhmelnytskyiPostParser {
     /** First versions come out in the evening before the day, so an update with an earlier time is from the day itself. */
     private val EARLIEST_FIRST_VERSION = LocalTime(15, 0)
 
+    /**
+     * How long before the time in its line an update can come out. The post for 15 November 2026 has an update that is of
+     * 17:10 by its title and of 17:30 by its line.
+     */
+    private val LONGEST_LEAD = 1.hours
+
     private val UPDATED = Regex("""(\d{1,2}):(\d{2})(?:, (\d{2}\.\d{2}\.\d{4}))?\)""")
     private val DOTTED_DATE = Regex("""\d{2}\.\d{2}\.\d{4}""")
     private val GROUP_LINE = Regex("""Підчерга (\d\.\d)\.? ?[-–] ?(.+?)\.?""")
     private val HOURS = Regex("""${SPAN.pattern}(?:; ?${SPAN.pattern})*;?""")
     private val NO_OUTAGES = setOf("вимкнень немає", "без відключень")
 
-    /** What only a group line should have: a group or a range of hours. */
-    private val GROUP_ID = Regex("""(?<![\d.])[1-6]\.[12](?![\d.])""")
+    /** What only a group line should have, besides a range of hours. */
+    private val ABOUT_GROUPS = Regex("""(?<![\d.])[1-6]\.[12](?![\d.])|підчерг|без змін""", RegexOption.IGNORE_CASE)
 
     private class Version(
         val firstLine: String,
@@ -68,12 +77,14 @@ internal object KhmelnytskyiPostParser {
      * with every group of [info]. It counts as published when its newest update was made, or at the start of [postedOn]
      * if no version gives a time.
      *
-     * The time of an update comes without a date. It is from [date] or the day before, by the order of the versions,
-     * the hours it lists, and [now], the time of reading.
+     * The time of an update mostly comes without a date. It is then from [date] or the day before, but not from before
+     * [postedOn], by the order of the versions, the hours it lists, and [now], the time of reading. An update can be
+     * read a little before its time, so the result can count as published after [now].
      *
-     * @throws ScheduleParseException if there is no such post or no version in it, a version is for another day, has
-     * no groups or another number of them than its heading allows, a group is unknown or listed twice, its hours make
-     * no sense, or another line has a group or a range of hours in it.
+     * @throws ScheduleParseException if there is no such post or no version in it, a line comes before the first
+     * version, a version is for another day, gives its time in an unknown form, has no groups or another number of them
+     * than its heading allows, a group is unknown or listed twice, its hours make no sense, or another line can be
+     * about groups or hours.
      */
     fun parse(
         info: SourceInfo,
@@ -83,7 +94,7 @@ internal object KhmelnytskyiPostParser {
         page: String,
     ): ScheduleVersion {
         val versions = versions(info, date, page).asReversed()
-        val times = times(date, now, versions)
+        val times = times(date, postedOn, now, versions)
         var schedule = ScheduleVersion(info.id, date, postedOn.atTime(0, 0), emptyMap())
         for ((version, madeAt) in versions.zip(times)) {
             val publishedAt = madeAt ?: schedule.publishedAt
@@ -116,7 +127,7 @@ internal object KhmelnytskyiPostParser {
             when {
                 line.startsWith(VERSION_START) -> versions += mutableListOf(line)
                 versions.isNotEmpty() -> versions.last() += line
-                isAboutHours(line) -> fail(date, "a line before the first version: \"$line\"")
+                else -> fail(date, "a line before the first version: \"$line\"")
             }
         }
         if (versions.isEmpty()) fail(date, "no schedule in the post")
@@ -151,7 +162,7 @@ internal object KhmelnytskyiPostParser {
         return Version(firstLine, heading, groups)
     }
 
-    private fun isAboutHours(line: String): Boolean = GROUP_ID in line || SPAN in line
+    private fun isAboutHours(line: String): Boolean = ABOUT_GROUPS in line || SPAN in line
 
     private fun checkDay(
         date: LocalDate,
@@ -190,10 +201,12 @@ internal object KhmelnytskyiPostParser {
     /** When each of [versions], the oldest first, was made, or null for one that does not say. */
     private fun times(
         date: LocalDate,
+        postedOn: LocalDate,
         now: LocalDateTime,
         versions: List<Version>,
     ): List<LocalDateTime?> {
         val dayBefore = date.minus(1, DateTimeUnit.DAY)
+        val latest = now.toInstant(Kyiv.zone) + LONGEST_LEAD
         var previous: LocalDateTime? = null
         return versions.map { version ->
             val made = made(date, version.firstLine) ?: return@map null
@@ -202,13 +215,13 @@ internal object KhmelnytskyiPostParser {
                 when {
                     made.date != null -> made.date
                     before != null -> if (made.time < before.time) date else before.date
+                    postedOn >= date -> date
                     made.time >= EARLIEST_FIRST_VERSION && version.hasHoursBefore(made.time) -> dayBefore
+                    date.atTime(made.time).toInstant(Kyiv.zone) > latest -> dayBefore
                     else -> date
                 }
             if (day != date && day != dayBefore) fail(date, "an update of another day: \"${version.firstLine}\"")
-            val madeAt = day.atTime(made.time).takeIf { it <= now } ?: dayBefore.atTime(made.time)
-            previous = madeAt
-            madeAt
+            day.atTime(made.time).also { previous = it }
         }
     }
 
@@ -216,7 +229,13 @@ internal object KhmelnytskyiPostParser {
         date: LocalDate,
         firstLine: String,
     ): Made? {
-        val (hour, minute, day) = UPDATED.find(firstLine)?.destructured ?: return null
+        val updated = UPDATED.find(firstLine)
+        if (updated == null) {
+            val withoutDays = firstLine.replace(DOTTED_DATE, "").replace(DAY, "")
+            if (withoutDays.any { it.isDigit() }) fail(date, "unrecognised time: \"$firstLine\"")
+            return null
+        }
+        val (hour, minute, day) = updated.destructured
         val time =
             try {
                 LocalTime(hour.toInt(), minute.toInt())

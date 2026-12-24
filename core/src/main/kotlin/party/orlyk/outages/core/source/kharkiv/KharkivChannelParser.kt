@@ -42,13 +42,23 @@ internal object KharkivChannelParser {
     private val UPDATE =
         Regex("""Оновлений графік погодинних відключень \(ГПВ\) у Харківській області на ${DAY.pattern}:""", RegexOption.IGNORE_CASE)
 
+    private const val SCHEDULES = "(?:графік[^.!?]*погодинних відключень|ГПВ)"
+    private const val NOT_IN_FORCE = "(?:не (?:застосов|ді|буд)|скасов)"
+
     /** A range of hours. The operator types it with any dash, and once wrote "17:00:20:30". */
     private const val HOURS = """(\d{1,2}:\d{2}) ?[-–—:] ?(\d{1,2}:\d{2})"""
     private val SPAN = Regex(HOURS)
     private val GROUP_LINE = Regex("""(\d\.\d) ($HOURS(?:; ?$HOURS)*);?""")
     private val GROUP_START = Regex("""^\d\.\d(?!\d)""")
 
-    /** A message that is about a schedule; [date] is null if it does not tell one day near its publication. */
+    /** A sentence that says that the schedules are not in force, such as "графіки погодинних відключень скасовано". */
+    private val CALLED_OFF =
+        Regex("$SCHEDULES[^.!?]*$NOT_IN_FORCE|$NOT_IN_FORCE[^.!?]*$SCHEDULES", RegexOption.IGNORE_CASE)
+
+    /**
+     * A message that is about a schedule; [date] is null if it does not tell one day near its publication in one of the
+     * known forms.
+     */
     private class Schedule(
         val lines: List<String>,
         val publishedAt: LocalDateTime,
@@ -61,7 +71,8 @@ internal object KharkivChannelParser {
      *
      * A newest schedule that does not parse is a parse failure and is not replaced by an older one: when a group is
      * missing, unknown or listed twice, its hours make no sense, another line has a group or a range of hours in it,
-     * or the weekday is not that of the date. So is a schedule that does not tell its day, unless one for [today] is newer.
+     * or the weekday is not that of the date. So is a message in another form that has a group or a range of hours or calls
+     * schedules off, unless a schedule for [today] is newer.
      *
      * @throws ScheduleParseException if the page has no messages with text, or a schedule has no publication time.
      */
@@ -91,7 +102,7 @@ internal object KharkivChannelParser {
         if (texts.isEmpty()) throw ScheduleParseException("no messages with text on the page")
         return texts.mapNotNull { (message, lines) ->
             val days = lines.flatMap { FIRST.findAll(it) + UPDATE.findAll(it) }
-            if (days.isEmpty() && lines.none { GROUP_LINE.matches(it) }) return@mapNotNull null
+            if (days.isEmpty() && lines.none { GROUP_START in it || SPAN in it || CALLED_OFF in it }) return@mapNotNull null
             val publishedAt = publishedAt(message)
             Schedule(lines, publishedAt, days.singleOrNull()?.let { DAY.find(it.value) }?.dayNear(publishedAt.date))
         }
@@ -116,7 +127,11 @@ internal object KharkivChannelParser {
         return schedules
             .filter { it.date == null && it.publishedAt.date.plus(MAX_DAYS_AHEAD, DateTimeUnit.DAY) >= today }
             .filter { newestToday == null || it.publishedAt > newestToday }
-            .map { ScheduleParseException("the schedule of ${it.publishedAt} does not tell its day") }
+            .map {
+                ScheduleParseException(
+                    "the message of ${it.publishedAt} is about a schedule but does not tell its day in a known form",
+                )
+            }
     }
 
     private fun version(

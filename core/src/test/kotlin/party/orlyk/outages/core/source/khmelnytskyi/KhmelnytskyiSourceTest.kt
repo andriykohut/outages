@@ -120,11 +120,43 @@ class KhmelnytskyiSourceTest {
     }
 
     @Test
+    fun anUnknownTitleAboutTheDaysScheduleIsAFailure() {
+        val known = Triple("Прогноз ГПВ на 24 грудня", "/post/a.html", "23 Гру 2026")
+        val titles =
+            listOf(
+                "Графік погодинних відключень на 24 грудня",
+                "ГПВ на 24 грудня",
+                "ОНОВЛЕНО! Прогноз ГПВ на 24 грудня",
+                "Години вимкнень на 24 грудня",
+                "Обмеження на 24 грудня",
+            )
+        for (title in titles) {
+            val unknown = Triple(title, "/post/b.html", "24 Гру 2026")
+
+            val alone = fetch("2026-12-24T08:00:00Z", news(unknown), emptyMap())
+            assertEquals(emptyList(), alone.versions, title)
+            assertTrue(
+                title in
+                    alone.parseFailures
+                        .single()
+                        .message
+                        .orEmpty(),
+                title,
+            )
+
+            val besideAKnownOne = fetch("2026-12-24T08:00:00Z", news(unknown, known), mapOf("/post/a.html" to sample("post-24.html")))
+            assertEquals(listOf(LocalDate(2026, 12, 24)), besideAKnownOne.versions.map { it.date }, title)
+            assertEquals(1, besideAKnownOne.parseFailures.size, title)
+        }
+    }
+
+    @Test
     fun otherNewsIsIgnored() {
         val news =
             news(
                 Triple("Прогноз погоди на 24 грудня", "/post/a.html", "23 Гру 2026"),
                 Triple("Чому змінюється прив’язка черг ГПВ до адрес?", "/post/b.html", "23 Гру 2026"),
+                Triple("24 грудня 2026 року тимчасово буде обмежено роботу кол-центру", "/post/c.html", "23 Гру 2026"),
             )
 
         assertEquals(CurrentResult(emptyList(), emptyList()), fetch("2026-12-24T08:00:00Z", news, emptyMap()))

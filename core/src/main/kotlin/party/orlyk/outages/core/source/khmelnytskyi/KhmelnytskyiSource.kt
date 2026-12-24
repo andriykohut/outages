@@ -48,7 +48,8 @@ class KhmelnytskyiSource(
                     .filter { it.date == null && it.postedOn.plus(MAX_DAYS_AHEAD, DateTimeUnit.DAY) >= today }
                     .map { ScheduleParseException("the title \"${it.title}\" does not tell its day") }
             for (date in listOf(today, today.plus(1, DateTimeUnit.DAY))) {
-                val found = posts.filter { it.date == date }
+                val (found, unknown) = posts.filter { it.date == date }.partition { TITLE.matches(it.title) }
+                failures += unknown.map { ScheduleParseException("$date: unknown title \"${it.title}\"") }
                 try {
                     if (found.isNotEmpty()) versions += read(found, date)
                 } catch (e: ScheduleParseException) {
@@ -66,7 +67,6 @@ class KhmelnytskyiSource(
         date: LocalDate,
     ): ScheduleVersion {
         val post = found.singleOrNull() ?: throw ScheduleParseException("$date: ${found.size} posts for one day")
-        if (!TITLE.matches(post.title)) throw ScheduleParseException("$date: unknown title \"${post.title}\"")
         if (!LINK.matches(post.link)) throw ScheduleParseException("$date: unknown link \"${post.link}\"")
         val page = get(post.link)
         return KhmelnytskyiPostParser.parse(info, date, post.postedOn, clock.now().toLocalDateTime(Kyiv.zone), page)
@@ -75,7 +75,7 @@ class KhmelnytskyiSource(
     private suspend fun get(path: String): String =
         http.getBounded("Khmelnytskoblenergo", "$baseUrl$path", userAgent, MAX_BYTES, accept = ContentType.Text.Html)
 
-    /** A post whose title starts like that of a schedule; [date] is null if the title does not tell a day near [postedOn]. */
+    /** A post with a title about a schedule; [date] is null if the title does not tell a day near [postedOn]. */
     private class SchedulePost(
         val title: String,
         val link: String,
@@ -94,7 +94,13 @@ class KhmelnytskyiSource(
         private val POSTED_ON = Regex("""fa-calendar"></i>\s*(\d{1,2}) (\p{L}+) (\d{4})""")
         private val MONTHS = listOf("січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру")
 
-        private val SCHEDULE_START = Regex("^(?:Прогноз .*(?:ГПВ|обмежень|відключень)|Погодинні відключення)", RegexOption.IGNORE_CASE)
+        /** A title about a schedule in any form, so that one that [TITLE] does not know is reported and not missed. */
+        private val ABOUT_SCHEDULE =
+            Regex(
+                "^(?:Прогноз .*(?:ГПВ|обмежень|відключень)|Погодинні відключення)|" +
+                    "^(?=.*(?:ГПВ|графік|відключен|вимкнен|обмежен)).*на ${DAY.pattern}",
+                RegexOption.IGNORE_CASE,
+            )
         private val TITLE =
             Regex(
                 """(?:Прогноз (?:ГПВ|обмежень)|Погодинні відключення) на ${DAY.pattern}(?: ?\(ОНОВЛЕН[^()]*\))?""",
@@ -114,7 +120,7 @@ class KhmelnytskyiSource(
             if (posts.isEmpty()) throw SourceFetchException("Khmelnytskoblenergo answered with a page that has no news")
             return posts.mapNotNull { (article, heading) ->
                 val title = htmlLines(heading.groupValues[2]).joinToString(" ")
-                if (SCHEDULE_START !in title) return@mapNotNull null
+                if (ABOUT_SCHEDULE !in title) return@mapNotNull null
                 val postedOn = postedOn(article) ?: throw ScheduleParseException("no publication date for \"$title\"")
                 SchedulePost(title, heading.groupValues[1], postedOn, DAY.find(title)?.dayNear(postedOn))
             }

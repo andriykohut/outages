@@ -95,6 +95,44 @@ class KharkivChannelParserTest {
     }
 
     @Test
+    fun aMessageAboutAScheduleInAnUnknownFormIsAFailure() {
+        val messages =
+            listOf(
+                "Оновлено графік погодинних відключень (ГПВ) на 24 грудня:<br/>1.1 – 17:00-20:30<br/>1.2 – 17:00-20:30",
+                "Оновлено графік на 24 грудня:<br/>1.1: 17:00-20:30",
+                "Зміни на 24 грудня:<br/>Підчерга 1.1 17:00-20:30",
+                "Увага! Для підчерги 1.1 сьогодні відключення 17:00-20:30.",
+                "Увага! 24 грудня графіки погодинних відключень (ГПВ) не застосовуватимуться.",
+                "24 грудня графіки погодинних відключень не будуть діяти.",
+                "Скасовано графіки погодинних відключень на 24 грудня!",
+            )
+        for (message in messages) {
+            val result = parse(page(evening to schedule(), "2026-12-24T06:00:00+00:00" to message))
+            assertTrue(
+                "2026-12-24T08:00" in
+                    result.parseFailures
+                        .singleOrNull()
+                        ?.message
+                        .orEmpty(),
+                message,
+            )
+
+            val withANewerSchedule = parse(page("2026-12-23T06:00:00+00:00" to message, evening to schedule()))
+            assertEquals(emptyList(), withANewerSchedule.parseFailures, message)
+        }
+    }
+
+    @Test
+    fun aMessageThatEndsAnEmergencyIsNotAboutTheSchedule() {
+        val message =
+            "Аварійні обмеження електропостачання скасовані!<br/>Продовжують діяти графіки погодинних відключень. Всім гарної суботи!"
+        val result = parse(page(evening to schedule(), "2026-12-24T06:00:00+00:00" to message))
+
+        assertEquals(emptyList(), result.parseFailures)
+        assertEquals(1, result.versions.size)
+    }
+
+    @Test
     fun anUpdateReplacesTheSchedule() {
         val result =
             parse(

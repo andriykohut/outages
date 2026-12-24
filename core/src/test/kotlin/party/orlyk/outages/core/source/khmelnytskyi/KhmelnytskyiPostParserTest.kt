@@ -19,7 +19,8 @@ class KhmelnytskyiPostParserTest {
     private fun parse(
         page: String,
         now: LocalDateTime = lateThatDay,
-    ): ScheduleVersion = KhmelnytskyiPostParser.parse(KhmelnytskyiSource.INFO, date, dayBefore, now, page)
+        postedOn: LocalDate = dayBefore,
+    ): ScheduleVersion = KhmelnytskyiPostParser.parse(KhmelnytskyiSource.INFO, date, postedOn, now, page)
 
     private fun sample(day: Int): ScheduleVersion {
         val page =
@@ -146,6 +147,50 @@ class KhmelnytskyiPostParserTest {
     }
 
     @Test
+    fun anUpdateCanBeReadBeforeItsTime() {
+        val first = version(lines("10:00-13:00; 20:00-22:00"))
+        val morning = version(lines("10:00-13:00; 16:00-18:00"), " (оновлено з 09:15)")
+        val update = version(lines("16:00-18:00"), " (оновлено з 12:30)")
+
+        for (page in listOf(post(update, morning, first), post(update, first))) {
+            for (now in listOf(LocalDateTime(2026, 12, 17, 12, 10), lateThatDay)) {
+                val version = parse(page, now)
+                assertEquals(LocalDateTime(2026, 12, 17, 12, 30), version.publishedAt)
+                assertEquals(listOf(TimeRange(600, 750), TimeRange(960, 1080)), version.groups["1.1"])
+            }
+        }
+    }
+
+    @Test
+    fun anUpdateAfterOneOfTheDayIsOfTheDay() {
+        val page =
+            post(
+                version(lines("18:00-20:00"), " (оновлено з 17:30)"),
+                version(lines("16:00-17:00; 19:00-20:00"), " (оновлено з 09:15)"),
+                version(lines("02:00-04:00")),
+            )
+
+        val version = parse(page, LocalDateTime(2026, 12, 17, 15, 0))
+        assertEquals(LocalDateTime(2026, 12, 17, 17, 30), version.publishedAt)
+        assertEquals(listOf(TimeRange(120, 240), TimeRange(960, 1020), TimeRange(1080, 1200)), version.groups["1.1"])
+    }
+
+    @Test
+    fun anUpdateIsNotFromBeforeThePost() {
+        val page = post(version(lines("10:00-12:00; 18:00-20:00"), " (оновлено з 16:00)"), version(lines("18:00-20:00")))
+
+        assertEquals(LocalDateTime(2026, 12, 17, 16, 0), parse(page, postedOn = date).publishedAt)
+        assertEquals(LocalDateTime(2026, 12, 16, 16, 0), parse(page).publishedAt)
+    }
+
+    @Test
+    fun aDateInTheLineCountsBeforeItsTime() {
+        val page = post(version(lines("18:00-20:00"), " (оновлено о 17:30, 17.12.2026)"), version(lines("02:00-04:00")))
+
+        assertEquals(LocalDateTime(2026, 12, 17, 17, 30), parse(page, LocalDateTime(2026, 12, 17, 10, 0)).publishedAt)
+    }
+
+    @Test
     fun aDateInTheLineCounts() {
         val version = parse(post(version(lines("23:30-24:00"), " (оновлено о 23:00, 16.12.2026)"), version(lines("02:00-04:00"))))
 
@@ -233,7 +278,23 @@ class KhmelnytskyiPostParserTest {
         assertRejected(post(version(lines("10:00-12:00") + "<br />додатково 14:00-15:00")), "додатково 14:00-15:00")
         assertRejected(post(version(lines("10:00 12:00"))), "Підчерга 1.1")
         assertRejected(post(version(lines("12:00-10:00"))), "does not end after it starts")
-        assertRejected(post("<p>Підчерга 1.1 – 10:00-12:00.</p>" + version(lines("10:00-12:00"))), "before the first version")
+    }
+
+    @Test
+    fun rejectsLinesThatCanBeAboutGroupsItDoesNotName() {
+        val one = "Підчерга 1.1 – 10:00-12:00."
+
+        assertRejected(post(version("$one<br />Для решти підчерг графік діє як раніше.")), "Для решти підчерг")
+        assertRejected(post(version("$one<br />Для інших графік без змін.")), "Для інших графік")
+        assertRejected(post(version("$one<br />Підчерга 1,2 – 10.00-12.00.")), "Підчерга 1,2")
+        assertRejected(post(version("$one<br />Підчерга 1.2. 10.00-12.00.")), "Підчерга 1.2")
+    }
+
+    @Test
+    fun rejectsAnyLineBeforeTheFirstVersion() {
+        for (line in listOf("Підчерга 1.1 – 10:00-12:00.", "Графік скасовано.")) {
+            assertRejected(post("<p>$line</p>" + version(lines("10:00-12:00"))), "before the first version")
+        }
     }
 
     @Test
@@ -242,12 +303,13 @@ class KhmelnytskyiPostParserTest {
         assertRejected(post(version(lines("10:00-12:00"), day = "18.12.2026 р.")), "18.12.2026")
         assertRejected(post(version(lines("10:00-12:00"), day = "завтра")), "завтра")
         assertRejected(post(version(lines("10:00-12:00"), " (оновлено з 25:10)"), version(lines("10:00-12:00"))), "25:10")
+        assertRejected(post(version(lines("16:00-18:00"), " (оновлено з 12.30)"), version(lines("10:00-13:00"))), "12.30")
         assertRejected(post(version(lines("10:00-12:00"), " (оновлено о 09:00, 10.12.2026)"), version(lines("10:00-12:00"))), "10.12.2026")
     }
 
     @Test
     fun rejectsAPageThatIsNotAPost() {
         assertRejected("<html>Just a moment...</html>", "no post on the page")
-        assertRejected(post("<p>Графік не застосовується.</p>"), "no schedule in the post")
+        assertRejected("<div class=\"post\"></div><div class=\"page__arrows-wrapper\"></div>", "no schedule in the post")
     }
 }
