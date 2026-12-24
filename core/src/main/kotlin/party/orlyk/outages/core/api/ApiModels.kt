@@ -1,5 +1,6 @@
 package party.orlyk.outages.core.api
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import party.orlyk.outages.core.model.ScheduleVersion
@@ -30,9 +31,22 @@ data class ScheduleResponse(
     val days: List<ScheduleVersion>,
 )
 
+/** Why a source could not be read. */
+@Serializable
+enum class SourceErrorKind {
+    /** It gave no usable answer: it is down, blocks the server or limits its requests. */
+    @SerialName("unreachable")
+    UNREACHABLE,
+
+    /** It answered with a document that the server does not understand. */
+    @SerialName("format")
+    FORMAT,
+}
+
 /**
- * The fetch status of one source: when it last succeeded, and the message and time of its last failure.
- * Each field is null while the corresponding event has not happened.
+ * The fetch status of one source: when it last succeeded, and the message, time and kind of its last failure.
+ * Each field is null while the corresponding event has not happened. [lastErrorKind] is also null for a failure
+ * recorded by a server that did not keep kinds.
  */
 @Serializable
 data class SourceHealth(
@@ -40,6 +54,7 @@ data class SourceHealth(
     val lastSuccess: Instant?,
     val lastError: String?,
     val lastErrorAt: Instant?,
+    val lastErrorKind: SourceErrorKind? = null,
 )
 
 /** The server's health report; [push] names the active sender, "fcm" or "logging". */

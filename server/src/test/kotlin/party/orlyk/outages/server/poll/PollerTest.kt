@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.io.TempDir
 import party.orlyk.outages.core.api.PushPayload
 import party.orlyk.outages.core.api.PushType
+import party.orlyk.outages.core.api.SourceErrorKind
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.Capability
@@ -663,6 +664,7 @@ class PollerTest {
             assertEquals("boom", failure.message)
             val health = store.health("loe")
             assertEquals("boom", health.lastError)
+            assertEquals(SourceErrorKind.UNREACHABLE, health.lastErrorKind)
             assertEquals(clock.current, health.lastErrorAt)
             assertEquals(listOf(original), store.currentDays("loe", today))
         }
@@ -678,6 +680,7 @@ class PollerTest {
 
             assertEquals("unknown line; missing groups: 6.2", failure.message)
             assertEquals("unknown line; missing groups: 6.2", store.health("loe").lastError)
+            assertEquals(SourceErrorKind.FORMAT, store.health("loe").lastErrorKind)
             assertNull(store.health("loe").lastSuccess)
         }
 

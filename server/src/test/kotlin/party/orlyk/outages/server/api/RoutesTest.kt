@@ -16,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.api.HealthResponse
 import party.orlyk.outages.core.api.ScheduleResponse
+import party.orlyk.outages.core.api.SourceErrorKind
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.SourceInfo
@@ -153,7 +154,8 @@ class RoutesTest {
     @Test
     fun scheduleOnEmptyDatabaseWithLoeUnreachable() =
         withApi {
-            store.markError("loe", "LOE request to https://api.loe.lviv.ua/api/menu_items/241 failed: Connection refused", now)
+            val message = "LOE request to https://api.loe.lviv.ua/api/menu_items/241 failed: Connection refused"
+            store.markError("loe", SourceErrorKind.UNREACHABLE, message, now)
 
             val response = client.get("/v1/sources/loe/schedule")
 
@@ -228,7 +230,7 @@ class RoutesTest {
     @Test
     fun healthFailsWhenSourceNeverSucceeded() =
         withApi {
-            store.markError("loe", "LOE answered HTTP 500", now - 1.minutes)
+            store.markError("loe", SourceErrorKind.UNREACHABLE, "LOE answered HTTP 500", now - 1.minutes)
 
             val response = client.get("/health")
 

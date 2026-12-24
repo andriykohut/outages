@@ -12,6 +12,7 @@ import kotlinx.datetime.toKotlinLocalDateTime
 import org.slf4j.LoggerFactory
 import party.orlyk.outages.core.api.PushPayload
 import party.orlyk.outages.core.api.PushType
+import party.orlyk.outages.core.api.SourceErrorKind
 import party.orlyk.outages.core.api.topicFor
 import party.orlyk.outages.core.diff.diff
 import party.orlyk.outages.core.model.Kyiv
@@ -78,7 +79,7 @@ class Poller(
             try {
                 source.fetchCurrent()
             } catch (e: SourceFetchException) {
-                recordError(e)
+                recordError(SourceErrorKind.UNREACHABLE, e)
                 throw e
             }
         val stored = current.versions.mapNotNull { record(it) }
@@ -91,7 +92,7 @@ class Poller(
             answersThatWentBack.keys.retainAll(current.versions.mapTo(mutableSetOf()) { it.date })
             store.markSuccess(sourceId, clock.now())
         } else {
-            recordError(failure)
+            recordError(SourceErrorKind.FORMAT, failure)
         }
         stored.forEach { pushChanges(it) }
         if (failure != null) throw failure
@@ -129,8 +130,11 @@ class Poller(
             stored != null
         }
 
-    private fun recordError(e: Exception) {
-        store.markError(sourceId, e.message.orEmpty(), clock.now())
+    private fun recordError(
+        kind: SourceErrorKind,
+        e: Exception,
+    ) {
+        store.markError(sourceId, kind, e.message.orEmpty(), clock.now())
     }
 
     /** Fetches [archive] and returns its versions dated within the last [RETENTION_DAYS] days, which pruning keeps. */
