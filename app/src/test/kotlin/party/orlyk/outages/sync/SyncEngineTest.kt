@@ -428,5 +428,32 @@ class SyncEngineTest {
             engine.refresh()
 
             assertEquals(true, homeDays().todayEmergency)
+            assertEquals(start, store.sync("loe").checkedAt)
+        }
+
+    @Test
+    fun timesStoredWhileTheClockWasAheadDoNotBlockADirectReading() =
+        runTest {
+            addHome()
+            store.updateSync("loe") { it.copy(serverFreshAt = start + 5.hours, loeAttemptAt = start + 5.hours) }
+            loeReturns(todayVersion)
+
+            engine.refresh()
+
+            assertEquals(1, loe.calls)
+            assertEquals(HOME_TODAY, homeDays().today)
+        }
+
+    @Test
+    fun daysOfAnotherSourceInAServerAnswerAreIgnored() =
+        runTest {
+            addHome()
+            val kyiv = version(today, published, "3.1" to WORK_TODAY, sourceId = "dtek-kem")
+            serverBody = scheduleBody(start, todayVersion, kyiv)
+
+            val result = engine.refresh()
+
+            assertEquals(setOf("loe"), result.changes.map { it.schedule.sourceId }.toSet())
+            assertEquals(HOME_TODAY, homeDays().today)
         }
 }

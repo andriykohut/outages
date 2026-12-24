@@ -21,6 +21,7 @@ import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.sync.PushAvailability
 import java.io.IOException
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
@@ -102,7 +103,9 @@ class TopicSync(
     private suspend fun isDue(): Boolean {
         val stored = state.data.first()
         val lastFullSync = stored[LastFullSyncMillis]?.let(Instant::fromEpochMilliseconds)
-        return desired() != stored[Topics].orEmpty() || lastFullSync == null || clock.now() - lastFullSync >= ResubscribeAfter
+        // A time later than now was recorded while the device's clock was ahead, and does not count.
+        val recentlySynced = lastFullSync != null && clock.now() - lastFullSync in Duration.ZERO..<ResubscribeAfter
+        return desired() != stored[Topics].orEmpty() || !recentlySynced
     }
 
     private suspend fun syncAll() {

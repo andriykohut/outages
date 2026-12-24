@@ -206,6 +206,20 @@ class TopicSyncTest {
         }
 
     @Test
+    fun aSyncRecordedWhileTheClockWasAheadDoesNotDelayTheNext() =
+        runTest {
+            addPlace("3.1")
+            val topicSync = topicSync()
+            clock.now = start + 240.hours
+            topicSync.sync()
+
+            clock.now = start
+            topicSync.syncIfDue()
+
+            assertEquals(listOf("loe-3.1", "loe-3.1"), subscriber.subscribeCalls)
+        }
+
+    @Test
     fun syncIfDueFollowsPlaceChanges() =
         runTest {
             addPlace("3.1")

@@ -14,6 +14,7 @@ import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -81,12 +82,12 @@ class SyncEngine(
             val lastRead = store.sync(sourceId).checkedAt?.takeIf { it <= now }
             val readAt = response.checkedAt
             if (lastRead == null || (readAt != null && readAt >= lastRead)) {
-                changes += store.applyVersions(response.days)
+                changes += store.applyVersions(response.days.filter { it.sourceId == sourceId })
             }
-            val fresh = response.checkedAt?.let { now - it <= FreshWindow } == true
+            val fresh = readAt?.let { now - it <= FreshWindow } == true
             store.updateSync(sourceId) {
                 it.copy(
-                    checkedAt = listOfNotNull(it.checkedAt, response.checkedAt).maxOrNull(),
+                    checkedAt = listOfNotNull(lastRead, readAt).maxOrNull(),
                     serverFreshAt = if (fresh) now else it.serverFreshAt,
                 )
             }
@@ -103,8 +104,8 @@ class SyncEngine(
     ): Boolean {
         val reader = readers.reader(sourceId) ?: return false
         val sync = store.sync(sourceId)
-        if (sync.serverFreshAt?.let { now - it < ServerQuiet } == true) return false
-        if (sync.loeAttemptAt?.let { now - it < AttemptInterval } == true) return false
+        if (sync.serverFreshAt.isWithin(ServerQuiet, now)) return false
+        if (sync.loeAttemptAt.isWithin(AttemptInterval, now)) return false
         // Recorded before the request, so a failed or cancelled attempt still counts against the limit.
         store.updateSync(sourceId) { it.copy(loeAttemptAt = now) }
         val result =
@@ -120,6 +121,15 @@ class SyncEngine(
         store.updateSync(sourceId) { it.copy(checkedAt = now) }
         return true
     }
+
+    /**
+     * Whether this is less than [window] before [now]. A time later than [now] is not: it was stored while the device's
+     * clock was ahead.
+     */
+    private fun Instant?.isWithin(
+        window: Duration,
+        now: Instant,
+    ): Boolean = this != null && now - this in Duration.ZERO..<window
 
     private companion object {
         const val Tag = "SyncEngine"
