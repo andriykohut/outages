@@ -71,7 +71,7 @@ The app's privacy policy is in [PRIVACY.md](PRIVACY.md). In short:
 
 - No accounts and no sign-in.
 - No analytics, tracking or ads.
-- Pushes go only to topics, one per outage group (for example `loe-3.1`). The app will subscribe to the topics of the groups you choose; the server sends each change to a topic, holds no device tokens and does not know who is subscribed. Delivery goes through Google's Firebase Cloud Messaging.
+- Pushes go only to topics, one per outage group (for example `loe-3.1`). The app subscribes to the topics of the groups you choose; the server sends each change to a topic, holds no device tokens and does not know who is subscribed. Delivery goes through Google's Firebase Cloud Messaging.
 - The server stores the published schedules and the fetch status of each source, nothing about the people who use it.
 
 ## Licence
