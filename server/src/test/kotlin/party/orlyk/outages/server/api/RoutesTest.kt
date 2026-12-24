@@ -69,6 +69,8 @@ class RoutesTest {
         block()
     }
 
+    private val twoSources = listOf(FakeScheduleSource(), FakeScheduleSource(LoeSource.INFO.copy(id = "other")))
+
     private suspend fun HttpResponse.health() = ApiJson.json.decodeFromString(HealthResponse.serializer(), bodyAsText())
 
     @Test
@@ -216,15 +218,24 @@ class RoutesTest {
         }
 
     @Test
-    fun healthFailsWhenOneOfTwoSourcesIsStale() =
-        withApi(listOf(FakeScheduleSource(), FakeScheduleSource(LoeSource.INFO.copy(id = "other")))) {
+    fun healthOkWhenOneOfTwoSourcesIsStale() =
+        withApi(twoSources) {
             store.markSuccess("loe", now - 5.minutes)
             store.markSuccess("other", now - 40.minutes)
 
             val response = client.get("/health")
 
-            assertEquals(HttpStatusCode.ServiceUnavailable, response.status)
+            assertEquals(HttpStatusCode.OK, response.status)
             assertEquals(listOf("loe", "other"), response.health().sources.map { it.id })
+        }
+
+    @Test
+    fun healthFailsWhenEverySourceIsStale() =
+        withApi(twoSources) {
+            store.markSuccess("loe", now - 40.minutes)
+            store.markSuccess("other", now - 40.minutes)
+
+            assertEquals(HttpStatusCode.ServiceUnavailable, client.get("/health").status)
         }
 
     @Test
@@ -238,5 +249,38 @@ class RoutesTest {
             val health = response.health().sources.single()
             assertNull(health.lastSuccess)
             assertEquals("LOE answered HTTP 500", health.lastError)
+        }
+
+    @Test
+    fun metricsOfEverySource() =
+        withApi(twoSources) {
+            store.markSuccess("loe", now - 5.minutes)
+            store.markSuccess("other", now - 40.minutes)
+            store.markError("other", SourceErrorKind.FORMAT, "unknown line", now - 2.minutes)
+
+            val response = client.get("/metrics")
+
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals("text/plain; version=0.0.4; charset=utf-8", response.headers[HttpHeaders.ContentType])
+            assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+            assertEquals(
+                listOf(
+                    "outages_source_last_success_timestamp_seconds{source=\"loe\",operator=\"Львівобленерго\"} 1797414900",
+                    "outages_source_last_success_timestamp_seconds{source=\"other\",operator=\"Львівобленерго\"} 1797412800",
+                    "outages_source_last_poll_info{source=\"loe\",result=\"ok\"} 1",
+                    "outages_source_last_poll_info{source=\"other\",result=\"format\"} 1",
+                ),
+                response.bodyAsText().lines().filter { it.isNotEmpty() && !it.startsWith("#") },
+            )
+        }
+
+    @Test
+    fun metricsCountFromTheStartForASourceNeverRead() =
+        withApi {
+            assertContains(client.get("/metrics").bodyAsText(), "} 1797415200\n")
+
+            now += 40.minutes
+
+            assertContains(client.get("/metrics").bodyAsText(), "} 1797415200\n")
         }
 }

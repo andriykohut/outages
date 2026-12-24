@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts the server image with an empty database and every operator unreachable, checks that it serves /v1/sources,
-# an empty schedule for loe and cek and 404 for an unknown source, and that the container uses at most 100 MiB after
-# 30 seconds, then removes the container. Exits non-zero, printing the server's log, on any failure.
+# an empty schedule for loe and cek, 404 for an unknown source and /metrics with every source, and that the container
+# uses at most 100 MiB after 30 seconds, then removes the container. Exits non-zero, printing the server's log, on any
+# failure.
 #
 # Usage: server/scripts/smoke.sh <image>
 set -euo pipefail
@@ -78,6 +79,17 @@ echo "OK: /v1/sources/cek/schedule answers 200 with no days"
 
 expect_status /v1/sources/x/schedule 404
 echo "OK: /v1/sources/x/schedule answers 404"
+
+expect_status /metrics 200
+for id in $ids; do
+  for metric in outages_source_last_success_timestamp_seconds outages_source_last_poll_info; do
+    if [ "$(grep -c "^$metric{source=\"$id\"," "$body")" != 1 ]; then
+      echo "FAIL: /metrics does not have one $metric for $id: $(cat "$body")" >&2
+      exit 1
+    fi
+  done
+done
+echo "OK: /metrics answers 200 with every source"
 
 sleep 30
 if [ "$(docker inspect --format '{{.State.Running}}' "$container")" != true ]; then
