@@ -16,7 +16,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.source.SourceInfo
+import party.orlyk.outages.core.source.cherkasy.CherkasySource
 import party.orlyk.outages.core.source.loe.LoeSource
+import party.orlyk.outages.core.source.prykarpattia.PrykarpattiaSource
+import party.orlyk.outages.core.source.rivne.RivneSource
 import party.orlyk.outages.core.source.yasno.YasnoSource
 
 /**
@@ -58,7 +61,10 @@ class SourceList(
 
     companion object {
         /** The sources the app knows without the server: the ones it can also read itself. */
-        val BuiltIn: List<SourceInfo> = listOf(LoeSource.INFO) + YasnoSource.OPERATORS.map { it.info }
+        val BuiltIn: List<SourceInfo> =
+            listOf(LoeSource.INFO) +
+                YasnoSource.OPERATORS.map { it.info } +
+                listOf(CherkasySource.INFO, RivneSource.INFO, PrykarpattiaSource.INFO)
 
         private val Key = stringPreferencesKey("sources")
         private val Serializer = ListSerializer(SourceInfo.serializer())

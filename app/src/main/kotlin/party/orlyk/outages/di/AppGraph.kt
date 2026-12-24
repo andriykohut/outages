@@ -37,8 +37,11 @@ import kotlinx.datetime.TimeZone
 import party.orlyk.outages.BuildConfig
 import party.orlyk.outages.alarm.AlarmScheduler
 import party.orlyk.outages.alarm.AlarmState
+import party.orlyk.outages.core.source.cherkasy.CherkasySource
 import party.orlyk.outages.core.source.loe.LoeClient
 import party.orlyk.outages.core.source.loe.LoeSource
+import party.orlyk.outages.core.source.prykarpattia.PrykarpattiaSource
+import party.orlyk.outages.core.source.rivne.RivneSource
 import party.orlyk.outages.core.source.yasno.YasnoClient
 import party.orlyk.outages.core.source.yasno.YasnoSource
 import party.orlyk.outages.data.ChangeDispatcher
@@ -190,8 +193,13 @@ interface AppGraph : ViewModelGraph {
     fun fallbackReaders(
         loe: LoeSource,
         yasno: YasnoClient,
+        http: HttpClient,
+        @Named("userAgent") userAgent: String,
+        clock: Clock,
     ): FallbackReaders {
-        val readers = (listOf(loe) + YasnoSource.OPERATORS.map { YasnoSource(yasno, it) }).associateBy { it.info.id }
+        val oblenergos =
+            listOf(CherkasySource(http, userAgent, clock), RivneSource(http, userAgent), PrykarpattiaSource(http, userAgent))
+        val readers = (listOf(loe) + YasnoSource.OPERATORS.map { YasnoSource(yasno, it) } + oblenergos).associateBy { it.info.id }
         return FallbackReaders { readers[it] }
     }
 
