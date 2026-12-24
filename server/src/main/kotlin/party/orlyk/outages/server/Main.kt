@@ -15,8 +15,11 @@ import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import party.orlyk.outages.core.source.ArchiveSource
 import party.orlyk.outages.core.source.ScheduleSource
+import party.orlyk.outages.core.source.cherkasy.CherkasySource
 import party.orlyk.outages.core.source.loe.LoeClient
 import party.orlyk.outages.core.source.loe.LoeSource
+import party.orlyk.outages.core.source.prykarpattia.PrykarpattiaSource
+import party.orlyk.outages.core.source.rivne.RivneSource
 import party.orlyk.outages.core.source.yasno.YasnoClient
 import party.orlyk.outages.core.source.yasno.YasnoSource
 import party.orlyk.outages.server.api.module
@@ -46,10 +49,13 @@ private const val REQUEST_TIMEOUT_MILLIS = 90_000L
 
 private val YASNO_POLL_INTERVAL = 3.minutes
 
+/** For the operators that are read from their own sites, which are smaller than LOE's and YASNO's APIs. */
+private val OBLENERGO_POLL_INTERVAL = 5.minutes
+
 /**
- * Runs the server until the process is stopped: polls LOE and YASNO's operators in the background, each on its
- * own loop, and serves the HTTP API on the configured port, with settings from the environment (see
- * [Config.fromEnv]).
+ * Runs the server until the process is stopped: polls LOE, YASNO's operators and the operators of Cherkasy, Rivne
+ * and Ivano-Frankivsk regions in the background, each on its own loop, and serves the HTTP API on the configured
+ * port, with settings from the environment (see [Config.fromEnv]).
  *
  * Exits with status 1 when the configuration is invalid, when a service-account file is present but unusable (the
  * server never falls back to logging pushes silently, because that would hide a broken production setup), or when
@@ -78,6 +84,12 @@ fun main() {
     // One client for all of YASNO's operators: it sends their requests one at a time.
     val yasnoClient = YasnoClient(http, config.userAgent)
     val yasno = YasnoSource.OPERATORS.map { YasnoSource(yasnoClient, it) }
+    val oblenergos =
+        listOf(
+            CherkasySource(http, config.userAgent, clock),
+            RivneSource(http, config.userAgent),
+            PrykarpattiaSource(http, config.userAgent),
+        )
 
     fun pollLoop(
         source: ScheduleSource,
@@ -85,7 +97,10 @@ fun main() {
         interval: Duration,
     ) = PollLoop(Poller(source, store, push, clock), archive, store, clock, interval)
 
-    val loops = listOf(pollLoop(loe, loe, config.pollInterval)) + yasno.map { pollLoop(it, null, YASNO_POLL_INTERVAL) }
+    val loops =
+        listOf(pollLoop(loe, loe, config.pollInterval)) +
+            yasno.map { pollLoop(it, null, YASNO_POLL_INTERVAL) } +
+            oblenergos.map { pollLoop(it, null, OBLENERGO_POLL_INTERVAL) }
     // The store is blocking JDBC, so the loops run on the IO dispatcher.
     val polling = SupervisorJob()
     val pollScope = CoroutineScope(polling + Dispatchers.IO)
@@ -93,7 +108,7 @@ fun main() {
 
     val server =
         embeddedServer(ServerCIO, port = config.port, host = "0.0.0.0") {
-            module(store, listOf(loe) + yasno, push.mode, clock)
+            module(store, listOf(loe) + yasno + oblenergos, push.mode, clock)
         }
     server.monitor.subscribe(ApplicationStopped) {
         log.info("Shutting down")
@@ -110,9 +125,9 @@ fun main() {
 }
 
 /**
- * Configures the one HTTP client the server uses for LOE, YASNO and FCM. All read status codes themselves, so
- * it keeps the default of not throwing on non-2xx answers. It asks for gzip or deflate responses and decodes
- * them before the caller reads the body, so the byte caps of [LoeClient] and [YasnoClient] count decoded bytes.
+ * Configures the one HTTP client the server uses for all operators and FCM. Its users read status codes themselves,
+ * so it keeps the default of not throwing on non-2xx answers. It asks for gzip or deflate responses and decodes
+ * them before the caller reads the body, so the byte caps of the sources count decoded bytes.
  */
 internal fun HttpClientConfig<*>.configureOutboundClient() {
     // The timeouts stop a response that trickles in from stalling a poll for good.

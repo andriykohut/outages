@@ -3,7 +3,7 @@ package party.orlyk.outages.server
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
-/** The server's settings: where to listen and store data, how to reach FCM and how to behave towards LOE and YASNO. */
+/** The server's settings: where to listen and store data, how to reach FCM and how to behave towards the operators. */
 data class Config(
     val port: Int,
     val dbPath: String,
@@ -19,8 +19,8 @@ data class Config(
          * - `FCM_SERVICE_ACCOUNT` (`/run/secrets/fcm-service-account.json`), the Firebase key file;
          * - `POLL_INTERVAL_SECONDS` (120), the time between polls of LOE, at least 60 so that no
          *   configuration polls LOE more than once a minute;
-         * - `USER_AGENT` (`outages-server/0.1 (+https://github.com/andriykohut/outages)`), sent with every request to LOE
-         *   and YASNO.
+         * - `USER_AGENT` (`outages-server/0.1 (+https://github.com/andriykohut/outages)`), sent with every request to an
+         *   operator.
          *
          * @throws IllegalArgumentException if `PORT` is not a whole number from 1 to 65535 or
          * `POLL_INTERVAL_SECONDS` is not a whole number of at least 60. The message names the variable.

@@ -49,6 +49,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
@@ -106,7 +107,8 @@ class AppGraphTest {
     @Test
     fun everyBuiltInSourceHasAFallbackReader() {
         val http = graph.httpClient
-        val readers = graph.fallbackReaders(graph.loeSource(http, "agent"), graph.yasnoClient(http, "agent"))
+        val readers =
+            graph.fallbackReaders(graph.loeSource(http, "agent"), graph.yasnoClient(http, "agent"), http, "agent", Clock.System)
 
         assertEquals(SourceList.BuiltIn.map { it.id }, SourceList.BuiltIn.map { readers.reader(it.id)?.info?.id })
         assertNull(readers.reader("new-region"))

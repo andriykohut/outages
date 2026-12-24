@@ -322,6 +322,31 @@ class PollerTest {
             assertEquals(corrected.copy(publishedAt = raised(2)), store.latest("loe", today))
         }
 
+    /** Some operators' updates list only the hours still to come. */
+    @Test
+    fun anUpdateWithoutThePastHoursIsPushedWithTheHoursBefore() =
+        runTest {
+            val lastHours = TimeRange(1320, 1440)
+            val morning = listOf(TimeRange(600, 840), TimeRange(960, 1200))
+            val morningAndNight = listOf(TimeRange(600, 840), lastHours)
+            val first = scheduleVersion(today, at(16, 9, 15), "1.1" to morning, "2.1" to morningAndNight)
+            val update = scheduleVersion(today, at(16, 11, 55), "1.1" to emptyList(), "2.1" to listOf(lastHours))
+            pollLive(first)
+            push.sent.clear()
+
+            pollLive(update)
+
+            fun change(
+                group: String,
+                ranges: List<TimeRange>,
+                previous: List<TimeRange>,
+            ) = "loe-$group" to PushPayload(PushType.SCHEDULE_CHANGED, "loe", group, today, update.publishedAt, ranges, previous)
+            assertEquals(
+                listOf(change("1.1", emptyList(), morning), change("2.1", listOf(lastHours), morningAndNight)),
+                push.sent,
+            )
+        }
+
     /** [version] with every group under emergency instead of its hours, published at [publishedAt]. */
     private fun emergencyInsteadOf(
         version: ScheduleVersion,

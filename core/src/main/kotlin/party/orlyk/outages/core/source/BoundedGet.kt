@@ -13,7 +13,7 @@ import kotlinx.io.readByteArray
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Requests [url] as JSON with [userAgent] and returns the body of a 2xx answer, read through a cap
+ * Requests [url] as [accept] with [userAgent] and returns the body of a 2xx answer, read through a cap
  * of [maxBytes], which counts decoded bytes when this client decodes compressed responses.
  * [provider] names the source in exception messages.
  *
@@ -30,11 +30,12 @@ internal suspend fun HttpClient.getBounded(
     userAgent: String,
     maxBytes: Long,
     notFound: (String) -> SourceFetchException = ::SourceFetchException,
+    accept: ContentType = ContentType.Application.Json,
 ): String {
     try {
         return prepareGet(url) {
             header(HttpHeaders.UserAgent, userAgent)
-            accept(ContentType.Application.Json)
+            accept(accept)
         }.execute { response ->
             val status = response.status
             val answered = "$provider answered HTTP ${status.value} for $url"
