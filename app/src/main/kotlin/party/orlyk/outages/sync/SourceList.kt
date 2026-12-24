@@ -21,6 +21,7 @@ import party.orlyk.outages.core.source.khmelnytskyi.KhmelnytskyiSource
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.core.source.prykarpattia.PrykarpattiaSource
 import party.orlyk.outages.core.source.rivne.RivneSource
+import party.orlyk.outages.core.source.volyn.VolynSource
 import party.orlyk.outages.core.source.yasno.YasnoSource
 
 /**
@@ -65,7 +66,7 @@ class SourceList(
         val BuiltIn: List<SourceInfo> =
             listOf(LoeSource.INFO) +
                 YasnoSource.OPERATORS.map { it.info } +
-                listOf(CherkasySource.INFO, RivneSource.INFO, PrykarpattiaSource.INFO, KhmelnytskyiSource.INFO)
+                listOf(CherkasySource.INFO, RivneSource.INFO, PrykarpattiaSource.INFO, KhmelnytskyiSource.INFO, VolynSource.INFO)
 
         private val Key = stringPreferencesKey("sources")
         private val Serializer = ListSerializer(SourceInfo.serializer())
