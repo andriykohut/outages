@@ -38,8 +38,11 @@ class PrykarpattiaScheduleParserTest {
         return days.mapValues { Json.parseToJsonElement("[${it.value}]").jsonArray }
     }
 
-    private fun parse(vararg changed: Pair<String, String>): List<ScheduleVersion> =
-        PrykarpattiaScheduleParser.parse(PrykarpattiaSource.INFO, answers(*changed))
+    private fun parse(vararg changed: Pair<String, String>): List<ScheduleVersion> {
+        val result = PrykarpattiaScheduleParser.parse(PrykarpattiaSource.INFO, answers(*changed))
+        assertEquals(emptyList(), result.parseFailures)
+        return result.versions
+    }
 
     private fun assertRejected(
         days: String,
@@ -47,6 +50,18 @@ class PrykarpattiaScheduleParserTest {
     ) {
         val failure = assertFailsWith<ScheduleParseException>("$days was accepted") { parse("2.1" to days) }
         assertTrue(expectedInMessage in failure.message.orEmpty(), "message was: ${failure.message}")
+    }
+
+    /** Asserts that [day], the answer for 2.1 after a day without outages, is one failure and leaves that other day. */
+    private fun assertDayRejected(
+        day: String,
+        expectedInMessage: String,
+    ) {
+        val result = PrykarpattiaScheduleParser.parse(PrykarpattiaSource.INFO, answers("2.1" to "${day("2.1")},$day"))
+        assertEquals(listOf(LocalDate(2026, 12, 17)), result.versions.map { it.date }, day)
+        assertEquals(12, result.versions[0].groups.size)
+        val message = result.parseFailures.single().message
+        assertTrue(expectedInMessage in message.orEmpty(), "message was: $message")
     }
 
     @Test
@@ -98,16 +113,31 @@ class PrykarpattiaScheduleParserTest {
     }
 
     @Test
-    fun otherDocumentsAreRejected() {
-        assertRejected(day("2.2"), "2.1")
-        assertRejected(day("2.1", queues = """{"2.1":[],"2.2":[]}"""), "2.1")
-        assertRejected(day("2.1", queues = """{}"""), "2.1")
-        assertRejected(day("2.1", ranges = range("10:00", "12:00", status = 2)), "status 2")
-        assertRejected(day("2.1", date = "2026-12-17"), "2026-12-17")
-        assertRejected(day("2.1", date = "31.11.2026"), "31.11.2026")
-        assertRejected(day("2.1", approved = "09:39"), "09:39")
-        assertRejected(day("2.1", ranges = range("10", "12:00")), "2.1")
-        assertRejected(day("2.1", ranges = range("12:00", "10:00")), "2.1")
+    fun aDayInAnotherFormatIsRejectedAlone() {
+        assertDayRejected(day("2.2", tomorrow), "2.1")
+        assertDayRejected(day("2.1", tomorrow, queues = """{"2.1":[],"2.2":[]}"""), "2.1")
+        assertDayRejected(day("2.1", tomorrow, queues = "{}"), "2.1")
+        assertDayRejected(day("2.1", tomorrow, ranges = range("10:00", "12:00", status = 2)), "status 2")
+        assertDayRejected(day("2.1", "2026-12-18"), "2026-12-18")
+        assertDayRejected(day("2.1", "31.12.206"), "31.12.206")
+        assertDayRejected(day("2.1", tomorrow, approved = "09:39"), "09:39")
+        assertDayRejected(day("2.1", tomorrow, ranges = range("10", "12:00")), "2.1")
+        assertDayRejected(day("2.1", tomorrow, ranges = range("12:00", "10:00")), "2.1")
+    }
+
+    @Test
+    fun aDayThatOneGroupBreaksIsRejectedForAllGroups() {
+        val both = SIX_QUEUES.map { it to "${day(it)},${day(it, tomorrow)}" }.toMap()
+        val broken = "${day("2.1")},${day("2.1", tomorrow, ranges = range("10:00", "12:00", status = 2))}"
+
+        val result = PrykarpattiaScheduleParser.parse(PrykarpattiaSource.INFO, answers(*(both + ("2.1" to broken)).toList().toTypedArray()))
+
+        assertEquals(listOf(LocalDate(2026, 12, 17)), result.versions.map { it.date })
+        assertEquals(1, result.parseFailures.size)
+    }
+
+    @Test
+    fun otherAnswersAreRejected() {
         assertRejected("${day("2.1")},${day("2.1")}", "17.12.2026")
         assertRejected("""{"message":"moved"}""", "2.1")
     }

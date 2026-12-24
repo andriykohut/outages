@@ -113,7 +113,7 @@ class CherkasySourceTest {
             val pages =
                 mapOf(
                     LIST to list(entry("Графік погодинних відключень (ГПВ) на 1 січня", "new-year", "2026-12-31T21:40:00")),
-                    "new-year" to resource("post-18-first.json"),
+                    "new-year" to resource("post-18-first.json").replace("18 грудня", "1 січня"),
                 )
 
             val current = source(pages, now = "2026-12-31T20:00:00Z").fetchCurrent()
@@ -137,6 +137,36 @@ class CherkasySourceTest {
                         .orEmpty(),
             )
         }
+
+    @Test
+    fun aNewerScheduleWithoutADayWeCanReadIsAParseFailure() {
+        for (day in listOf("17 груня", "17.12.2026", "17 та 18 грудня", "16 грудня")) {
+            val title = "Оновлено графік погодинних відключень (ГПВ) на $day"
+
+            val current = runBlocking { source(samplesWith(entry(title, "x", "2026-12-17T22:08:00"))).fetchCurrent() }
+
+            assertEquals(listOf(LocalDate(2026, 12, 17), LocalDate(2026, 12, 18)), current.versions.map { it.date }, day)
+            assertTrue(
+                title in
+                    current.parseFailures
+                        .single()
+                        .message
+                        .orEmpty(),
+                day,
+            )
+        }
+    }
+
+    @Test
+    fun aScheduleWithoutADayIsNoFailureOnceItIsOutOfDate() {
+        val title = "Графік погодинних відключень (ГПВ) на 17 груня"
+
+        val replaced = runBlocking { source(samplesWith(entry(title, "x", "2026-12-17T10:00:00"))).fetchCurrent() }
+        val daysAgo = runBlocking { source(samples + (LIST to list(entry(title, "x", "2026-12-14T10:00:00")))).fetchCurrent() }
+
+        assertEquals(emptyList(), replaced.parseFailures)
+        assertEquals(emptyList(), daysAgo.parseFailures)
+    }
 
     @Test
     fun aPostThatDoesNotParseIsAParseFailureForItsDayOnly() =
@@ -191,6 +221,12 @@ class CherkasySourceTest {
             assertFailsWith<SourceFetchException>(body) { runBlocking { source(samples + (LIST to body)).fetchCurrent() } }
             assertFailsWith<SourceFetchException>(body) { runBlocking { source(samples + (UPDATE_17 to body)).fetchCurrent() } }
         }
+    }
+
+    /** The site always has older posts. */
+    @Test
+    fun anEmptyListIsAFetchError() {
+        assertFailsWith<SourceFetchException> { runBlocking { source(samples + (LIST to list())).fetchCurrent() } }
     }
 
     @Test

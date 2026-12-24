@@ -3,6 +3,7 @@ package party.orlyk.outages.core.source.rivne
 import kotlinx.datetime.LocalDateTime
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.SPAN
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.SourceInfo
@@ -32,14 +33,16 @@ internal object RivneScheduleParser {
      * Parses [page] into one version for each row of the table. A group that waits for its schedule is left out, so a
      * date for which all of them wait is a version without groups.
      *
+     * A row is a parse failure of its own, beside the versions of the others, if it does not have a date and a cell for
+     * every group, or a cell is neither of the above or blank in a row without any hours.
+     *
      * @throws ScheduleParseException if there is no such table, its groups are not exactly those of [info] in order,
-     * a row is not a new date with a cell for every group, a cell is neither of the above or blank in a row without
-     * any hours, or the page does not name one time of its update.
+     * it has no rows or two for one date, or the page does not name one time of its update.
      */
     fun parse(
         info: SourceInfo,
         page: String,
-    ): List<ScheduleVersion> {
+    ): CurrentResult {
         val rows = rows(page)
         val header = rows.indexOfFirst { it.first() == listOf(GROUPS_ROW) }
         if (header < 0) fail("no row of groups in the table")
@@ -54,7 +57,17 @@ internal object RivneScheduleParser {
         if (days.isEmpty()) fail("no days in the table")
         val dates = days.map { it.first().joinToString(" ") }
         if (dates.distinct() != dates) fail("a date has two rows: ${dates.joinToString()}")
-        return days.zip(dates) { row, date -> version(info, publishedAt, date, row.drop(1)) }
+
+        val versions = mutableListOf<ScheduleVersion>()
+        val failures = mutableListOf<ScheduleParseException>()
+        for ((date, row) in dates.zip(days)) {
+            try {
+                versions += version(info, publishedAt, date, row.drop(1))
+            } catch (e: ScheduleParseException) {
+                failures += e
+            }
+        }
+        return CurrentResult(versions, failures)
     }
 
     /** The table's rows as the text lines of each cell, without rows that have no cells. */

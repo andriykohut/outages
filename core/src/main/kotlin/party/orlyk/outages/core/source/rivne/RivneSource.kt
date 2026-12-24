@@ -12,7 +12,8 @@ import party.orlyk.outages.core.source.getBounded
 
 /**
  * The schedules on the website of Рівнеобленерго: one page with a table for today and, once it is published,
- * tomorrow. Just after midnight the table can still have yesterday. A page that does not parse yields no versions.
+ * tomorrow. Just after midnight the table can still have yesterday. A day that does not parse does not hold back the
+ * others; a page that does not parse yields no versions.
  *
  * The page is read through a 1 MiB cap.
  */
@@ -26,7 +27,7 @@ class RivneSource(
     override suspend fun fetchCurrent(): CurrentResult {
         val page = http.getBounded("Rivneoblenergo", url, userAgent, MAX_BYTES, accept = ContentType.Text.Html)
         return try {
-            CurrentResult(RivneScheduleParser.parse(info, page), emptyList())
+            RivneScheduleParser.parse(info, page)
         } catch (e: ScheduleParseException) {
             CurrentResult(emptyList(), listOf(e))
         }

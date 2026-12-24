@@ -18,6 +18,7 @@ import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceInfo
+import party.orlyk.outages.core.source.cherkasy.CherkasyPostParser.isDayOf
 import party.orlyk.outages.core.source.getBounded
 import party.orlyk.outages.core.source.htmlLines
 import kotlin.time.Clock
@@ -42,11 +43,12 @@ class CherkasySource(
         val versions = mutableListOf<ScheduleVersion>()
         val failures = mutableListOf<ScheduleParseException>()
         try {
-            val posts = get(PostList.serializer(), "main?lang=uk&limit=$NEWEST_POSTS").data.mapNotNull { schedulePost(it) }
+            val posts = newestPosts().mapNotNull { schedulePost(it) }
+            failures += withoutDay(posts, today)
             for (date in listOf(today, today.plus(1, DateTimeUnit.DAY))) {
                 val newest = posts.filter { it.date == date }.maxByOrNull { it.publishedAt } ?: continue
                 try {
-                    versions += read(newest)
+                    versions += read(newest, date)
                 } catch (e: ScheduleParseException) {
                     failures += e
                 }
@@ -57,12 +59,37 @@ class CherkasySource(
         return CurrentResult(versions, failures)
     }
 
-    private suspend fun read(post: SchedulePost): ScheduleVersion {
+    private suspend fun newestPosts(): List<Post> {
+        val posts = get(PostList.serializer(), "main?lang=uk&limit=$NEWEST_POSTS").data
+        // The site always has older posts, so an empty list is a fault and not a time without schedules.
+        if (posts.isEmpty()) throw SourceFetchException("Cherkasyoblenergo answered with an empty list of posts")
+        return posts
+    }
+
+    /**
+     * Returns a failure for each of [posts] that may be a newer schedule for [today] or tomorrow but does not tell its
+     * day. One that is older than the newest post for [today] is out of date.
+     */
+    private fun withoutDay(
+        posts: List<SchedulePost>,
+        today: LocalDate,
+    ): List<ScheduleParseException> {
+        val newestToday = posts.filter { it.date == today }.maxOfOrNull { it.publishedAt }
+        return posts
+            .filter { it.date == null && it.publishedAt.date.plus(MAX_DAYS_AHEAD, DateTimeUnit.DAY) >= today }
+            .filter { newestToday == null || it.publishedAt > newestToday }
+            .map { ScheduleParseException("no day near its publication in the title \"${it.title}\"") }
+    }
+
+    private suspend fun read(
+        post: SchedulePost,
+        date: LocalDate,
+    ): ScheduleVersion {
         // An older post would be out of date, so the newest one is never skipped, even when its title is new to us.
-        val kind = TITLE.matchEntire(post.title) ?: throw ScheduleParseException("${post.date}: unknown title \"${post.title}\"")
-        if (!SLUG.matches(post.slug)) throw ScheduleParseException("${post.date}: not a slug: \"${post.slug}\"")
+        val kind = TITLE.matchEntire(post.title) ?: throw ScheduleParseException("$date: unknown title \"${post.title}\"")
+        if (!SLUG.matches(post.slug)) throw ScheduleParseException("$date: not a slug: \"${post.slug}\"")
         val content = get(PostAnswer.serializer(), "${post.slug}?lang=uk").data.content
-        return CherkasyPostParser.parse(info, post.date, post.publishedAt, isUpdate = kind.groupValues[1] == UPDATE, content)
+        return CherkasyPostParser.parse(info, date, post.publishedAt, isUpdate = kind.groupValues[1] == UPDATE, content)
     }
 
     private suspend fun <T> get(
@@ -99,11 +126,11 @@ class CherkasySource(
         val content: String,
     )
 
-    /** A post about the outages of one [date]. */
+    /** A post about the outages of one [date], which is null if the title of a schedule does not tell it. */
     private class SchedulePost(
         val title: String,
         val slug: String,
-        val date: LocalDate,
+        val date: LocalDate?,
         val publishedAt: LocalDateTime,
     )
 
@@ -119,38 +146,26 @@ class CherkasySource(
         private const val MAX_DAYS_AHEAD = 2
 
         private const val UPDATE = "Оновлено графік"
-        private val MONTHS =
-            listOf(
-                "січня",
-                "лютого",
-                "березня",
-                "квітня",
-                "травня",
-                "червня",
-                "липня",
-                "серпня",
-                "вересня",
-                "жовтня",
-                "листопада",
-                "грудня",
-            )
         private val TOPIC = Regex("погодинних відключень", RegexOption.IGNORE_CASE)
-        private val DAY = Regex("""на (\d{1,2}) (${MONTHS.joinToString("|")})""", RegexOption.IGNORE_CASE)
+        private val DAY_OF_TITLE = Regex("на ${CherkasyPostParser.DAY.pattern}", RegexOption.IGNORE_CASE)
+
+        /** How the title of a schedule starts, but not that of an article about schedules («Графіки погодинних…»). */
+        private val SCHEDULE_START = Regex("^(Графік|$UPDATE) погодинних відключень", RegexOption.IGNORE_CASE)
         private val TITLE = Regex("""(Графік|$UPDATE) погодинних відключень \(ГПВ\) на \d{1,2} \p{L}+""")
         private val SLUG = Regex("[a-z0-9-]+")
         private val json = Json { ignoreUnknownKeys = true }
 
         /**
-         * Returns [post] with its day if it is about the outages of one day, else null. Titles have no year, so the
-         * day is the one with that date at most [MAX_DAYS_AHEAD] days after publication. A post without such a day,
-         * for example because its title has a typo, gives null too.
+         * Returns [post] if it is about the outages of one day or its title starts like that of a schedule, else null.
+         * Titles have no year, so the day is the one with that date at most [MAX_DAYS_AHEAD] days after publication.
          *
          * @throws ScheduleParseException if the publication time of such a post is not one.
          */
         private fun schedulePost(post: Post): SchedulePost? {
             val title = htmlLines(post.title).joinToString(" ")
-            if (TOPIC !in title) return null
-            val (day, month) = DAY.find(title)?.destructured ?: return null
+            val day = if (TOPIC in title) DAY_OF_TITLE.find(title) else null
+            val isSchedule = SCHEDULE_START in title
+            if (day == null && !isSchedule) return null
             val publishedAt =
                 try {
                     LocalDateTime.parse(post.publishedAt)
@@ -160,8 +175,8 @@ class CherkasySource(
             val date =
                 (0..MAX_DAYS_AHEAD)
                     .map { publishedAt.date.plus(it, DateTimeUnit.DAY) }
-                    .firstOrNull { it.day == day.toInt() && MONTHS[it.month.ordinal] == month.lowercase() }
-                    ?: return null
+                    .firstOrNull { day?.isDayOf(it) == true }
+            if (date == null && !isSchedule) return null
             return SchedulePost(title, post.slug, date, publishedAt)
         }
     }

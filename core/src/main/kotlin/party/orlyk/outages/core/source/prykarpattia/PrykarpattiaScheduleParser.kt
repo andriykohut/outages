@@ -1,7 +1,5 @@
 package party.orlyk.outages.core.source.prykarpattia
 
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
@@ -9,6 +7,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.dottedDate
@@ -33,25 +32,36 @@ internal object PrykarpattiaScheduleParser {
      *
      * The API gives each group's day its own times, so a version is published at the latest of them.
      *
-     * @throws ScheduleParseException if an answer has a day that is not in the known format, is for other groups than
-     * the one asked for, or is listed twice, or a range has an unknown status or hours that make no sense.
+     * A date is a parse failure of its own, beside the versions of the others, if it or its times are not in the known
+     * format, or an answer has it for other groups than the one asked for, with an unknown status or with hours that
+     * make no sense.
+     *
+     * @throws ScheduleParseException if an answer is not a list of days or lists a date twice.
      */
     fun parse(
         info: SourceInfo,
         answers: Map<String, JsonArray>,
-    ): List<ScheduleVersion> =
-        answers
-            .flatMap { (group, answer) -> days(group, answer) }
-            .groupBy { it.date }
-            .toSortedMap()
-            .map { (date, days) ->
-                ScheduleVersion(info.id, date, days.maxOf { it.publishedAt }, days.associate { it.group to it.hours })
+    ): CurrentResult {
+        val byDate =
+            answers
+                .flatMap { (group, answer) -> days(group, answer).map { group to it } }
+                .groupBy { (_, day) -> day.eventDate }
+        val versions = mutableListOf<ScheduleVersion>()
+        val failures = mutableListOf<ScheduleParseException>()
+        for ((date, days) in byDate) {
+            try {
+                versions += version(info, date, days)
+            } catch (e: ScheduleParseException) {
+                failures += e
             }
+        }
+        return CurrentResult(versions.sortedBy { it.date }, failures)
+    }
 
     private fun days(
         group: String,
         answer: JsonArray,
-    ): List<GroupDay> {
+    ): List<Day> {
         val days =
             try {
                 json.decodeFromJsonElement(ListSerializer(Day.serializer()), answer)
@@ -60,23 +70,30 @@ internal object PrykarpattiaScheduleParser {
             }
         val dates = days.map { it.eventDate }
         if (dates.distinct() != dates) throw ScheduleParseException("group $group: a date is listed twice: ${dates.joinToString()}")
-        return days.map { groupDay(group, it) }
+        return days
     }
 
-    private fun groupDay(
+    private fun version(
+        info: SourceInfo,
+        date: String,
+        days: List<Pair<String, Day>>,
+    ): ScheduleVersion =
+        ScheduleVersion(
+            sourceId = info.id,
+            date = dottedDate(date),
+            publishedAt = days.flatMap { (_, day) -> listOfNotNull(day.createdAt, day.scheduleApprovedSince) }.maxOf { dottedDateTime(it) },
+            groups = days.associate { (group, day) -> group to hours(group, day) },
+        )
+
+    private fun hours(
         group: String,
         day: Day,
-    ): GroupDay {
+    ): List<TimeRange> {
         val where = "${day.eventDate}, group $group"
         if (day.queues.keys != setOf(group)) throw ScheduleParseException("$where: the answer is for ${day.queues.keys}")
         val ranges = day.queues.getValue(group)
         ranges.firstOrNull { it.status != OUTAGE }?.let { throw ScheduleParseException("$where: unknown status ${it.status}") }
-        return GroupDay(
-            group = group,
-            date = dottedDate(day.eventDate),
-            publishedAt = listOfNotNull(day.createdAt, day.scheduleApprovedSince).maxOf { dottedDateTime(it) },
-            hours = outageHours(ranges.map { it.from to it.to }, where),
-        )
+        return outageHours(ranges.map { it.from to it.to }, where)
     }
 
     @Serializable
@@ -92,12 +109,5 @@ internal object PrykarpattiaScheduleParser {
         val from: String,
         val to: String,
         val status: Int,
-    )
-
-    private class GroupDay(
-        val group: String,
-        val date: LocalDate,
-        val publishedAt: LocalDateTime,
-        val hours: List<TimeRange>,
     )
 }

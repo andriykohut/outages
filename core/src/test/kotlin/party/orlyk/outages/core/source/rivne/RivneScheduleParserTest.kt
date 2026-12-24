@@ -19,7 +19,11 @@ class RivneScheduleParserTest {
         checkNotNull(javaClass.getResourceAsStream("/rivne/$date.html")) { "missing test resource $date" }
             .use { it.readBytes().toString(Charsets.UTF_8) }
 
-    private fun parse(page: String): List<ScheduleVersion> = RivneScheduleParser.parse(RivneSource.INFO, page)
+    private fun parse(page: String): List<ScheduleVersion> {
+        val result = RivneScheduleParser.parse(RivneSource.INFO, page)
+        assertEquals(emptyList(), result.parseFailures)
+        return result.versions
+    }
 
     private fun String.replacing(
         old: String,
@@ -35,6 +39,18 @@ class RivneScheduleParserTest {
     ) {
         val failure = assertFailsWith<ScheduleParseException>("accepted, expected: $expectedInMessage") { parse(page) }
         assertTrue(expectedInMessage in failure.message.orEmpty(), "message was: ${failure.message}")
+    }
+
+    /** Asserts that of the page's two days only the one of [remaining] November is read. */
+    private fun assertDayRejected(
+        page: String,
+        expectedInMessage: String,
+        remaining: Int,
+    ) {
+        val result = RivneScheduleParser.parse(RivneSource.INFO, page)
+        assertEquals(listOf(LocalDate(2026, 11, remaining)), result.versions.map { it.date })
+        val message = result.parseFailures.single().message
+        assertTrue(expectedInMessage in message.orEmpty(), "message was: $message")
     }
 
     @Test
@@ -85,29 +101,30 @@ class RivneScheduleParserTest {
     }
 
     @Test
-    fun aDayOfBlankCellsIsRejected() = assertRejected(page.replace(Regex("""\d\d:\d\d - \d\d:\d\d"""), " "), "26.11.2026")
+    fun aDayOfBlankCellsIsRejected() =
+        assertDayRejected(page.replace(Regex("""\d\d:\d\d - \d\d:\d\d"""), " "), "26.11.2026", remaining = 27)
 
     @Test
-    fun aDayOfBlankAndWaitingCellsIsRejected() = assertRejected(page.replaceFirst("Очікується", ""), "27.11.2026")
+    fun aDayOfBlankAndWaitingCellsIsRejected() = assertDayRejected(page.replaceFirst("Очікується", ""), "27.11.2026", remaining = 26)
 
     @Test
-    fun aCellWithOtherTextIsRejected() = assertRejected(page.replaceFirst("Очікується", "Без змін"), "Без змін")
+    fun aCellWithOtherTextIsRejected() = assertDayRejected(page.replaceFirst("Очікується", "Без змін"), "Без змін", remaining = 26)
 
     @Test
-    fun hoursThatMakeNoSenseAreRejected() = assertRejected(page.replaceFirst("11:00 - 14:00", "14:00 - 11:00"), "1.1")
+    fun hoursThatMakeNoSenseAreRejected() = assertDayRejected(page.replaceFirst("11:00 - 14:00", "14:00 - 11:00"), "1.1", remaining = 27)
 
     @Test
     fun otherGroupsAreRejected() = assertRejected(page.replacing(">6.2<", ">7.1<"), "7.1")
 
     @Test
     fun aRowWithoutACellForEveryGroupIsRejected() =
-        assertRejected(page.replaceFirst(Regex("<td[^>]*><p[^>]*>Очікується</p></td>"), ""), "27.11.2026")
+        assertDayRejected(page.replaceFirst(Regex("<td[^>]*><p[^>]*>Очікується</p></td>"), ""), "27.11.2026", remaining = 26)
 
     @Test
-    fun aDateThatDoesNotExistIsRejected() = assertRejected(page.replacing("27.11.2026", "31.11.2026"), "31.11.2026")
+    fun aDateThatDoesNotExistIsRejected() = assertDayRejected(page.replacing("27.11.2026", "31.11.2026"), "31.11.2026", remaining = 26)
 
     @Test
-    fun aRowWithoutADateIsRejected() = assertRejected(page.replacing("27.11.2026", "Завтра"), "Завтра")
+    fun aRowWithoutADateIsRejected() = assertDayRejected(page.replacing("27.11.2026", "Завтра"), "Завтра", remaining = 26)
 
     @Test
     fun aRepeatedDateIsRejected() = assertRejected(page.replacing("27.11.2026", "26.11.2026"), "26.11.2026")

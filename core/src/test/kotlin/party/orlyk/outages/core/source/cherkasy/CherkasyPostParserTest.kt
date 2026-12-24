@@ -32,23 +32,27 @@ class CherkasyPostParserTest {
     private fun parse(
         content: String,
         isUpdate: Boolean,
+        date: LocalDate = this.date,
+        publishedAt: LocalDateTime = this.publishedAt,
     ): ScheduleVersion = CherkasyPostParser.parse(CherkasySource.INFO, date, publishedAt, isUpdate, content)
 
     private fun assertRejected(
         content: String,
         expectedInMessage: String,
         isUpdate: Boolean = true,
+        publishedAt: LocalDateTime = this.publishedAt,
     ) {
-        val failure = assertFailsWith<ScheduleParseException>("$content was accepted") { parse(content, isUpdate) }
+        val failure =
+            assertFailsWith<ScheduleParseException>("$content was accepted") { parse(content, isUpdate, publishedAt = publishedAt) }
         assertTrue(expectedInMessage in failure.message.orEmpty(), "message was: ${failure.message}")
     }
 
     @Test
     fun firstPostOfADay() {
-        val version = parse(content("post-18-first.json"), isUpdate = false)
+        val version = parse(content("post-18-first.json"), isUpdate = false, date = LocalDate(2026, 12, 18))
 
         assertEquals("cherkasy", version.sourceId)
-        assertEquals(date, version.date)
+        assertEquals(LocalDate(2026, 12, 18), version.date)
         assertEquals(publishedAt, version.publishedAt)
         assertEquals(SIX_QUEUES, version.groups.keys.toList())
         assertEquals(listOf(TimeRange(0, 60), TimeRange(540, 780), TimeRange(900, 1140), TimeRange(1320, 1440)), version.groups["5.2"])
@@ -67,6 +71,26 @@ class CherkasyPostParserTest {
 
     @Test
     fun aFirstPostThatLeavesOutAGroupIsRejected() = assertRejected(content("post-17-update.json"), "1.1", isUpdate = false)
+
+    /** No outage of a day can be over before the day begins. */
+    @Test
+    fun anUpdateBeforeItsDayThatLeavesOutAGroupIsRejected() =
+        assertRejected(content("post-17-update.json"), "1.1", publishedAt = LocalDateTime(2026, 12, 16, 23, 40))
+
+    @Test
+    fun anUpdateThatLeavesOutGroupsAndMentionsThemOtherwiseIsRejected() {
+        for (line in listOf(
+            "Для інших черг графік без змін",
+            "Черга 1 - без змін",
+            "Решта підчерг: без змін",
+            "Для решти груп змін немає",
+        )) {
+            assertRejected(post("2.1 12:00 - 14:00", line), line)
+        }
+    }
+
+    @Test
+    fun aPostWhoseTextIsForAnotherDayIsRejected() = assertRejected(content("post-18-first.json"), "18 грудня", isUpdate = false)
 
     @Test
     fun anUpdateWithoutAnyGroupIsRejected() = assertRejected(post("Графіки погодинних відключень 17 грудня не застосовуються."), "no group")

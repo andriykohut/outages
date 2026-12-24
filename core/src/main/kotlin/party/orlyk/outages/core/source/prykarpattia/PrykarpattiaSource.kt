@@ -17,8 +17,8 @@ import party.orlyk.outages.core.source.getBounded
  * The schedules of Прикарпаттяобленерго, from the API behind its website, which answers for one group at a time.
  *
  * One fetch asks for every group, one request at a time, or only for the first group when that one has no days: then
- * nothing is published. The versions need all the answers, so one failed request fails the fetch, and answers that do
- * not parse yield no versions. Every body is read through a 1 MiB cap.
+ * nothing is published. The versions need all the answers, so one failed request fails the fetch. A day that does not
+ * parse does not hold back the others. Every body is read through a 1 MiB cap.
  */
 class PrykarpattiaSource(
     private val http: HttpClient,
@@ -35,7 +35,7 @@ class PrykarpattiaSource(
             answers[group] = answer
         }
         return try {
-            CurrentResult(PrykarpattiaScheduleParser.parse(info, answers), emptyList())
+            PrykarpattiaScheduleParser.parse(info, answers)
         } catch (e: ScheduleParseException) {
             CurrentResult(emptyList(), listOf(e))
         }
