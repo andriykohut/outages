@@ -1,81 +1,112 @@
-# Ukrainian power-outage schedules
+<div align="center">
 
-Ukrainian power companies split their customers into outage groups and publish, several times a day, the hours each group will be without power (графіки погодинних відключень). This project reads those schedules, keeps every version, and tells phones by push notification when a group's schedule changes or tomorrow's appears. It covers Lvivoblenergo (Lviv oblast, groups 1.1 to 6.2), DTEK Kyiv Electric Grids (Kyiv city, 60 groups, 1.1 to 60.1), in Dnipropetrovsk oblast DTEK Dnipro Electric Grids (18 groups, 1.1 to 18.1) and ЦЕК (12 groups, 1.1 to 6.2), and Cherkasyoblenergo (Cherkasy oblast), Rivneoblenergo (Rivne oblast), Prykarpattiaoblenergo (Ivano-Frankivsk oblast), Kharkivoblenergo (Kharkiv oblast) and Khmelnytskoblenergo (Khmelnytskyi oblast), each with groups 1.1 to 6.2. DTEK's two companies and ЦЕК are read through YASNO, Kharkivoblenergo from its public Telegram channel, and the others from their own sites. Only for the three read through YASNO does it also tell when emergency shutdowns replace the schedule. Kharkivoblenergo announces them in its channel, but the app does not show that yet ([#5](https://github.com/andriykohut/outages/issues/5)); the other companies' schedule data does not report them. Another company is added as a schedule source in `core` and the server. The app takes its region list from the server, so it offers an added source without an update, but it can read directly only the sources it was built with. Kharkivoblenergo's channel is read by the server alone.
+<img src="docs/images/icon.png" width="112" alt="">
 
-Status: in development.
+# Відключення
 
-## Not affiliated with the power companies
+**Показує, коли за графіком не буде світла саме у вас.**
 
-This is an independent project. It is not affiliated with or endorsed by Lvivoblenergo (ПрАТ «Львівобленерго»), DTEK, ЦЕК, YASNO, Cherkasyoblenergo (АТ «Черкасиобленерго»), Rivneoblenergo (ПрАТ «Рівнеобленерго»), Prykarpattiaoblenergo (АТ «Прикарпаттяобленерго»), Kharkivoblenergo (АТ «Харківобленерго») or Khmelnytskoblenergo (АТ «Хмельницькобленерго»). It reads the schedules from the public web pages and channels of these companies and the public APIs behind their websites, which are not documented and can change without notice. The companies' own websites and channels are the official sources.
+Застосунок для Android: безкоштовний, з відкритим кодом, без реклами, реєстрації й стеження.
 
-The YASNO endpoints were found with the help of [ukraine-energy-monitor](https://github.com/fastiuk/ukraine-energy-monitor) (MIT).
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22io.github.andriykohut.outages%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fandriykohut%2Foutages%22%2C%22author%22%3A%22andriykohut%22%2C%22name%22%3A%22%D0%92%D1%96%D0%B4%D0%BA%D0%BB%D1%8E%D1%87%D0%B5%D0%BD%D0%BD%D1%8F%22%7D"><img src="docs/images/badge-obtainium.png" height="48" alt="Встановити через Obtainium"></a>&nbsp;&nbsp;<a href="https://github.com/andriykohut/outages/releases/latest/download/outages.apk"><img src="docs/images/badge-apk.png" height="48" alt="Завантажити APK"></a>
 
-The server identifies itself to every operator with its own User-Agent. It sends LOE one request at a time, polls the current schedules every two minutes, and fetches the larger menu only when it needs to and the archive at most every six hours. It polls YASNO every three minutes, one request at a time. It polls the sites of Cherkasyoblenergo, Rivneoblenergo, Prykarpattiaoblenergo and Khmelnytskoblenergo and the channel of Kharkivoblenergo every five minutes, each with one request at a time: up to three for Cherkasy, plus one for each earlier schedule of the day the first time it is needed, one for Rivne, for Ivano-Frankivsk one, or one per group while a schedule is published, one for Kharkiv, and up to three for Khmelnytskyi. When a source (one of the nine operators) answers with an error or asks it to slow down, it backs off from that source alone. It never tries to get around bot protection.
+<img src="docs/images/main.webp" width="24%" alt="Графік відключень для дому й роботи на головному екрані застосунку">
+<img src="docs/images/change.webp" width="24%" alt="Сповіщення про зміну графіка: було 17:00–20:30, стало 16:30–20:00">
+<img src="docs/images/widget.webp" width="24%" alt="Віджети з графіком на головному екрані телефона">
+<img src="docs/images/main_dark.webp" width="24%" alt="Застосунок у темній темі">
 
-## What is in the repository
+</div>
 
-- `core/`: a Kotlin library shared by the server and the Android app. It holds the schedule model, the plug-in interface for schedule sources, the sources for Lvivoblenergo, YASNO, Cherkasyoblenergo, Rivneoblenergo, Prykarpattiaoblenergo, Kharkivoblenergo and Khmelnytskoblenergo with their strict parsers, the per-group comparison of two schedules, and the JSON models of the HTTP API and the push messages.
-- `server/`: a Ktor server, built as a GraalVM native image. It polls the operators, stores every published version for twelve months in SQLite, serves the current schedules over a small read-only HTTP API, and sends Firebase Cloud Messaging pushes.
-- `app/`: the Android app, built with Jetpack Compose and the Metro dependency injection framework. It shows the current power status and schedules of the places you add, notifies you of schedule changes, upcoming outages, power return and a morning summary, pins a countdown to an outage and to its end, syncs in the background with push, reads the operator directly when the server gives no fresh answer, and provides a home-screen widget.
-- `docs/design/`: the approved mockups of the app.
-- `store/`: the script that builds the app's Google Play graphics (icon, feature graphic, screenshots) from the current code.
+<br>
 
-## Build and test
+Оберіть свою групу, і графік на сьогодні й завтра завжди буде перед очима. Не треба щоразу шукати в каналах останню версію та свій рядок у ній.
 
-You need JDK 21. Gradle uses an installed JDK 21 and does not download one.
+## Що вміє
 
-```sh
-./gradlew check
+- **Світло зараз.** Показує, чи є світло за графіком і коли його вимкнуть або дадуть.
+- **Зміни графіка.** Сповіщає, лише коли змінився час вашої групи: як було і як стало.
+- **Графік на завтра.** Повідомляє, щойно він з’явився.
+- **Попередження.** Нагадує перед відключенням, а за скільки хвилин, вирішуєте ви.
+- **Відлік на екрані блокування.** Можна ввімкнути відлік до вимкнення, а потім до повернення світла.
+- **Кілька місць.** Дім, робота, батьки: у кожного місця своя група й свої сповіщення.
+- **Віджет.** Графік просто на головному екрані.
+- **Без інтернету.** Пам’ятає останній отриманий графік і попереджає за ним.
+- **Тихі години.** Уночі сповіщення беззвучні, а вранці може приходити одне зведення на день.
+
+## Де працює
+
+| Область | Оператор | Групи | Офіційне джерело |
+| --- | --- | --- | --- |
+| Дніпропетровська | ДТЕК Дніпровські електромережі | 1.1–18.1 | [YASNO](https://static.yasno.ua/dnipro/outages) |
+| Дніпропетровська | ЦЕК | 1.1–6.2 | [YASNO](https://static.yasno.ua/dnipro/outages) |
+| Івано-Франківська | Прикарпаттяобленерго | 1.1–6.2 | [svitlo.oe.if.ua](https://svitlo.oe.if.ua) |
+| Київ (місто) | ДТЕК Київські електромережі | 1.1–60.1 | [YASNO](https://static.yasno.ua/kyiv/outages) |
+| Львівська | Львівобленерго | 1.1–6.2 | [poweron.loe.lviv.ua](https://poweron.loe.lviv.ua) |
+| Рівненська | Рівнеобленерго | 1.1–6.2 | [roe.vsei.ua](https://www.roe.vsei.ua/disconnections) |
+| Харківська | Харківобленерго | 1.1–6.2 | [канал у Telegram](https://t.me/kharkivenergy) |
+| Хмельницька | Хмельницькобленерго | 1.1–6.2 | [hoe.com.ua](https://hoe.com.ua/page/pogodinni-vidkljuchennja) |
+| Черкаська | Черкасиобленерго | 1.1–6.2 | [cherkasyoblenergo.com](https://www.cherkasyoblenergo.com) |
+
+Про екстрені відключення, коли графік не діє, застосунок повідомляє лише в Києві та Дніпропетровській області. Немає вашої області? [Напишіть нам](https://github.com/andriykohut/outages/issues).
+
+## Як встановити
+
+Потрібен Android 8.0 або новіший.
+
+### Через Obtainium
+
+[Obtainium](https://github.com/ImranR98/Obtainium) встановлює застосунки просто з GitHub і стежить за їхніми оновленнями.
+
+1. Встановіть [Obtainium](https://github.com/ImranR98/Obtainium/releases/latest).
+2. Натисніть на телефоні кнопку **Get it on Obtainium** угорі цієї сторінки й підтвердьте додавання.
+3. Встановіть «Відключення» зі списку в Obtainium.
+
+Якщо кнопка не спрацювала, додайте в Obtainium адресу `https://github.com/andriykohut/outages`.
+
+### Файлом APK
+
+1. Завантажте на телефон [останню версію](https://github.com/andriykohut/outages/releases/latest/download/outages.apk).
+2. Відкрийте файл і, якщо Android запитає, дозвольте встановлення з цього джерела.
+
+Про нові версії в такому разі доведеться дізнаватися самостійно на [сторінці випусків](https://github.com/andriykohut/outages/releases).
+
+<details>
+<summary>Як перевірити підпис файлу</summary>
+
+`apksigner verify --print-certs outages.apk` має показати такий SHA-256 сертифіката:
+
+```
+6124ae7a115af3ced19b4f43d8132f71709c480d9783239d48bbcabc95758942
 ```
 
-This runs the tests of all three modules, the Android lint and the ktlint formatting check; `./gradlew ktlintFormat` fixes most formatting problems.
+</details>
 
-Building the app needs the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `local.properties`). `app/google-services.json`, your Firebase project's client configuration, is optional: without it the app builds and runs but gets no push. To work on the server alone, add `-Poutages.serverOnly=true` to skip the app.
+### Перший запуск
 
-## Run the server
+Оберіть область і групу. Групу зазвичай можна дізнатися за адресою на сайті вашого оператора. Щоб попередження приходили вчасно, дозвольте сповіщення, а також будильники й нагадування.
 
-The server starts polling the operators as soon as it runs. With Gradle (reading Rivneoblenergo needs a JDK of at least 21.0.8, because older ones do not know the root of its certificate):
+На телефоні без сервісів Google застосунок теж працює, але сам перевіряє графік приблизно раз на 15 хвилин, тож про зміни може повідомити пізніше.
 
-```sh
-DB_PATH=/tmp/outages.db ./gradlew :server:run
-```
+## Звідки дані
 
-With Docker, building the native image from the repository root (this needs several GB of memory):
+Наш сервер читає графіки з відкритих сторінок і каналів операторів та надсилає сповіщення про зміни. Якщо сервер недоступний, застосунок бере графік напряму в оператора; для Харківської області це поки неможливо.
 
-```sh
-docker build -f server/Dockerfile -t outages-server .
-docker run --rm -p 127.0.0.1:8080:8080 -v outages-data:/data outages-server
-```
+Це незалежний застосунок. Він не пов’язаний зі Львівобленерго, ДТЕК, ЦЕК, YASNO, Прикарпаттяобленерго, Рівнеобленерго, Харківобленерго, Хмельницькобленерго чи Черкасиобленерго, не є офіційним і не представляє жодного державного органу. Світло можуть вимкнути або дати не за графіком.
 
-The image runs as the distroless `nonroot` user (uid 65532). A named volume on `/data` works as is; a bind-mounted directory must be writable by that user. To send pushes, mount a Firebase service-account key, for example with `--mount type=bind,src=/path/to/key.json,dst=/run/secrets/fcm-service-account.json,readonly`. CI builds, smoke-tests and publishes the image to this repository's GitHub Container Registry when a change to `main` touches the server or its build.
+## Приватність
 
-The server reads these environment variables; an unset or blank variable takes its default:
+- Без реєстрації, реклами, аналітики й стеження.
+- Ваші місця та налаштування зберігаються лише на телефоні.
+- Сповіщення доставляє Firebase Cloud Messaging від Google. Ми не знаємо, хто на яку групу підписаний.
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `PORT` | `8080` | TCP port to listen on. |
-| `DB_PATH` | `/data/outages.db` | SQLite database file, created on first start. |
-| `FCM_SERVICE_ACCOUNT` | `/run/secrets/fcm-service-account.json` | Firebase service-account key. Without a file at this path, pushes are only logged; a file that is not a usable key stops the server at startup. |
-| `POLL_INTERVAL_SECONDS` | `120` | Time between polls of LOE, at least 60. |
-| `USER_AGENT` | `outages-server/0.1 (+https://github.com/andriykohut/outages)` | Sent with every request to the operators. |
+Докладніше в [політиці приватності](PRIVACY.md).
 
-The HTTP API:
+## Для розробників
 
-- `GET /v1/sources`: the supported sources and their groups.
-- `GET /v1/sources/{id}/schedule`: the latest schedule of each day from today (in Kyiv) on, and when the source was last fetched successfully.
-- `GET /health`: each source's last success and last error, and whether pushes go to FCM or only to the log. It answers 503 when a source has not been fetched successfully in the last 30 minutes.
+Застосунок написано на Kotlin і Jetpack Compose, сервер на Ktor. Як усе влаштовано, як зібрати застосунок, запустити сервер і як часто він звертається до операторів, описано англійською в [docs/development.md](docs/development.md).
 
-## Privacy
+Про помилки та ідеї пишіть в [Issues](https://github.com/andriykohut/outages/issues).
 
-The app's privacy policy is in [PRIVACY.md](PRIVACY.md). In short:
+## Ліцензія
 
-- No accounts and no sign-in.
-- No analytics, tracking or ads.
-- Pushes go only to topics, one per outage group (for example `loe-3.1`). The app subscribes to the topics of the groups you choose; the server sends each change to a topic, holds no device tokens and does not know who is subscribed. Delivery goes through Google's Firebase Cloud Messaging.
-- The server stores the published schedules and the fetch status of each source, nothing about the people who use it.
-
-## Licence
-
-This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed without any warranty. See [LICENSE](LICENSE) for the full text.
-
-SPDX-License-Identifier: `GPL-3.0-or-later`
+[GPL-3.0-or-later](LICENSE). Код можна вільно використовувати, змінювати й поширювати на умовах цієї ліцензії.
