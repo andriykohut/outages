@@ -4,19 +4,19 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.plus
-import kotlinx.datetime.toLocalDateTime
-import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.ChannelMessage
 import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.DAY
+import party.orlyk.outages.core.source.EmergencyAnnouncement
 import party.orlyk.outages.core.source.MAX_DAYS_AHEAD
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.SourceInfo
+import party.orlyk.outages.core.source.channelMessages
 import party.orlyk.outages.core.source.dayNear
-import party.orlyk.outages.core.source.htmlLines
 import party.orlyk.outages.core.source.outageHours
-import kotlin.time.Instant
+import party.orlyk.outages.core.source.withNotice
 
 /**
  * Strict parser for the public page of the Telegram channel in which Харківобленерго publishes its schedules.
@@ -28,10 +28,6 @@ import kotlin.time.Instant
  * are. The channel also has messages that only explain such shutdowns, so an announcement counts only in a known wording.
  */
 internal object KharkivChannelParser {
-    private val MESSAGE_START = Regex("""data-post="kharkivenergy/\d+"""")
-    private val TEXT = Regex("""js-message_text"[^>]*>(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
-    private val TIME = Regex("""<time datetime="([^"]+)" class="time"""")
-
     /** The weekdays from Monday on, as in "у четвер, 24 грудня". Friday has any of three apostrophes. */
     private val WEEKDAYS = listOf("понеділок", "вівторок", "середу", "четвер", "п['’ʼ]ятницю", "суботу", "неділю")
     private val FIRST =
@@ -82,21 +78,6 @@ internal object KharkivChannelParser {
             RegexOption.IGNORE_CASE,
         )
 
-    /** A message on the page: its [html], and the [lines] of its text. */
-    private class Message(
-        val html: String,
-        val lines: List<String>,
-    )
-
-    /**
-     * What the announcements of a day say after the last of them that changed anything, at [changedAt]: emergency
-     * shutdowns announced at [since], or, when that is null, that they are over.
-     */
-    private class EmergencyNotice(
-        val since: LocalDateTime?,
-        val changedAt: LocalDateTime,
-    )
-
     /**
      * A message that is about a schedule; [date] is null if it does not tell one day near its publication in one of the
      * known forms.
@@ -127,16 +108,16 @@ internal object KharkivChannelParser {
         today: LocalDate,
         page: String,
     ): CurrentResult {
-        val messages = messages(page)
+        val messages = channelMessages("kharkivenergy", page)
         val schedules = schedules(messages)
-        val notice = emergencyNotice(messages, today)
+        val emergencies = emergencies(messages)
         val versions = mutableListOf<ScheduleVersion>()
         val failures = withoutDay(schedules, today).toMutableList()
         for (date in listOf(today, today.plus(1, DateTimeUnit.DAY))) {
             val newest = schedules.filter { it.date == date }.maxByOrNull { it.publishedAt } ?: continue
             try {
                 val version = version(info, date, newest)
-                versions += if (date == today && notice != null) version.with(notice) else version
+                versions += if (date == today) version.withNotice(emergencies) else version
             } catch (e: ScheduleParseException) {
                 failures += e
             }
@@ -144,58 +125,23 @@ internal object KharkivChannelParser {
         return CurrentResult(versions, failures)
     }
 
-    private fun messages(page: String): List<Message> {
-        val starts = MESSAGE_START.findAll(page).map { it.range.first }.toList()
-        val messages =
-            starts
-                .zip(starts.drop(1) + page.length) { start, end -> page.substring(start, end) }
-                .mapNotNull { html -> TEXT.find(html)?.let { Message(html, lines(it.groupValues[1])) } }
-        if (messages.isEmpty()) throw ScheduleParseException("no messages with text on the page")
-        return messages
-    }
-
-    private fun schedules(messages: List<Message>): List<Schedule> =
+    private fun schedules(messages: List<ChannelMessage>): List<Schedule> =
         messages.mapNotNull { message ->
             val days = message.lines.flatMap { FIRST.findAll(it) + UPDATE.findAll(it) }
             if (days.isEmpty() && message.lines.none { GROUP_START in it || SPAN in it || CALLED_OFF in it }) return@mapNotNull null
-            val publishedAt = publishedAt(message)
+            val publishedAt = message.publishedAt()
             Schedule(message.lines, publishedAt, days.singleOrNull()?.let { DAY.find(it.value) }?.dayNear(publishedAt.date))
         }
 
     /**
-     * The notice that the announcements of [today] add up to, or null if they changed nothing. A message that has both
-     * a start and an end counts as a start: a notice too many costs less than a missing one.
+     * The announcements in [messages]. One that has both a start and an end counts as a start: a notice too many costs
+     * less than a missing one.
      */
-    private fun emergencyNotice(
-        messages: List<Message>,
-        today: LocalDate,
-    ): EmergencyNotice? {
-        val announcements =
-            messages.mapNotNull { message ->
-                val starts = message.lines.any { EMERGENCY_STARTS in it }
-                if (starts || message.lines.any { EMERGENCY_ENDS in it }) publishedAt(message) to starts else null
-            }
-        var notice: EmergencyNotice? = null
-        for ((publishedAt, starts) in announcements.filter { it.first.date == today }.sortedBy { it.first }) {
-            val isOn = notice?.since != null
-            if (starts != isOn) notice = EmergencyNotice(publishedAt.takeIf { starts }, publishedAt)
+    private fun emergencies(messages: List<ChannelMessage>): List<EmergencyAnnouncement> =
+        messages.mapNotNull { message ->
+            val starts = message.lines.any { EMERGENCY_STARTS in it }
+            if (starts || message.lines.any { EMERGENCY_ENDS in it }) EmergencyAnnouncement(message.publishedAt(), starts) else null
         }
-        return notice
-    }
-
-    private fun ScheduleVersion.with(notice: EmergencyNotice) =
-        copy(publishedAt = maxOf(publishedAt, notice.changedAt), emergencyNoticeAt = notice.since)
-
-    private fun lines(text: String): List<String> = htmlLines(text).map { it.replace("&#39;", "'").replace("&#33;", "!") }
-
-    private fun publishedAt(message: Message): LocalDateTime {
-        val time = TIME.find(message.html)?.groupValues?.get(1) ?: throw ScheduleParseException("a message without a publication time")
-        return try {
-            Instant.parse(time).toLocalDateTime(Kyiv.zone)
-        } catch (_: IllegalArgumentException) {
-            throw ScheduleParseException("not a publication time: \"$time\"")
-        }
-    }
 
     private fun withoutDay(
         schedules: List<Schedule>,
