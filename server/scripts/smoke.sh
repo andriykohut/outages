@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the server image with an empty database and LOE and YASNO unreachable, checks that it serves /v1/sources,
+# Starts the server image with an empty database and every operator unreachable, checks that it serves /v1/sources,
 # an empty schedule for loe and cek and 404 for an unknown source, and that the container uses at most 100 MiB after
 # 30 seconds, then removes the container. Exits non-zero, printing the server's log, on any failure.
 #
@@ -24,10 +24,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The API hosts of LOE and YASNO resolve to the container itself, so the test neither depends on them nor sends
-# them any requests.
+# The hosts of the operators resolve to the container itself, so the test neither depends on them nor sends them any
+# requests.
 container=$(docker run --detach --memory=128m --mount type=volume,dst=/data \
-  --add-host=api.loe.lviv.ua:127.0.0.1 --add-host=app.yasno.ua:127.0.0.1 --publish 127.0.0.1::8080 "$image")
+  --add-host=api.loe.lviv.ua:127.0.0.1 --add-host=app.yasno.ua:127.0.0.1 \
+  --add-host=www.cherkasyoblenergo.com:127.0.0.1 --add-host=www.roe.vsei.ua:127.0.0.1 \
+  --add-host=be-svitlo.oe.if.ua:127.0.0.1 --publish 127.0.0.1::8080 "$image")
 
 base="http://$(docker port "$container" 8080/tcp | head -n 1)"
 deadline=$((SECONDS + 20))
@@ -38,13 +40,14 @@ until [ "$(curl --silent --max-time 2 --output "$body" --write-out '%{http_code}
   fi
   sleep 0.5
 done
-for id in loe dtek-kem dtek-dnem cek; do
+ids="loe dtek-kem dtek-dnem cek cherkasy rivne prykarpattia"
+for id in $ids; do
   if ! grep -q "\"$id\"" "$body"; then
     echo "FAIL: /v1/sources does not list $id: $(cat "$body")" >&2
     exit 1
   fi
 done
-echo "OK: /v1/sources answers 200 and lists loe, dtek-kem, dtek-dnem and cek"
+echo "OK: /v1/sources answers 200 and lists $ids"
 
 # Fails unless GET <path> answers <status>, leaving the response body in $body.
 expect_status() {
