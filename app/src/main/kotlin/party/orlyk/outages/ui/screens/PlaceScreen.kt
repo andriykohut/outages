@@ -44,6 +44,7 @@ fun PlaceScreen(
         PlaceCardSurface(onClick = null, Modifier.padding(top = 16.dp).fillMaxWidth()) {
             StatusBlock(card)
             TodayBlock(card.today)
+            card.noticeTime?.let { Notice(it) }
         }
         val tomorrow = card.tomorrow.ranges
         if (tomorrow == null) {

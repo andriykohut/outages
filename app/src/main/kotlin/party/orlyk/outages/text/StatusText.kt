@@ -59,26 +59,32 @@ private fun clockAndDay(
     return clock to (day > today)
 }
 
-/** The text lines for [status] as of [now]. [StatusLines.remaining] counts real minutes until the next change, rounded up. */
+/**
+ * The text lines for [status] as of [now]. [StatusLines.remaining] counts real minutes until the next change, rounded up.
+ *
+ * With [bySchedule] the headline and the compact line say what the schedule says, such as «За графіком світло є», and
+ * not that the power is on or off, because the schedule may not hold.
+ */
 fun Resources.statusLines(
     status: PowerStatus,
     now: Instant,
+    bySchedule: Boolean = false,
 ): StatusLines {
     val today = now.toLocalDateTime(Kyiv.zone).date
     return when (status) {
         is PowerStatus.On -> {
             val until = status.until
+            val headline = getString(if (bySchedule) R.string.status_on_by_schedule else R.string.status_on)
             if (until == null) {
-                val headline = getString(R.string.status_on)
                 StatusLines(headline, getString(R.string.on_no_more), remaining = null, compact = headline, nextTime = null, nextDay = null)
             } else {
                 val time = formatTime(until, today, this)
                 val (clock, later) = clockAndDay(until, today)
                 StatusLines(
-                    headline = getString(R.string.status_on),
+                    headline = headline,
                     until = getString(R.string.until_on, time),
                     remaining = remainingText(until, now),
-                    compact = getString(R.string.compact_on, time),
+                    compact = getString(if (bySchedule) R.string.compact_on_by_schedule else R.string.compact_on, time),
                     nextTime = clock,
                     nextDay = if (later) getString(R.string.tomorrow) else null,
                 )
@@ -89,10 +95,10 @@ fun Resources.statusLines(
             val time = formatTime(status.until, today, this)
             val (clock, later) = clockAndDay(status.until, today)
             StatusLines(
-                headline = getString(R.string.status_off),
+                headline = getString(if (bySchedule) R.string.status_off_by_schedule else R.string.status_off),
                 until = getString(R.string.until_off, time),
                 remaining = remainingText(status.until, now),
-                compact = getString(R.string.compact_off, time),
+                compact = getString(if (bySchedule) R.string.compact_off_by_schedule else R.string.compact_off, time),
                 nextTime = clock,
                 nextDay = if (later) getString(R.string.tomorrow) else null,
             )

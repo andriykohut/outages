@@ -6,12 +6,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,14 +27,17 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -43,6 +49,8 @@ import party.orlyk.outages.ui.components.DayBar
 import party.orlyk.outages.ui.components.PilotLamp
 import party.orlyk.outages.ui.state.DayView
 import party.orlyk.outages.ui.state.PlaceCard
+import party.orlyk.outages.ui.theme.Glyph
+import party.orlyk.outages.ui.theme.OutagesIcons
 import party.orlyk.outages.ui.theme.OutagesTheme
 import party.orlyk.outages.ui.theme.Relief
 import party.orlyk.outages.ui.theme.relief
@@ -61,6 +69,9 @@ private val BarRegion = 62.dp
 private val EdgeFadeIn = 12.dp
 
 private val WellShape = RoundedCornerShape(12.dp)
+
+/** The part of the caution icon's width that is empty at each side of the triangle. */
+private const val CautionAir = 2.6f / 24
 
 /**
  * A screen's frame: the surface, the room the system bars and the keyboard take, and [content] in a column that
@@ -152,15 +163,16 @@ internal fun SectionLabel(text: String) {
 /**
  * A place's power state in the largest text, with the time of the next change under it. The pilot lamp glows when
  * the power is on and is a hollow ring when it is off; an unknown or emergency state has no lamp, because nothing is
- * known to show with one.
+ * known to show with one. With a notice of emergency shutdowns there is no lamp either, and the headline, which then
+ * says only what the schedule says, is smaller.
  */
 @Composable
 internal fun StatusBlock(card: PlaceCard) {
     val colors = OutagesTheme.colors
     val type = OutagesTheme.type
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (card.status.isKnown) PilotLamp(lit = card.status is PowerStatus.On)
-        BasicText(card.lines.headline, style = type.state, color = { colors.ink })
+        if (card.status.isKnown && card.noticeTime == null) PilotLamp(lit = card.status is PowerStatus.On)
+        BasicText(card.lines.headline, style = if (card.noticeTime == null) type.state else type.heading, color = { colors.ink })
     }
     val until = card.lines.until ?: return
     val line =
@@ -187,6 +199,66 @@ internal fun TodayBlock(day: DayView) {
     DayBar(ranges, day.nowMinute, day.description, Modifier.padding(top = 12.dp), nowLabel = day.nowLabel)
     val label = stringResource(if (ranges.isEmpty()) R.string.day_today else R.string.today_off_label)
     RangesInWords(label, day.text, Modifier.padding(top = 12.dp), fontSize = 14.sp)
+}
+
+/**
+ * The notice under today's hours that emergency shutdowns were announced at [time] and that the hours may not hold, set
+ * apart from them by an engraved groove.
+ */
+@Composable
+internal fun Notice(time: String) {
+    val colors = OutagesTheme.colors
+    val type = OutagesTheme.type
+    Column(Modifier.padding(top = 14.dp).semantics(mergeDescendants = true) {}) {
+        Spacer(
+            Modifier.fillMaxWidth().height(2.dp).drawBehind {
+                val line = Size(size.width, 1.dp.toPx())
+                drawRect(colors.groove, size = line)
+                drawRect(colors.grooveLip, Offset(0f, line.height), line)
+            },
+        )
+        val title = type.body.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium).tabular()
+        CautionRow(iconSize = 18.dp, gap = 10.dp, firstLine = title, Modifier.padding(top = 12.dp)) {
+            BasicText(stringResource(R.string.notice_title, time), style = title, color = { colors.ink })
+            BasicText(stringResource(R.string.notice_text), style = type.caption.copy(fontSize = 12.5.sp), color = { colors.ink2 })
+        }
+    }
+}
+
+/** The [Notice] of a compact card, on one line and without the groove. */
+@Composable
+internal fun CompactNotice(time: String) {
+    val ink2 = OutagesTheme.colors.ink2
+    val style =
+        OutagesTheme.type.caption
+            .copy(fontSize = 12.5.sp)
+            .tabular()
+    CautionRow(iconSize = 14.dp, gap = 6.dp, firstLine = style, Modifier.padding(top = 8.dp)) {
+        BasicText(stringResource(R.string.notice_since, time), style = style, color = { ink2 })
+    }
+}
+
+/**
+ * A caution triangle of [iconSize] and, [gap] after it, the lines of [content], the first of them in the style [firstLine],
+ * whose line height is in em.
+ * The triangle is centred on that line at any font scale, and its corner stands on the edge of the text above the row.
+ */
+@Composable
+private fun CautionRow(
+    iconSize: Dp,
+    gap: Dp,
+    firstLine: TextStyle,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val lineHeight = with(LocalDensity.current) { (firstLine.fontSize * firstLine.lineHeight.value).toDp() }
+    val air = iconSize * CautionAir
+    Row(modifier) {
+        Box(Modifier.height(lineHeight), contentAlignment = Alignment.Center) {
+            Glyph(OutagesIcons.Caution, OutagesTheme.colors.ink, Modifier.offset(x = -air).size(iconSize))
+        }
+        Column(Modifier.padding(start = gap - air), content = content)
+    }
 }
 
 /**

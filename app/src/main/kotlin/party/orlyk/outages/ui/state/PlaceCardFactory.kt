@@ -36,7 +36,13 @@ data class DayView(
     val nowLabel: String?,
 )
 
-/** A saved place with everything its card shows at one moment; [group] is the id of the place's outage group. */
+/**
+ * A saved place with everything its card shows at one moment; [group] is the id of the place's outage group.
+ *
+ * [noticeTime], such as "09:32", is when the source announced emergency shutdowns that today's hours leave out. [lines]
+ * then speak for the schedule only, and [status] is what the schedule says. It is null without such a notice, and on a
+ * day without hours.
+ */
 data class PlaceCard(
     val placeId: Long,
     val name: String,
@@ -46,6 +52,7 @@ data class PlaceCard(
     val lines: StatusLines,
     val today: DayView,
     val tomorrow: DayView,
+    val noticeTime: String? = null,
 )
 
 /** Builds the texts and states of place cards from stored schedules, so that each screen shows the same words. */
@@ -68,15 +75,17 @@ class PlaceCardFactory(
         val place = days.place
         val sourceName = sources.firstOrNull { it.id == place.sourceId }?.name ?: place.sourceId
         val status = powerStatus(now, days.today, days.tomorrow, days.todayEmergency)
+        val noticeAt = days.todayNoticeAt?.takeIf { days.today != null }
         return PlaceCard(
             placeId = place.id,
             name = place.name,
             group = place.groupId,
             sourceLine = resources.sourceLine(sourceName, sync?.checkedAt, now),
             status = status,
-            lines = resources.statusLines(status, now),
+            lines = resources.statusLines(status, now, bySchedule = noticeAt != null),
             today = dayView(DayLabel.TODAY, days.today, now, days.todayEmergency),
             tomorrow = dayView(DayLabel.TOMORROW, days.tomorrow, now, days.tomorrowEmergency),
+            noticeTime = noticeAt?.let { formatTime(it, it.date, resources) },
         )
     }
 

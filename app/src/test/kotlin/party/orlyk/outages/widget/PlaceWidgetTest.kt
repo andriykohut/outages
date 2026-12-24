@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.datetime.LocalDateTime
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -99,6 +100,7 @@ class PlaceWidgetTest {
     /** 21:00 in Kyiv: today's outages are over, and the next change is tomorrow's first. */
     private val evening = Instant.parse("2026-12-16T19:00:00Z")
     private val home = place(1, "Дім", "3.1")
+    private val noticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30)
 
     @Test
     fun smallShowsNameAndUntil() =
@@ -167,6 +169,48 @@ class PlaceWidgetTest {
             onAllNodes(isImage).assertCountEquals(0)
             onAllNodes(isBitmap).assertCountEquals(1)
         }
+
+    @Test
+    fun noticeHasATriangleAndNoLamp() {
+        // The bitmaps are today's bar and the well that stands in for tomorrow's: a lamp would be one more.
+        for ((size, bitmaps) in listOf(SmallSize to 0, MediumSize to 1, LargeSize to 2)) {
+            widget(size, card(noticeAt = noticeAt)) {
+                onNode(isImage and hasContentDescriptionEqualTo("Аварійні відключення")).assert(showsDrawable(R.drawable.ic_widget_caution))
+                onNode(isImage and hasContentDescriptionEqualTo("За\u00A0графіком світло\u00A0є")).assertExists()
+                onNode(hasTextEqualTo("до 16:30")).assertExists()
+                onAllNodes(isBitmap).assertCountEquals(bitmaps)
+            }
+        }
+    }
+
+    @Test
+    fun noticeIsNamedInTheHeaderWhereItFits() {
+        widget(MediumSize, card(noticeAt = noticeAt)) { onNode(hasTextEqualTo("Аварійні відключення")).assertExists() }
+        widget(DpSize(179.dp, 202.dp), card(noticeAt = noticeAt)) { onNode(hasTextEqualTo("Аварійні відключення")).assertDoesNotExist() }
+    }
+
+    @Test
+    fun noticeWithNoOutageAheadKeepsTheShortWords() =
+        widget(SmallSize, card(today = emptyList(), noticeAt = noticeAt)) {
+            onNode(hasTextEqualTo("Світло є")).assertExists()
+            onNode(isImage and hasContentDescriptionEqualTo("Аварійні відключення")).assertExists()
+        }
+
+    @Test
+    fun noticeDoesNotChangeTheLayout() {
+        fun days(
+            size: DpSize,
+            card: PlaceCard,
+        ) = inflate(size, card).words().filter { it in listOf(card.today.description, card.tomorrow.description) }
+
+        for (height in 140..175 step 5) {
+            for (at in listOf(now, evening)) {
+                val size = DpSize(179.dp, height.dp)
+                val without = days(size, card(tomorrow = HOME_TOMORROW, at = at))
+                assertEquals(without, days(size, card(tomorrow = HOME_TOMORROW, at = at, noticeAt = noticeAt)), "at $height dp, $at")
+            }
+        }
+    }
 
     @Test
     fun deletedPlaceShowsMessage() =
@@ -375,6 +419,10 @@ class PlaceWidgetTest {
                         "four outages" to card(today = FourOutages, tomorrow = FourOutages),
                         "unknown" to card(today = null),
                         "emergency" to card(today = null, todayEmergency = true, tomorrowEmergency = true),
+                        "notice" to card(noticeAt = noticeAt),
+                        "notice until tomorrow" to card(tomorrow = HOME_TOMORROW, at = evening, noticeAt = noticeAt),
+                        "notice, off" to card(at = now + 4.hours, noticeAt = noticeAt),
+                        "notice, no outage ahead" to card(today = emptyList(), noticeAt = noticeAt),
                         "deleted" to null,
                     )
                 for ((state, card) in states) {
@@ -479,6 +527,35 @@ class PlaceWidgetTest {
     fun widget_small_emergency() = shoot("widget_small_emergency", SmallSize, card(today = null, todayEmergency = true))
 
     @Test
+    fun widget_small_notice() = shoot("widget_small_notice", SmallSize, card(noticeAt = noticeAt))
+
+    @Test
+    fun widget_small_least_notice() = shoot("widget_small_least_notice", LeastSize, card(noticeAt = noticeAt))
+
+    @Test
+    fun widget_medium_notice() = shoot("widget_medium_notice", MediumSize, card(noticeAt = noticeAt))
+
+    @Test
+    fun widget_medium_two_cells_notice() =
+        shoot(
+            "widget_medium_two_cells_notice",
+            DpSize(179.dp, 202.dp),
+            card(tomorrow = HOME_TOMORROW, at = evening, noticeAt = noticeAt),
+        )
+
+    @Test
+    fun widget_large_notice() = shoot("widget_large_notice", LargeSize, card(noticeAt = noticeAt))
+
+    @Test
+    fun widget_large_notice_font130() =
+        shoot(
+            "widget_large_notice_font130",
+            DpSize(373.dp, 310.dp),
+            card(tomorrow = HOME_TOMORROW, noticeAt = noticeAt),
+            fontScale = 1.3f,
+        )
+
+    @Test
     fun widget_small_tomorrow() = shoot("widget_small_tomorrow", SmallSize, card(tomorrow = HOME_TOMORROW, at = evening))
 
     @Test
@@ -548,9 +625,10 @@ class PlaceWidgetTest {
         place: Place = home,
         todayEmergency: Boolean = false,
         tomorrowEmergency: Boolean = false,
+        noticeAt: LocalDateTime? = null,
     ): PlaceCard =
         cards.card(
-            PlaceDays(place, today, tomorrow, todayEmergency = todayEmergency, tomorrowEmergency = tomorrowEmergency),
+            PlaceDays(place, today, tomorrow, null, todayEmergency, tomorrowEmergency, noticeAt),
             sync = null,
             now = at,
             sources = SourceList.BuiltIn,

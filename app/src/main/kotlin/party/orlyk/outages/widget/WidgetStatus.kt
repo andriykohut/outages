@@ -10,6 +10,7 @@ import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
@@ -27,6 +28,9 @@ import party.orlyk.outages.ui.state.PlaceCard
 /** The bolt glyphs are drawn on a 14 × 20 grid. */
 private const val BoltAspect = 14f / 20f
 
+/** The caution triangle is drawn on a 20 × 18 grid. */
+private const val CautionAspect = 20f / 18f
+
 /** The gap between the time and a day after it on the same line, as a part of the time's size: about a word space. */
 private const val DayGap = 0.26f
 
@@ -38,27 +42,30 @@ private val Rounding = 1.dp
 
 /**
  * How a layout sets its status line: the full sizes of the time and of the day that may follow it, and the height of
- * the state's glyph and the gap after it as parts of the time's size, which keeps them in proportion to the time at
- * any font scale.
+ * the state's glyph, the gap after it and the height of the [caution] triangle as parts of the time's size, which keeps
+ * them in proportion to the time at any font scale.
  */
 internal class StatusStyle(
     val time: TextUnit,
     val day: TextUnit,
     val glyph: Float,
     val gap: Float,
+    val caution: Float,
 )
 
 /**
  * What a status line says. [main] is the time of the next change, such as «до 16:30», or the state itself when no
  * change is known, and [day] names the day of that time when it is not today. [glyph] is the drawable of the state,
  * null for an unknown or emergency state; [glyphDescription] is the state in words for a screen reader, null when
- * [main] says it.
+ * [main] says it. With [caution] a triangle ends the line of [main]: emergency shutdowns were announced, and the time may
+ * not hold.
  */
 internal class StatusWords(
     val glyph: Int?,
     val glyphDescription: String?,
     val main: String,
     val day: String?,
+    val caution: Boolean,
 )
 
 /**
@@ -83,16 +90,20 @@ internal fun PlaceCard.statusWords(context: Context): StatusWords {
             is PowerStatus.Off -> R.drawable.ic_widget_bolt_off
             PowerStatus.Unknown, PowerStatus.Emergency -> null
         }
+    val caution = noticeTime != null
     return if (time != null) {
-        StatusWords(glyph, glyphDescription = lines.headline, main = context.getString(R.string.widget_until, time), day = lines.nextDay)
+        StatusWords(glyph, lines.headline, main = context.getString(R.string.widget_until, time), day = lines.nextDay, caution)
     } else {
-        StatusWords(glyph, glyphDescription = null, main = lines.headline, day = null)
+        // Hours without a next change are a day with no outage left. The headline of the schedule is too long to stand
+        // here at the size of a time, and the triangle says that the schedule may not hold.
+        val state = if (caution) context.getString(R.string.status_on) else lines.headline
+        StatusWords(glyph, glyphDescription = null, main = state, day = null, caution)
     }
 }
 
 /**
- * The widest status line there is, a time on the next day. A layout that is chosen by the room this line needs stays
- * the same layout from morning to evening.
+ * The widest status line of an ordinary day, a time on the next day. A layout that is chosen by the room this line needs
+ * stays the same layout from morning to evening, and also when a caution triangle joins the line.
  */
 internal fun widestStatus(context: Context): StatusWords =
     StatusWords(
@@ -100,6 +111,7 @@ internal fun widestStatus(context: Context): StatusWords =
         glyphDescription = null,
         main = context.getString(R.string.widget_until, "00:00"),
         day = context.getString(R.string.tomorrow),
+        caution = false,
     )
 
 /**
@@ -136,7 +148,7 @@ private fun WidgetType.set(
     val size =
         largest(style.time) { size ->
             val lead = lead(words, style, size)
-            val line = lead + width(words.main, size, FontWeight.Medium) + Rounding
+            val line = lead + width(words.main, size, FontWeight.Medium) + trail(words, style, size) + Rounding
             val dayWidth = if (day != null) width(day, daySize(style, size), FontWeight.Medium) else 0.dp
             when {
                 day == null -> line <= width && lineHeight(size) <= height
@@ -155,6 +167,13 @@ private fun WidgetType.lead(
     size: TextUnit,
 ): Dp = if (words.glyph != null) fontSize(size) * (style.glyph * BoltAspect + style.gap) else 0.dp
 
+/** The width of the caution triangle and the gap before it after main words of [size], or nothing when [words] have none. */
+private fun WidgetType.trail(
+    words: StatusWords,
+    style: StatusStyle,
+    size: TextUnit,
+): Dp = if (words.caution) fontSize(size) * (style.gap + style.caution * CautionAspect) else 0.dp
+
 /** The size of the day beside or under a time of [size]: its own, or a smaller one by a time that has shrunk. */
 private fun daySize(
     style: StatusStyle,
@@ -162,8 +181,8 @@ private fun daySize(
 ): TextUnit = minOf(style.day.value, size.value * DayPart).sp
 
 /**
- * The status line [words] as [setting] sets it: the glyph of the state, the main words, and the day after or under
- * them. The glyph carries the state in words for a screen reader when the main words are only a time.
+ * The status line [words] as [setting] sets it: the glyph of the state, the main words, the day after or under them, and
+ * the caution triangle at the end of the first line. The glyph carries the state in words for a screen reader when the main words are only a time.
  *
  * [place] is the place's name where the widget has no room to show it. A screen reader then hears it at the start of
  * the line: from the glyph, or from the main words when the state has no glyph.
@@ -212,6 +231,16 @@ internal fun StatusLine(
                 }
             } else {
                 Text(words.main, mainModifier, style = main, maxLines = 1)
+            }
+            if (words.caution) {
+                val height = font * style.caution
+                Spacer(GlanceModifier.size(font * style.gap, 1.dp))
+                Image(
+                    ImageProvider(R.drawable.ic_widget_caution),
+                    contentDescription = LocalContext.current.getString(R.string.notice_widget),
+                    modifier = GlanceModifier.size(height * CautionAspect, height),
+                    colorFilter = ColorFilter.tint(Ink),
+                )
             }
         }
         if (words.day != null && setting.dayUnder) {

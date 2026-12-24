@@ -25,6 +25,13 @@
     <string name="remaining_m">(%1$d min left)</string>
     <string name="compact_on">Power on until %1$s</string>
     <string name="compact_off">No power until %1$s</string>
+    <string name="status_on_by_schedule">Scheduled: power\u00A0on</string>
+    <string name="status_off_by_schedule">Scheduled: no\u00A0power</string>
+    <string name="compact_on_by_schedule">Scheduled on until %1$s</string>
+    <string name="compact_off_by_schedule">Scheduled off until %1$s</string>
+    <string name="notice_title">Emergency outages since\u00A0%1$s,</string>
+    <string name="notice_text">the schedule may not hold</string>
+    <string name="notice_since">Emergency outages since\u00A0%1$s</string>
 
     <string name="no_outages">no outages</string>
     <string name="change_added">added %1$s</string>
@@ -154,6 +161,7 @@
 
     <string name="widget_description">Power now and the outage schedule</string>
     <string name="widget_until">until %1$s</string>
+    <string name="notice_widget">Emergency outages</string>
     <string name="widget_place_deleted">Place deleted</string>
     <string name="widget_choose_place">Choose a place</string>
     <string name="widget_config_title">Place for the widget</string>

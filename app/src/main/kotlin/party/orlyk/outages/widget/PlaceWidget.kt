@@ -89,8 +89,8 @@ private val Surface = ColorProvider(day = LightColors.bg, night = DarkColors.bg)
 internal val Ink = ColorProvider(day = LightColors.ink, night = DarkColors.ink)
 internal val Ink2 = ColorProvider(day = LightColors.ink2, night = DarkColors.ink2)
 
-private val SmallStatus = StatusStyle(time = 19.sp, day = 12.sp, glyph = 16f / 19, gap = 6f / 19)
-private val LargerStatus = StatusStyle(time = 30.sp, day = 13.sp, glyph = 24f / 30, gap = 8f / 30)
+private val SmallStatus = StatusStyle(time = 19.sp, day = 12.sp, glyph = 16f / 19, gap = 6f / 19, caution = 13f / 19)
+private val LargerStatus = StatusStyle(time = 30.sp, day = 13.sp, glyph = 24f / 30, gap = 8f / 30, caution = 19f / 30)
 
 private val SmallNameSize = 12.sp
 private val HeaderSize = 13.sp
@@ -123,7 +123,7 @@ private val LabelGap = 8.dp
 private val BarGap = 13.dp
 private val WellGap = 8.dp
 
-/** The least gap between a day's label and its ranges in words. */
+/** The least gap between words at the two ends of a row: a day's label and its ranges, or the name and the notice. */
 private val RangesGap = 12.dp
 
 /** The placeholder well: its height around one line of text, and the padding of its text above and below, and at the sides. */
@@ -401,6 +401,8 @@ private fun Small(
  * The medium and the [large] widget: a header with the pilot lamp, the status line, then the days at the bottom. The
  * room left over stands between them. A medium widget that is high enough names today and its ranges, as a large one
  * does for both days.
+ *
+ * With a notice of emergency shutdowns there is no lamp, and the header says so in its place when the words fit whole.
  */
 @Composable
 private fun Larger(
@@ -413,18 +415,16 @@ private fun Larger(
     val context = LocalContext.current
     val words = card.statusWords(context)
     val width = size.width - SidePadding * 2
-    val lamp = card.status.isKnown
+    val lamp = card.status.isKnown && card.noticeTime == null
+    val name = context.getString(R.string.place_label, card.name, card.group)
+    val notice = context.getString(R.string.notice_widget).takeIf { card.noticeTime != null && type.noticeFits(name, it, width) }
     val setting =
         type.setStatus(words, LargerStatus, width, measures.status) ?: StatusSetting(type.smallest, dayUnder = false, measures.status)
     val bottom = if (large) LargeBottomPadding else MediumBottomPadding
     Column(GlanceModifier.fillMaxSize().padding(start = SidePadding, top = TopPadding, end = SidePadding, bottom = bottom)) {
         Row(GlanceModifier.fillMaxWidth().height(measures.header), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                context.getString(R.string.place_label, card.name, card.group),
-                GlanceModifier.defaultWeight(),
-                style = text(HeaderSize, Ink, FontWeight.Medium),
-                maxLines = 1,
-            )
+            Text(name, GlanceModifier.defaultWeight(), style = text(HeaderSize, Ink, FontWeight.Medium), maxLines = 1)
+            if (notice != null) Text(notice, style = text(LabelSize, Ink2), maxLines = 1)
             if (lamp) Spacer(GlanceModifier.width(LampGap + ReliefBitmaps.LampWell))
         }
         StatusLine(words, LargerStatus, setting, type)
@@ -459,6 +459,13 @@ private fun Larger(
 
 /** The ranges of this day in words, or null for a day without hours, which says why in place of its bar. */
 private fun DayView.rangesInWords(): String? = text.takeIf { ranges != null }
+
+/** Whether [notice] fits in the header row, [width] wide, whole after the whole [name]. */
+private fun WidgetType.noticeFits(
+    name: String,
+    notice: String,
+    width: Dp,
+): Boolean = width(name, HeaderSize, FontWeight.Medium) + RangesGap + width(notice, LabelSize, FontWeight.Normal) <= width
 
 /** Whether [ranges] in words fit on the line of the day's [label], [width] wide, whole. */
 private fun WidgetType.rangesFit(

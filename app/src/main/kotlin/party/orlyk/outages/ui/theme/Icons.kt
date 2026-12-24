@@ -40,6 +40,9 @@ object OutagesIcons {
     /** An arrow to the top right: the row or link leaves the app. */
     val External = stroked("M8 16l8-8M9.5 8H16v6.5")
 
+    /** A triangle with an exclamation mark: what stands beside it may not hold. */
+    val Caution = stroked("M12 4.5l8.5 14.5h-17zM12 10v4.5M12 17.1v.2")
+
     /** Points right on an 8 × 14 dp grid: the row opens another screen. */
     val Chevron = stroked("M1 1l6 6-6 6", strokeWidth = 2f, width = 8f, height = 14f)
 

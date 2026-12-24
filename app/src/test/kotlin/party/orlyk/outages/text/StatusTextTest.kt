@@ -34,6 +34,28 @@ class StatusTextTest {
     }
 
     @Test
+    fun byScheduleTheHeadlineSpeaksForTheSchedule() {
+        val on = res.statusLines(PowerStatus.On(LocalDateTime(2026, 12, 16, 16, 30)), at1405, bySchedule = true)
+        val onHeadline = "За\u00A0графіком світло\u00A0є"
+        assertEquals(StatusLines(onHeadline, "до 16:30", "(ще 2 год 25 хв)", "За графіком є до 16:30", "16:30", null), on)
+
+        val at1820 = Instant.parse("2026-12-16T16:20:00Z")
+        val off = res.statusLines(PowerStatus.Off(LocalDateTime(2026, 12, 16, 20, 0)), at1820, bySchedule = true)
+        val offHeadline = "За\u00A0графіком світла\u00A0немає"
+        assertEquals(StatusLines(offHeadline, "повернеться о 20:00", "(ще 1 год 40 хв)", "За графіком немає до 20:00", "20:00", null), off)
+
+        val noOutageAhead = res.statusLines(PowerStatus.On(until = null), at1405, bySchedule = true)
+        assertEquals(StatusLines(onHeadline, "відключень за графіком більше немає", null, onHeadline, null, null), noOutageAhead)
+    }
+
+    @Test
+    fun byScheduleChangesNoStateWithoutHours() {
+        for (status in listOf(PowerStatus.Unknown, PowerStatus.Emergency)) {
+            assertEquals(res.statusLines(status, at1405), res.statusLines(status, at1405, bySchedule = true))
+        }
+    }
+
+    @Test
     fun emergencyLines() {
         val lines = res.statusLines(PowerStatus.Emergency, at1405)
 

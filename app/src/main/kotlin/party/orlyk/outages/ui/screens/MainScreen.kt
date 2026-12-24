@@ -112,6 +112,7 @@ private fun LargeCard(card: PlaceCard) {
     NameAndGroup(card)
     Column(Modifier.padding(top = 10.dp)) { StatusBlock(card) }
     TodayBlock(card.today)
+    card.noticeTime?.let { Notice(it) }
 }
 
 @Composable
@@ -140,6 +141,7 @@ private fun CompactCard(card: PlaceCard) {
         DayBar(ranges, card.today.nowMinute, card.today.description, Modifier.padding(top = 11.dp))
         RangesInWords(label = null, card.today.text, Modifier.padding(top = 8.dp), fontSize = 13.sp)
     }
+    card.noticeTime?.let { CompactNotice(it) }
 }
 
 @Composable

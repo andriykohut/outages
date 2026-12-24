@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import org.junit.Rule
 import org.junit.Test
@@ -87,6 +88,26 @@ class ScreenScreenshotTest {
                     work(today = null, todayEmergency = true, tomorrowEmergency = true),
                 ),
             )
+        }
+
+    @Test
+    fun main_notice() = shoot("main_notice") { Main(noticeState()) }
+
+    @Test
+    fun main_notice_off() = shoot("main_notice_off") { Main(noticeState(at = now + 270.minutes)) }
+
+    @Test
+    fun main_notice_font150() =
+        shoot("main_notice_font150", themes = listOf(false)) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f)) {
+                Main(noticeState())
+            }
+        }
+
+    @Test
+    fun place_notice() =
+        shoot("place_notice") {
+            PlaceScreen(home(tomorrow = HOME_TOMORROW, noticeAt = noticeAt), onBack = {}, onEdit = {})
         }
 
     @Test
@@ -177,18 +198,29 @@ class ScreenScreenshotTest {
         tomorrow: List<TimeRange>? = null,
         todayEmergency: Boolean = false,
         tomorrowEmergency: Boolean = false,
-    ) = card(PlaceDays(place(1, "Дім", "3.1"), today, tomorrow, null, todayEmergency, tomorrowEmergency))
+        noticeAt: LocalDateTime? = null,
+        at: Instant = now,
+    ) = card(PlaceDays(place(1, "Дім", "3.1"), today, tomorrow, null, todayEmergency, tomorrowEmergency, noticeAt), at)
 
     private fun work(
         today: List<TimeRange>? = WORK_TODAY,
         tomorrow: List<TimeRange>? = null,
         todayEmergency: Boolean = false,
         tomorrowEmergency: Boolean = false,
-    ) = card(PlaceDays(place(2, "Робота", "2.1"), today, tomorrow, null, todayEmergency, tomorrowEmergency))
+        noticeAt: LocalDateTime? = null,
+        at: Instant = now,
+    ) = card(PlaceDays(place(2, "Робота", "2.1"), today, tomorrow, null, todayEmergency, tomorrowEmergency, noticeAt), at)
 
-    /** A card as the app builds it, from a source that was checked three minutes ago. */
-    private fun card(days: PlaceDays): PlaceCard =
-        cards.card(days, SourceSync(loe.id, checkedAt = now - 3.minutes), now, SourceList.BuiltIn)
+    private val noticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30)
+
+    /** The main screen at [at], with emergency shutdowns announced at 09:32 for both places. */
+    private fun noticeState(at: Instant = now) = mainState(home(noticeAt = noticeAt, at = at), work(noticeAt = noticeAt, at = at))
+
+    /** A card as the app builds it at [at], from a source that was checked three minutes before. */
+    private fun card(
+        days: PlaceDays,
+        at: Instant,
+    ): PlaceCard = cards.card(days, SourceSync(loe.id, checkedAt = at - 3.minutes), at, SourceList.BuiltIn)
 
     private fun mainState(vararg places: PlaceCard) =
         MainUiState(

@@ -13,6 +13,7 @@ import party.orlyk.outages.data.db.SourceSync
 import party.orlyk.outages.status.PowerStatus
 import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TODAY
+import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.place
 import party.orlyk.outages.text.DayLabel
 import party.orlyk.outages.text.StatusLines
@@ -91,6 +92,31 @@ class PlaceCardFactoryTest {
         assertNull(card.tomorrow.ranges)
         assertEquals("Екстрені відключення: графік не діє", card.tomorrow.text)
         assertEquals("Екстрені відключення: графік не діє", card.tomorrow.description)
+    }
+
+    @Test
+    fun noticeOfToday() {
+        val days = PlaceDays(home, HOME_TODAY, HOME_TOMORROW, todayNoticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30))
+        val without = factory.card(days.copy(todayNoticeAt = null), sync = null, now = now, sources = SourceList.BuiltIn)
+
+        val card = factory.card(days, sync = null, now = now, sources = SourceList.BuiltIn)
+
+        assertEquals("09:32", card.noticeTime)
+        assertEquals("За\u00A0графіком світло\u00A0є", card.lines.headline)
+        assertEquals(PowerStatus.On(LocalDateTime(2026, 12, 16, 16, 30)), card.status)
+        assertEquals(without.today, card.today)
+        assertEquals(without.tomorrow, card.tomorrow)
+        assertNull(without.noticeTime)
+    }
+
+    @Test
+    fun noNoticeWithoutHours() {
+        val days = PlaceDays(home, null, null, todayNoticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30))
+
+        val card = factory.card(days, sync = null, now = now, sources = SourceList.BuiltIn)
+
+        assertNull(card.noticeTime)
+        assertEquals("Графік невідомий", card.lines.headline)
     }
 
     @Test
