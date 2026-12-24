@@ -1,0 +1,70 @@
+# Development
+
+Ukrainian power companies split their customers into outage groups and publish, several times a day, the hours each group will be without power (графіки погодинних відключень). This project reads those schedules, keeps every version, and tells phones by push notification when a group's schedule changes or tomorrow's appears. It covers Lvivoblenergo (Lviv oblast, groups 1.1 to 6.2), DTEK Kyiv Electric Grids (Kyiv city, 60 groups, 1.1 to 60.1), in Dnipropetrovsk oblast DTEK Dnipro Electric Grids (18 groups, 1.1 to 18.1) and ЦЕК (12 groups, 1.1 to 6.2), and Cherkasyoblenergo (Cherkasy oblast), Rivneoblenergo (Rivne oblast), Prykarpattiaoblenergo (Ivano-Frankivsk oblast), Kharkivoblenergo (Kharkiv oblast) and Khmelnytskoblenergo (Khmelnytskyi oblast), each with groups 1.1 to 6.2. DTEK's two companies and ЦЕК are read through YASNO, Kharkivoblenergo from its public Telegram channel, and the others from their own sites. Only for the three read through YASNO does it also tell when emergency shutdowns replace the schedule. Kharkivoblenergo announces them in its channel, but the app does not show that yet ([#5](https://github.com/andriykohut/outages/issues/5)); the other companies' schedule data does not report them. Another company is added as a schedule source in `core` and the server. The app takes its region list from the server, so it offers an added source without an update, but it can read directly only the sources it was built with. Kharkivoblenergo's channel is read by the server alone.
+
+## How the operators are read
+
+This is an independent project. It is not affiliated with or endorsed by Lvivoblenergo (ПрАТ «Львівобленерго»), DTEK, ЦЕК, YASNO, Cherkasyoblenergo (АТ «Черкасиобленерго»), Rivneoblenergo (ПрАТ «Рівнеобленерго»), Prykarpattiaoblenergo (АТ «Прикарпаттяобленерго»), Kharkivoblenergo (АТ «Харківобленерго») or Khmelnytskoblenergo (АТ «Хмельницькобленерго»). It reads the schedules from the public web pages and channels of these companies and the public APIs behind their websites, which are not documented and can change without notice. The companies' own websites and channels are the official sources.
+
+The YASNO endpoints were found with the help of [ukraine-energy-monitor](https://github.com/fastiuk/ukraine-energy-monitor) (MIT).
+
+The server identifies itself to every operator with its own User-Agent. It sends LOE one request at a time, polls the current schedules every two minutes, and fetches the larger menu only when it needs to and the archive at most every six hours. It polls YASNO every three minutes, one request at a time. It polls the sites of Cherkasyoblenergo, Rivneoblenergo, Prykarpattiaoblenergo and Khmelnytskoblenergo and the channel of Kharkivoblenergo every five minutes, each with one request at a time: up to three for Cherkasy, plus one for each earlier schedule of the day the first time it is needed, one for Rivne, for Ivano-Frankivsk one, or one per group while a schedule is published, one for Kharkiv, and up to three for Khmelnytskyi. When a source (one of the nine operators) answers with an error or asks it to slow down, it backs off from that source alone. It never tries to get around bot protection.
+
+## What is in the repository
+
+- `core/`: a Kotlin library shared by the server and the Android app. It holds the schedule model, the plug-in interface for schedule sources, the sources for Lvivoblenergo, YASNO, Cherkasyoblenergo, Rivneoblenergo, Prykarpattiaoblenergo, Kharkivoblenergo and Khmelnytskoblenergo with their strict parsers, the per-group comparison of two schedules, and the JSON models of the HTTP API and the push messages.
+- `server/`: a Ktor server, built as a GraalVM native image. It polls the operators, stores every published version for twelve months in SQLite, serves the current schedules over a small read-only HTTP API, and sends Firebase Cloud Messaging pushes.
+- `app/`: the Android app, built with Jetpack Compose and the Metro dependency injection framework. It shows the current power status and schedules of the places you add, notifies you of schedule changes, upcoming outages, power return and a morning summary, pins a countdown to an outage and to its end, syncs in the background with push, reads the operator directly when the server gives no fresh answer, and provides a home-screen widget.
+- `docs/design/`: the approved mockups of the app.
+- `store/`: the script that builds the app's Google Play graphics (icon, feature graphic, screenshots) from the current code.
+
+## Build and test
+
+You need JDK 21. Gradle uses an installed JDK 21 and does not download one.
+
+```sh
+./gradlew check
+```
+
+This runs the tests of all three modules, the Android lint and the ktlint formatting check; `./gradlew ktlintFormat` fixes most formatting problems.
+
+Building the app needs the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `local.properties`). `app/google-services.json`, your Firebase project's client configuration, is optional: without it the app builds and runs but gets no push. To work on the server alone, add `-Poutages.serverOnly=true` to skip the app.
+
+## Run the server
+
+The server starts polling the operators as soon as it runs. With Gradle (reading Rivneoblenergo needs a JDK of at least 21.0.8, because older ones do not know the root of its certificate):
+
+```sh
+DB_PATH=/tmp/outages.db ./gradlew :server:run
+```
+
+With Docker, building the native image from the repository root (this needs several GB of memory):
+
+```sh
+docker build -f server/Dockerfile -t outages-server .
+docker run --rm -p 127.0.0.1:8080:8080 -v outages-data:/data outages-server
+```
+
+The image runs as the distroless `nonroot` user (uid 65532). A named volume on `/data` works as is; a bind-mounted directory must be writable by that user. To send pushes, mount a Firebase service-account key, for example with `--mount type=bind,src=/path/to/key.json,dst=/run/secrets/fcm-service-account.json,readonly`. CI builds, smoke-tests and publishes the image to this repository's GitHub Container Registry when a change to `main` touches the server or its build.
+
+The server reads these environment variables; an unset or blank variable takes its default:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PORT` | `8080` | TCP port to listen on. |
+| `DB_PATH` | `/data/outages.db` | SQLite database file, created on first start. |
+| `FCM_SERVICE_ACCOUNT` | `/run/secrets/fcm-service-account.json` | Firebase service-account key. Without a file at this path, pushes are only logged; a file that is not a usable key stops the server at startup. |
+| `POLL_INTERVAL_SECONDS` | `120` | Time between polls of LOE, at least 60. |
+| `USER_AGENT` | `outages-server/0.1 (+https://github.com/andriykohut/outages)` | Sent with every request to the operators. |
+
+The HTTP API:
+
+- `GET /v1/sources`: the supported sources and their groups.
+- `GET /v1/sources/{id}/schedule`: the latest schedule of each day from today (in Kyiv) on, and when the source was last fetched successfully.
+- `GET /health`: each source's last success and last error, and whether pushes go to FCM or only to the log. It answers 503 when a source has not been fetched successfully in the last 30 minutes.
+
+## Release the app
+
+Raise `versionCode` and `versionName` in `app/build.gradle.kts`, and build with `./gradlew :app:assembleRelease`. The build signs with the key that the Gradle properties `outages.upload.storeFile` and `outages.upload.password` name, and with the debug key when they are not set. Every release must have the same signing key, because Android refuses an update signed with another one, and `app/google-services.json`, without which the app gets no push.
+
+Attach the APK to a GitHub release as `outages.apk`: the download button in the README and Obtainium take the file from the latest release, and the button expects this name.
