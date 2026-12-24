@@ -78,6 +78,36 @@ class CherkasyPostParserTest {
         assertRejected(content("post-17-update.json"), "1.1", publishedAt = LocalDateTime(2026, 12, 16, 23, 40))
 
     @Test
+    fun aGroupThatAPostForALaterPartOfTheDayLeavesOutHasNoOutages() {
+        val christmas = LocalDate(2026, 12, 25)
+        val published = LocalDateTime(2026, 12, 24, 20, 26)
+
+        for (isUpdate in listOf(false, true)) {
+            val groups = parse(content("post-25-first.json"), isUpdate, christmas, published).groups
+
+            assertEquals(SIX_QUEUES, groups.keys.toList())
+            for (without in listOf("1.2", "2.2", "3.2", "5.2")) assertEquals(emptyList(), groups[without], without)
+            assertEquals(listOf(TimeRange(840, 960), TimeRange(1080, 1200), TimeRange(1320, 1440)), groups["5.1"])
+            assertEquals(listOf(TimeRange(960, 1080)), groups["6.2"])
+        }
+    }
+
+    @Test
+    fun aFirstPostThatLeavesOutAGroupIsRejectedUnlessItIsForALaterPartOfTheDay() {
+        val hours = "2.1 14:00 - 16:00"
+        for (lines in listOf(
+            listOf("17 грудня з 00:00 до 24:00 будуть застосовані графіки", hours),
+            listOf("17 грудня з 15:00 до 24:00 будуть застосовані графіки", hours),
+            listOf("17 грудня з 10:00 до 15:00 будуть застосовані графіки", hours),
+            listOf("17 грудня будуть застосовані графіки, 18 грудня з 14:00 до 24:00 також", hours),
+            listOf("17 грудня з 06:00 до 12:00 та 17 грудня з 14:00 до 24:00 будуть застосовані графіки", hours),
+            listOf("17 грудня з 14:00 до 24:00 будуть застосовані графіки", hours, "Для інших черг графік без змін"),
+        )) {
+            assertRejected(post(*lines.toTypedArray()), "missing groups", isUpdate = false)
+        }
+    }
+
+    @Test
     fun anUpdateThatLeavesOutGroupsAndMentionsThemOtherwiseIsRejected() {
         for (line in listOf(
             "Для інших черг графік без змін",
