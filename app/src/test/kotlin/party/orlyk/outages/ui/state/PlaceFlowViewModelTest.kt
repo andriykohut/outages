@@ -172,7 +172,7 @@ class PlaceFlowViewModelTest {
             viewModel.chooseRegion("loe")
             runCurrent()
             assertEquals(
-                listOf("dtek-dnem", "cek", "prykarpattia", "dtek-kem", "loe", "rivne", "cherkasy"),
+                listOf("dtek-dnem", "cek", "prykarpattia", "dtek-kem", "loe", "rivne", "khmelnytskyi", "cherkasy"),
                 viewModel.state.value.regions
                     .map { it.sourceId },
             )
@@ -184,7 +184,7 @@ class PlaceFlowViewModelTest {
 
             val state = viewModel.state.value
             assertEquals(
-                listOf("dtek-dnem", "cek", "prykarpattia", "dtek-kem", "loe", "new-region", "rivne", "cherkasy"),
+                listOf("dtek-dnem", "cek", "prykarpattia", "dtek-kem", "loe", "new-region", "rivne", "khmelnytskyi", "cherkasy"),
                 state.regions.map { it.sourceId },
             )
             assertEquals(

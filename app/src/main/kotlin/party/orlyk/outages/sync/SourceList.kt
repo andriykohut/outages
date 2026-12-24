@@ -17,6 +17,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.cherkasy.CherkasySource
+import party.orlyk.outages.core.source.khmelnytskyi.KhmelnytskyiSource
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.core.source.prykarpattia.PrykarpattiaSource
 import party.orlyk.outages.core.source.rivne.RivneSource
@@ -64,7 +65,7 @@ class SourceList(
         val BuiltIn: List<SourceInfo> =
             listOf(LoeSource.INFO) +
                 YasnoSource.OPERATORS.map { it.info } +
-                listOf(CherkasySource.INFO, RivneSource.INFO, PrykarpattiaSource.INFO)
+                listOf(CherkasySource.INFO, RivneSource.INFO, PrykarpattiaSource.INFO, KhmelnytskyiSource.INFO)
 
         private val Key = stringPreferencesKey("sources")
         private val Serializer = ListSerializer(SourceInfo.serializer())

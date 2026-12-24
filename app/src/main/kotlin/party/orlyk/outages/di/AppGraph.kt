@@ -38,6 +38,7 @@ import party.orlyk.outages.BuildConfig
 import party.orlyk.outages.alarm.AlarmScheduler
 import party.orlyk.outages.alarm.AlarmState
 import party.orlyk.outages.core.source.cherkasy.CherkasySource
+import party.orlyk.outages.core.source.khmelnytskyi.KhmelnytskyiSource
 import party.orlyk.outages.core.source.loe.LoeClient
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.core.source.prykarpattia.PrykarpattiaSource
@@ -198,7 +199,12 @@ interface AppGraph : ViewModelGraph {
         clock: Clock,
     ): FallbackReaders {
         val oblenergos =
-            listOf(CherkasySource(http, userAgent, clock), RivneSource(http, userAgent), PrykarpattiaSource(http, userAgent))
+            listOf(
+                CherkasySource(http, userAgent, clock),
+                RivneSource(http, userAgent),
+                PrykarpattiaSource(http, userAgent),
+                KhmelnytskyiSource(http, userAgent, clock),
+            )
         val readers = (listOf(loe) + YasnoSource.OPERATORS.map { YasnoSource(yasno, it) } + oblenergos).associateBy { it.info.id }
         return FallbackReaders { readers[it] }
     }
