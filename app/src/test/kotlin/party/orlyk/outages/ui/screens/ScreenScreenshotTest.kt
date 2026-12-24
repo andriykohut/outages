@@ -33,6 +33,7 @@ import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.WORK_TODAY
+import party.orlyk.outages.testing.assertTouchTargetsAreLargeEnough
 import party.orlyk.outages.testing.place
 import party.orlyk.outages.text.DayLabel
 import party.orlyk.outages.text.dateHeader
@@ -286,7 +287,8 @@ class ScreenScreenshotTest {
 
     /**
      * Records or verifies `<name>_light.png` and `<name>_dark.png`, the whole screen in each theme;
-     * [themes] lists the themes to shoot as "is it dark".
+     * [themes] lists the themes to shoot as "is it dark". Everything on the screen that can be tapped must have a
+     * large enough touch target.
      */
     private fun shoot(
         name: String,
@@ -300,5 +302,6 @@ class ScreenScreenshotTest {
             compose.waitForIdle()
             compose.onRoot().captureRoboImage("src/test/screenshots/${name}_${if (theme) "dark" else "light"}.png")
         }
+        compose.assertTouchTargetsAreLargeEnough()
     }
 }

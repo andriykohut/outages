@@ -30,6 +30,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import party.orlyk.outages.R
+import party.orlyk.outages.testing.assertTouchTargetsAreLargeEnough
 import party.orlyk.outages.ui.nav.ExactAlarmsDialog
 import party.orlyk.outages.ui.theme.OutagesTheme
 import kotlin.test.assertEquals
@@ -122,6 +123,15 @@ class DialogsTest {
         val minutes = compose.onNodeWithText("00").getBoundsInRoot()
         assertEquals(hours.top, minutes.top)
         assertTrue(hours.right < minutes.left)
+    }
+
+    @Test
+    fun keysHaveLargeEnoughTouchTargets() {
+        for (dialog in listOf(alarmsDialog, deleteDialog, timeDialog)) {
+            show(fontScale = 1f, content = dialog)
+
+            compose.assertTouchTargetsAreLargeEnough()
+        }
     }
 
     @Test
