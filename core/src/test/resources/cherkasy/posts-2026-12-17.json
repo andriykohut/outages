@@ -1,0 +1,345 @@
+{
+ "success": true,
+ "data": [
+  {
+   "id": 5125,
+   "title": "Графік погодинних відключень (ГПВ) на 18 грудня",
+   "slug": "hrafik-pohodynnykh-vidklyuchen-hpv-na-18-hrudnya",
+   "previewImage": "/uploads/posts/02c3afef-6b9d-4861-b4c2-d5a9a069f754.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-17T22:07:00",
+   "createdAt": "2026-12-17T17:21:13"
+  },
+  {
+   "id": 5123,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 17 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-17-hrudnya-4",
+   "previewImage": "/uploads/posts/19668d77-16a8-4614-b706-43fd8f17a4eb.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-17T21:55:00",
+   "createdAt": "2026-12-17T12:07:11"
+  },
+  {
+   "id": 5124,
+   "title": "Для промисловості та бізнесу Черкаської області 18 грудня діятимуть графіки обмеження потужності (ГОП)",
+   "slug": "dlya-promyslovosti-ta-biznesu-cherkaskoyi-oblasti-18-hrudnya-diyatymut-hrafiky-obmezhennya-potuzhnosti-hop",
+   "previewImage": "/uploads/posts/b2eb2dfb-5655-41a1-8c07-fb93d749929b.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-17T20:52:00",
+   "createdAt": "2026-12-17T17:20:15"
+  },
+  {
+   "id": 5122,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 17 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-17-hrudnya-3",
+   "previewImage": "/uploads/posts/0aa3f02a-2b1d-43c2-b4ca-1a217074a0d7.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-17T11:42:00",
+   "createdAt": "2026-12-17T11:41:44"
+  },
+  {
+   "id": 5082,
+   "title": "Енергетична ситуація на Черкащині: відповіді на запитання",
+   "slug": "enerhetychna-sytuatsiya-na-cherkashchyni-vidpovidi-na-zapytannya",
+   "previewImage": "/uploads/posts/cfa7e285-6612-48ed-9c69-67d5a1dca872.png",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-17T09:08:00",
+   "createdAt": "2026-12-11T09:07:42"
+  },
+  {
+   "id": 5121,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 17 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-17-hrudnya-2",
+   "previewImage": "/uploads/posts/6b9ba326-2129-418e-9d63-7bc1d5aed982.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-17T08:54:00",
+   "createdAt": "2026-12-17T06:21:36"
+  },
+  {
+   "id": 5120,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 17 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-17-hrudnya-1",
+   "previewImage": "/uploads/posts/6e9dce75-4676-4abe-ac3e-78f275a98671.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-17T06:19:00",
+   "createdAt": "2026-12-16T23:46:29"
+  },
+  {
+   "id": 5118,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 17 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-17-hrudnya",
+   "previewImage": "/uploads/posts/5ec59162-64c9-45f7-965a-f434751cf3b4.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-16T23:40:00",
+   "createdAt": "2026-12-16T21:04:08"
+  },
+  {
+   "id": 5119,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 16 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-16-hrudnya-6",
+   "previewImage": "/uploads/posts/8f9e3e41-3e1a-480f-86fc-e5586a31f4c9.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-16T21:17:00",
+   "createdAt": "2026-12-16T21:18:48"
+  },
+  {
+   "id": 5117,
+   "title": "Графік погодинних відключень (ГПВ) на 17 грудня",
+   "slug": "hrafik-pohodynnykh-vidklyuchen-hpv-na-17-hrudnya",
+   "previewImage": "/uploads/posts/50ef684e-3e8d-47e3-a106-919bd10d48d7.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-16T20:58:00",
+   "createdAt": "2026-12-16T16:18:47"
+  },
+  {
+   "id": 5115,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 16 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-16-hrudnya-5",
+   "previewImage": "/uploads/posts/f57f329c-375e-4fc1-bfea-bf4043e4cc3a.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-16T19:50:00",
+   "createdAt": "2026-12-16T15:22:49"
+  },
+  {
+   "id": 5116,
+   "title": "Для промисловості та бізнесу Черкаської області 17 грудня діятимуть графіки обмеження потужності (ГОП)",
+   "slug": "dlya-promyslovosti-ta-biznesu-cherkaskoyi-oblasti-17-hrudnya-diyatymut-hrafiky-obmezhennya-potuzhnosti-hop",
+   "previewImage": "/uploads/posts/0f39f360-f7f5-4d4f-9c2e-43b84bbd6545.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-16T19:25:00",
+   "createdAt": "2026-12-16T16:17:50"
+  },
+  {
+   "id": 5114,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 16 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-16-hrudnya-4",
+   "previewImage": "/uploads/posts/42653cd6-83a8-4518-8c02-94771637aad6.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-16T14:15:00",
+   "createdAt": "2026-12-16T08:09:41"
+  },
+  {
+   "id": 5103,
+   "title": "Надійність електропостачання починається з належного технічного обслуговування трансформаторних підстанцій і розподільчих пунктів: замовляйте послуги в АТ «ЧЕРКАСИОБЛЕНЕРГО»",
+   "slug": "nadiynist-elektropostachannya-pochynayetsya-z-nalezhnoho-tekhnichnoho-obsluhovuvannya-transformatornykh-pidstantsiy-i-rozpodilchykh-punktiv-zamovlyayte-posluhy-v-at-cherkasyoblenerho",
+   "previewImage": "/uploads/posts/9f20c143-df64-4c26-ba94-678357045bc0.jpeg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-16T09:03:00",
+   "createdAt": "2026-12-15T11:43:32"
+  },
+  {
+   "id": 5113,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 16 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-16-hrudnya-3",
+   "previewImage": "/uploads/posts/0d7c3793-3d3d-44ad-849d-733f0eb636c1.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-16T06:56:00",
+   "createdAt": "2026-12-16T06:57:01"
+  },
+  {
+   "id": 5112,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 16 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-16-hrudnya-2",
+   "previewImage": "/uploads/posts/e18af94d-d747-467e-bf59-44cc43669017.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-16T06:50:00",
+   "createdAt": "2026-12-16T03:13:52"
+  },
+  {
+   "id": 5111,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 16 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-16-hrudnya-1",
+   "previewImage": "/uploads/posts/405f2892-5f4a-41e6-bf16-51a54a5da2c7.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-16T03:12:00",
+   "createdAt": "2026-12-16T00:17:28"
+  },
+  {
+   "id": 5110,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 16 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-16-hrudnya",
+   "previewImage": "/uploads/posts/af7fa111-4297-4a13-8e94-027c62356768.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-15T23:57:00",
+   "createdAt": "2026-12-15T21:48:40"
+  },
+  {
+   "id": 5108,
+   "title": "Графік погодинних відключень (ГПВ) на 16 грудня",
+   "slug": "hrafik-pohodynnykh-vidklyuchen-hpv-na-16-hrudnya",
+   "previewImage": "/uploads/posts/ef5547ed-9e36-4176-9b3e-742caaee8611.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-15T21:45:00",
+   "createdAt": "2026-12-15T16:43:56"
+  },
+  {
+   "id": 5109,
+   "title": "Оновлено графік погодинних відключень (ГПВ) на 15 грудня",
+   "slug": "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-15-hrudnya-5",
+   "previewImage": "/uploads/posts/dbc3bb87-07ae-418a-ab68-06f88e24d124.jpg",
+   "category": {
+    "id": 1,
+    "name": "Новини",
+    "slug": "news",
+    "type": "NEWS"
+   },
+   "tags": null,
+   "pinned": false,
+   "showOnMain": true,
+   "publishedAt": "2026-12-15T21:38:00",
+   "createdAt": "2026-12-15T20:07:09"
+  }
+ ]
+}

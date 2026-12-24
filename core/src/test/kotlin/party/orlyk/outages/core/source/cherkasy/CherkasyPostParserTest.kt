@@ -1,0 +1,102 @@
+package party.orlyk.outages.core.source.cherkasy
+
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import party.orlyk.outages.core.model.ScheduleVersion
+import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.SIX_QUEUES
+import party.orlyk.outages.core.source.ScheduleParseException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class CherkasyPostParserTest {
+    private val date = LocalDate(2026, 12, 17)
+    private val publishedAt = LocalDateTime(2026, 12, 17, 21, 55)
+
+    private fun content(name: String): String =
+        checkNotNull(javaClass.getResourceAsStream("/cherkasy/$name")) { "missing test resource $name" }
+            .use { Json.parseToJsonElement(it.readBytes().toString(Charsets.UTF_8)) }
+            .jsonObject
+            .getValue("data")
+            .jsonObject
+            .getValue("content")
+            .jsonPrimitive.content
+
+    private fun post(vararg lines: String) = lines.joinToString("") { "<p>$it</p>" }
+
+    private fun parse(
+        content: String,
+        isUpdate: Boolean,
+    ): ScheduleVersion = CherkasyPostParser.parse(CherkasySource.INFO, date, publishedAt, isUpdate, content)
+
+    private fun assertRejected(
+        content: String,
+        expectedInMessage: String,
+        isUpdate: Boolean = true,
+    ) {
+        val failure = assertFailsWith<ScheduleParseException>("$content was accepted") { parse(content, isUpdate) }
+        assertTrue(expectedInMessage in failure.message.orEmpty(), "message was: ${failure.message}")
+    }
+
+    @Test
+    fun firstPostOfADay() {
+        val version = parse(content("post-18-first.json"), isUpdate = false)
+
+        assertEquals("cherkasy", version.sourceId)
+        assertEquals(date, version.date)
+        assertEquals(publishedAt, version.publishedAt)
+        assertEquals(SIX_QUEUES, version.groups.keys.toList())
+        assertEquals(listOf(TimeRange(0, 60), TimeRange(540, 780), TimeRange(900, 1140), TimeRange(1320, 1440)), version.groups["5.2"])
+        assertEquals(emptySet(), version.emergency)
+    }
+
+    @Test
+    fun aGroupThatAnUpdateLeavesOutHasNoOutagesLeft() {
+        val groups = parse(content("post-17-update.json"), isUpdate = true).groups
+
+        assertEquals(SIX_QUEUES, groups.keys.toList())
+        for (over in listOf("1.1", "1.2", "3.1")) assertEquals(emptyList(), groups[over], over)
+        assertEquals(listOf(TimeRange(1320, 1440)), groups["2.1"])
+        assertEquals(listOf(TimeRange(1140, 1380)), groups["3.2"])
+    }
+
+    @Test
+    fun aFirstPostThatLeavesOutAGroupIsRejected() = assertRejected(content("post-17-update.json"), "1.1", isUpdate = false)
+
+    @Test
+    fun anUpdateWithoutAnyGroupIsRejected() = assertRejected(post("Графіки погодинних відключень 17 грудня не застосовуються."), "no group")
+
+    @Test
+    fun aRepeatedGroupIsRejected() = assertRejected(post("1.1 08:00 - 10:00", "1.1 12:00 - 14:00"), "1.1")
+
+    @Test
+    fun aLineThatOnlyLooksLikeAGroupLineIsRejected() {
+        for (line in listOf(
+            "1.1. 08:00 - 10:00",
+            "Черга 1.1 08:00 - 10:00",
+            "1.1 08:00 - 10:00 та 12:00",
+            "1.1",
+            "1.1. немає",
+            "Черга:1.1 немає",
+            "08:00 - 10:00",
+            "7.1 08:00 - 10:00",
+        )) {
+            assertRejected(post("2.1 12:00 - 14:00", line), line)
+        }
+    }
+
+    @Test
+    fun hoursThatMakeNoSenseAreRejected() = assertRejected(post("2.1 12:00 - 10:00"), "2.1")
+
+    @Test
+    fun anEnDashAndOneDigitHoursAreRead() {
+        val groups = parse(post("2.1 8:00–10:00, 12:00 – 14:00"), isUpdate = true).groups
+
+        assertEquals(listOf(TimeRange(480, 600), TimeRange(720, 840)), groups["2.1"])
+    }
+}

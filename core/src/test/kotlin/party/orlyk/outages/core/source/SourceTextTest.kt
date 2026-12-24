@@ -1,0 +1,71 @@
+package party.orlyk.outages.core.source
+
+import party.orlyk.outages.core.model.TimeRange
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class SourceTextTest {
+    private fun assertRejected(vararg spans: Pair<String, String>) {
+        val failure = assertFailsWith<ScheduleParseException>("${spans.toList()} was accepted") { outageHours(spans.toList(), "group 1.1") }
+        assertTrue("group 1.1" in failure.message.orEmpty(), "message was: ${failure.message}")
+    }
+
+    @Test
+    fun sixQueuesOfTwo() {
+        assertEquals(
+            listOf("1.1", "1.2", "2.1", "2.2", "3.1", "3.2", "4.1", "4.2", "5.1", "5.2", "6.1", "6.2"),
+            SIX_QUEUES,
+        )
+    }
+
+    @Test
+    fun linesJoinTextThatTagsSplitAndDropWhatIsNotText() {
+        assertEquals(
+            listOf("1.1 08:00 - 10:00", "1.2"),
+            htmlLines("<p>1.1 0<span>8:00</span>&nbsp;- 10:00</p><!-- <p>x</p> --><p>&nbsp;</p>1.2<br>"),
+        )
+    }
+
+    @Test
+    fun blockTagsAndLineBreaksEndALine() {
+        assertEquals(
+            listOf("a", "b", "c", "d", "e", "f", "g", "h"),
+            htmlLines("<div>a</div><ul><li>b</li></ul><tr><td>c</td><td>d</td></tr><h2>e</h2>f<br/>g<BR />h"),
+        )
+    }
+
+    @Test
+    fun lineBreaksInTheMarkupAreSpaces() {
+        assertEquals(listOf("a b", "c"), htmlLines("<p>a\n  b</p>\n<p>\u00a0c\t</p>"))
+    }
+
+    @Test
+    fun midnightIsTheEndOfTheDayHoweverItIsWritten() {
+        for (end in listOf("24:00", "00:00", "23:59")) {
+            assertEquals(listOf(TimeRange(1320, 1440)), outageHours(listOf("22:00" to end), "x"), end)
+        }
+    }
+
+    @Test
+    fun rangesThatTouchAreKeptAsGiven() {
+        assertEquals(
+            listOf(TimeRange(480, 600), TimeRange(600, 660)),
+            outageHours(listOf("8:00" to "10:00", "10:00" to "11:00"), "x"),
+        )
+    }
+
+    @Test
+    fun rejectsHoursThatMakeNoSense() {
+        assertRejected("00:00" to "00:00")
+        assertRejected("10:00" to "10:00")
+        assertRejected("12:00" to "10:00")
+        assertRejected("25:00" to "26:00")
+        assertRejected("10:60" to "11:00")
+        assertRejected("24:00" to "24:00")
+        assertRejected("10" to "12:00")
+        assertRejected("10:00" to "12:00", "11:00" to "13:00")
+        assertRejected("14:00" to "16:00", "10:00" to "12:00")
+    }
+}
