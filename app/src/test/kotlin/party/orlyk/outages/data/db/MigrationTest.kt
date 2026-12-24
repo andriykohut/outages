@@ -115,6 +115,35 @@ class MigrationTest {
             }
         }
 
+    @Test
+    fun version4DaysHaveNoNotice() =
+        runTest {
+            createVersion(4) {
+                it.execSQL(
+                    "INSERT INTO group_days (sourceId, date, groupId, ranges, publishedAt, receivedAt, emergency) " +
+                        "VALUES ('yasno-kyiv', '2026-12-16', '3.1', '[]', '2026-12-16T08:00', 0, 1)",
+                )
+            }
+
+            val db = Room.databaseBuilder<OutagesDatabase>(context, file.path).build()
+            try {
+                val expected =
+                    GroupDay(
+                        sourceId = "yasno-kyiv",
+                        date = LocalDate(2026, 12, 16),
+                        groupId = "3.1",
+                        ranges = emptyList(),
+                        publishedAt = LocalDateTime(2026, 12, 16, 8, 0),
+                        receivedAt = Instant.fromEpochMilliseconds(0),
+                        emergency = true,
+                        emergencyNoticeAt = null,
+                    )
+                assertEquals(listOf(expected), db.groupDayDao().from(LocalDate(2026, 12, 16)))
+            } finally {
+                db.close()
+            }
+        }
+
     /** Creates the database of [version] from the schema that Room exported for it, then runs [fill] on it. */
     private fun createVersion(
         version: Int,

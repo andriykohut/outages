@@ -4,6 +4,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.Inject
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.core.model.Kyiv
@@ -12,7 +13,9 @@ import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.ChangeListener
 import party.orlyk.outages.data.GroupSchedule
 import party.orlyk.outages.data.PlaceRepository
+import party.orlyk.outages.data.db.Place
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** The parts of [ranges] from [fromMinute] of the day on: ranges before it are dropped and one that spans it is cut to start there. */
 fun futurePart(
@@ -31,6 +34,9 @@ fun futurePart(
  *   Tomorrow's are not announced when no hours were stored for it, nor again when that day begins.
  * - Today's schedule that applies again after emergency shutdowns is announced as such, and tomorrow's as that day's
  *   first schedule.
+ * - A notice of emergency shutdowns, which leaves the hours as they are, is announced for today when it starts, next to
+ *   an alert about the hours if those changed too, and only to the places that were saved before the source announced it.
+ *   Its end is not announced.
  *
  * It only reads the places and posts, so it finishes in bounded time even where the caller cannot cancel it.
  */
@@ -69,19 +75,34 @@ class ChangeNotifier(
                     }
 
                     is AppliedChange.FirstPublished -> {
-                        val savedBefore = place.createdAt > instant || schedule.publishedAt.toInstant(Kyiv.zone) > place.createdAt
-                        if (!savedBefore) continue
-                        if (schedule.emergency) {
-                            if (schedule.date == now.date) notifier.postEmergency(place, schedule.date)
-                        } else if (schedule.date >= now.date) {
-                            notifier.postPublished(place, schedule.date, schedule.ranges)
+                        if (place.savedBefore(schedule.publishedAt, instant)) {
+                            if (schedule.emergency) {
+                                if (schedule.date == now.date) notifier.postEmergency(place, schedule.date)
+                            } else if (schedule.date >= now.date) {
+                                notifier.postPublished(place, schedule.date, schedule.ranges)
+                            }
                         }
                     }
+                }
+                val noticeStarted =
+                    when (change) {
+                        is AppliedChange.Changed -> change.noticeStarted
+                        is AppliedChange.FirstPublished -> true
+                    }
+                val announcedAt = schedule.emergencyNoticeAt
+                if (noticeStarted && announcedAt != null && schedule.date == now.date && place.savedBefore(announcedAt, instant)) {
+                    notifier.postNotice(place, schedule.date, announcedAt)
                 }
             }
         }
     }
 }
+
+/** Whether this place was saved before [time] in Kyiv. One saved after [now] was added while the clock was ahead, and counts. */
+private fun Place.savedBefore(
+    time: LocalDateTime,
+    now: Instant,
+): Boolean = createdAt > now || time.toInstant(Kyiv.zone) > createdAt
 
 /** Whether a time that has yet to come moved: any change to a later day, but for [today] only the part after [nowMinute]. */
 private fun movedUpcomingTime(
@@ -91,7 +112,7 @@ private fun movedUpcomingTime(
     nowMinute: Int,
 ): Boolean =
     when {
-        schedule.date > today -> true
+        schedule.date > today -> old != schedule.ranges
         schedule.date == today -> futurePart(old, nowMinute) != futurePart(schedule.ranges, nowMinute)
         else -> false
     }

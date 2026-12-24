@@ -295,6 +295,45 @@ class ScheduleStoreTest {
         }
 
     @Test
+    fun aNoticeIsReportedOnceAndItsEndNever() =
+        runTest {
+            val noticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30)
+            val withNotice = home(d, noticeAt, HOME_TODAY).copy(emergencyNoticeAt = noticeAt)
+            store.apply(listOf(home(d, p1, HOME_TODAY)))
+
+            assertEquals(
+                listOf(AppliedChange.Changed(withNotice, old = HOME_TODAY, noticeStarted = true)),
+                store.apply(listOf(withNotice)),
+            )
+            assertEquals(noticeAt, store.daysFrom(d).single().emergencyNoticeAt)
+            assertEquals(emptyList(), store.apply(listOf(withNotice)))
+
+            assertEquals(emptyList(), store.apply(listOf(home(d, p2, HOME_TODAY))))
+            assertNull(store.daysFrom(d).single().emergencyNoticeAt)
+        }
+
+    @Test
+    fun movedHoursUnderANoticeDoNotStartItAgain() =
+        runTest {
+            val noticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30)
+            store.apply(listOf(home(d, noticeAt, HOME_TODAY).copy(emergencyNoticeAt = noticeAt)))
+            val changed = home(d, p2, moved).copy(emergencyNoticeAt = noticeAt)
+
+            assertEquals(listOf(AppliedChange.Changed(changed, old = HOME_TODAY)), store.apply(listOf(changed)))
+        }
+
+    @Test
+    fun aVersionAndAPushCarryTheNotice() =
+        runTest {
+            val noticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30)
+            val expected = home(d, noticeAt, HOME_TODAY).copy(emergencyNoticeAt = noticeAt)
+            val push = pushPayload(PushType.SCHEDULE_CHANGED, d, noticeAt, HOME_TODAY, HOME_TODAY).copy(emergencyNoticeAt = noticeAt)
+
+            assertEquals(expected, version(d, noticeAt, "3.1" to HOME_TODAY, emergencyNoticeAt = noticeAt).groupSchedules().single())
+            assertEquals(expected, push.groupSchedule())
+        }
+
+    @Test
     fun anEmergencyPushIsStoredAsEmergency() =
         runTest {
             val push = pushPayload(PushType.SCHEDULE_CHANGED, d, p1, emptyList(), emergency = true)

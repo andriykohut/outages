@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import party.orlyk.outages.core.model.TimeRange
@@ -20,6 +21,8 @@ import kotlin.time.Clock
  * A [place] with the outage ranges stored for its group today, tomorrow and yesterday. A null list means no schedule is
  * stored for that day (not fetched yet, not published yet, or pruned); an empty list means a published day without
  * outages. A day under emergency shutdowns has a null list too, and today and tomorrow have a flag that tells it apart.
+ *
+ * [todayNoticeAt] is when the source announced emergency shutdowns that [today]'s hours leave out, or null if it did not.
  */
 data class PlaceDays(
     val place: Place,
@@ -28,6 +31,7 @@ data class PlaceDays(
     val yesterday: List<TimeRange>? = null,
     val todayEmergency: Boolean = false,
     val tomorrowEmergency: Boolean = false,
+    val todayNoticeAt: LocalDateTime? = null,
 )
 
 /**
@@ -109,6 +113,7 @@ class PlaceRepository(
                 yesterday = byDay[Triple(place.sourceId, place.groupId, today.minus(1, DateTimeUnit.DAY))]?.knownRanges,
                 todayEmergency = todays?.emergency == true,
                 tomorrowEmergency = tomorrows?.emergency == true,
+                todayNoticeAt = todays?.emergencyNoticeAt,
             )
         }
     }

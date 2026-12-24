@@ -163,6 +163,32 @@ class NotificationTextTest {
     }
 
     @Test
+    fun notice() {
+        assertEquals(
+            NotificationText("Дім · 3.1: аварійні відключення", "Оголошено о 09:32, графік сьогодні може не діяти"),
+            res.noticeNotification(label, LocalDateTime(2026, 12, 16, 9, 32, 30)),
+        )
+    }
+
+    @Test
+    fun summaryNamesTheNotice() {
+        val entries =
+            listOf(
+                label to today(HOME_TODAY).copy(todayNoticeAt = LocalDateTime(2026, 12, 16, 6, 42)),
+                "Робота · 2.1" to today(WORK_TODAY),
+            )
+
+        assertEquals(
+            NotificationText(
+                "Сьогодні без світла",
+                "Дім · 3.1 — 06:00–09:30, 16:30–20:00, аварійні відключення\n" +
+                    "Робота · 2.1 — 09:30–12:30, 18:30–20:30",
+            ),
+            res.summaryNotification(entries),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "en")
     fun summaryNamesEmergencyInEnglish() {
         assertEquals("Today's schedule", res.summaryNotification(listOf(label to today(null, emergency = true))).title)

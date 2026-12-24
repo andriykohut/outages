@@ -37,6 +37,7 @@ import party.orlyk.outages.text.changeNotification
 import party.orlyk.outages.text.countdownNotification
 import party.orlyk.outages.text.emergencyNotification
 import party.orlyk.outages.text.headsUpNotification
+import party.orlyk.outages.text.noticeNotification
 import party.orlyk.outages.text.placeLabel
 import party.orlyk.outages.text.powerBackNotification
 import party.orlyk.outages.text.publishedNotification
@@ -48,6 +49,7 @@ import kotlin.time.Instant
 
 private const val Tag = "Notifier"
 private const val KindChange = "change"
+private const val KindNotice = "notice"
 private const val KindPublished = "published"
 private const val KindHeadsUp = "heads_up"
 private const val KindPowerBack = "power_back"
@@ -110,6 +112,21 @@ class Notifier(
         notificationId(KindChange, place.id, date),
         place.id,
         resources.emergencyNotification(label(place), dayLabel(date)),
+    )
+
+    /**
+     * Tells the user that emergency shutdowns were announced at [announcedAt] and that the schedule of [date], today, may
+     * not hold at [place]. It stands next to a change alert.
+     */
+    suspend fun postNotice(
+        place: Place,
+        date: LocalDate,
+        announcedAt: LocalDateTime,
+    ) = post(
+        Channels.CHANGES,
+        notificationId(KindNotice, place.id, date),
+        place.id,
+        resources.noticeNotification(label(place), announcedAt),
     )
 
     /** Tells the user that the schedule of [date] applies again at [place], with [ranges]; it takes the place of a change alert. */

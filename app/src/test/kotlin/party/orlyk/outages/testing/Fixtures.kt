@@ -148,7 +148,8 @@ fun version(
     vararg groups: Pair<String, List<TimeRange>>,
     sourceId: String = LoeScheduleParser.SOURCE_ID,
     emergency: Set<String> = emptySet(),
-): ScheduleVersion = ScheduleVersion(sourceId, date, publishedAt, groups.toMap(), emergency)
+    emergencyNoticeAt: LocalDateTime? = null,
+): ScheduleVersion = ScheduleVersion(sourceId, date, publishedAt, groups.toMap(), emergency, emergencyNoticeAt)
 
 /**
  * An empty database that lives in memory; the caller closes it. A [queryContext] makes its queries and invalidation

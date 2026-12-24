@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import org.junit.After
 import org.junit.Before
@@ -122,6 +123,19 @@ class PlaceRepositoryTest {
             assertEquals(false, work.todayEmergency)
             assertNull(work.tomorrow)
             assertEquals(true, work.tomorrowEmergency)
+        }
+
+    @Test
+    fun todayHasTheNoticeOfItsGroup() =
+        runTest {
+            val noticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30)
+            val store = ScheduleStore(db, clock)
+            store.apply(version(today, noticeAt, "3.1" to HOME_TODAY, emergencyNoticeAt = noticeAt).groupSchedules())
+            repository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30)
+            repository.add("Робота", "loe", "2.1", changeAlerts = true, headsUpMinutes = 30)
+
+            assertEquals(listOf(noticeAt, null), repository.placeDays(today).map { it.todayNoticeAt })
+            assertEquals(listOf(null, null), repository.placeDays(today.minus(1, DateTimeUnit.DAY)).map { it.todayNoticeAt })
         }
 
     @Test

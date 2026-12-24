@@ -14,6 +14,9 @@ import kotlin.time.Instant
  *
  * With [emergency] the source says emergency shutdowns replace the schedule of the day; [ranges] is then empty and says
  * nothing about outages, so read the hours through [knownRanges].
+ *
+ * [emergencyNoticeAt] is when the source announced emergency shutdowns that [ranges] leaves out, so that on [date] the
+ * hours may not hold; null without such a notice.
  */
 @Entity(tableName = "group_days", primaryKeys = ["sourceId", "date", "groupId"])
 data class GroupDay(
@@ -25,6 +28,7 @@ data class GroupDay(
     val receivedAt: Instant,
     @ColumnInfo(defaultValue = "0")
     val emergency: Boolean = false,
+    val emergencyNoticeAt: LocalDateTime? = null,
 )
 
 /** The hours without power, or null when emergency shutdowns leave them unknown. */

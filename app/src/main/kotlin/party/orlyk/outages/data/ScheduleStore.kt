@@ -21,7 +21,8 @@ import kotlin.time.Instant
 
 /**
  * The outage [ranges] of group [groupId] of [sourceId] on [date], as the source published them at [publishedAt]. With
- * [emergency], emergency shutdowns replace the schedule of the day and [ranges] is empty.
+ * [emergency], emergency shutdowns replace the schedule of the day and [ranges] is empty. With [emergencyNoticeAt] the
+ * source announced at that time emergency shutdowns that [ranges] leaves out, so the hours may not hold.
  */
 data class GroupSchedule(
     val sourceId: String,
@@ -30,27 +31,30 @@ data class GroupSchedule(
     val publishedAt: LocalDateTime,
     val ranges: List<TimeRange>,
     val emergency: Boolean = false,
+    val emergencyNoticeAt: LocalDateTime? = null,
 )
 
 /** One [GroupSchedule] per group of this version, those under emergency included. */
 fun ScheduleVersion.groupSchedules(): List<GroupSchedule> =
-    groups.map { (groupId, ranges) -> GroupSchedule(sourceId, groupId, date, publishedAt, ranges) } +
+    groups.map { (groupId, ranges) -> GroupSchedule(sourceId, groupId, date, publishedAt, ranges, emergencyNoticeAt = emergencyNoticeAt) } +
         emergency.map { GroupSchedule(sourceId, it, date, publishedAt, emptyList(), emergency = true) }
 
 /** The schedule this push announces for its group. */
-fun PushPayload.groupSchedule(): GroupSchedule = GroupSchedule(sourceId, group, date, publishedAt, ranges, emergency)
+fun PushPayload.groupSchedule(): GroupSchedule = GroupSchedule(sourceId, group, date, publishedAt, ranges, emergency, emergencyNoticeAt)
 
 /** A schedule that [ScheduleStore.apply] stored and that the user may want to hear about. */
 sealed interface AppliedChange {
     val schedule: GroupSchedule
 
     /**
-     * An already stored day changed to what [schedule] says: other ranges, or emergency shutdowns started or ended.
-     * [old] is null when the stored day was under emergency.
+     * An already stored day changed to what [schedule] says: other ranges, emergency shutdowns that started or ended, or
+     * a notice of them. [old] is null when the stored day was under emergency. [noticeStarted] is true when [schedule]
+     * has a notice and the stored day had none; [old] and the new ranges can then be equal.
      */
     data class Changed(
         override val schedule: GroupSchedule,
         val old: List<TimeRange>?,
+        val noticeStarted: Boolean = false,
     ) : AppliedChange
 
     /** [schedule] is the first one stored for its group and day; it may have been published long before it was stored. */
@@ -76,7 +80,8 @@ class ScheduleStore(
      * - no row: the entry is inserted and reported as [AppliedChange.FirstPublished];
      * - the stored row was published later than the entry: the entry is ignored, so a late or replayed delivery never
      *   brings back older times;
-     * - the same ranges, or emergency before and after: only the publication and receipt times are updated, and nothing is reported;
+     * - the same ranges, or emergency before and after, and no notice that starts: the row is updated and nothing is
+     *   reported, also when a notice ends;
      * - anything else: the row is replaced and reported as [AppliedChange.Changed].
      *
      * The first row of a day under emergency is not reported when the day before is stored under emergency too.
@@ -124,6 +129,7 @@ class ScheduleStore(
                 schedule.publishedAt,
                 receivedAt,
                 schedule.emergency,
+                schedule.emergencyNoticeAt,
             )
         if (stored == null) {
             val goesOn = schedule.emergency && underEmergencyTheDayBefore(schedule)
@@ -132,7 +138,9 @@ class ScheduleStore(
         }
         if (stored.publishedAt > schedule.publishedAt) return null
         dayDao.upsert(row)
-        return if (stored.knownRanges == row.knownRanges) null else AppliedChange.Changed(schedule, old = stored.knownRanges)
+        val noticeStarted = stored.emergencyNoticeAt == null && row.emergencyNoticeAt != null
+        if (stored.knownRanges == row.knownRanges && !noticeStarted) return null
+        return AppliedChange.Changed(schedule, old = stored.knownRanges, noticeStarted)
     }
 
     private suspend fun underEmergencyTheDayBefore(schedule: GroupSchedule): Boolean =

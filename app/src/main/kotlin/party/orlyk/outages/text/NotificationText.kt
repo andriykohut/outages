@@ -31,6 +31,16 @@ fun Resources.emergencyNotification(
     return NotificationText(getString(R.string.notif_emergency_title, label), getString(text))
 }
 
+/** The alert for emergency shutdowns announced today at [announcedAt], with which the schedule may not hold at the place [label]. */
+fun Resources.noticeNotification(
+    label: String,
+    announcedAt: LocalDateTime,
+): NotificationText =
+    NotificationText(
+        getString(R.string.notif_notice_title, label),
+        getString(R.string.notif_notice_text, formatTime(announcedAt, announcedAt.date, this)),
+    )
+
 /** The alert for today's schedule that applies again at the place [label], with [ranges]. */
 fun Resources.scheduleBackNotification(
     label: String,
@@ -101,8 +111,13 @@ fun Resources.summaryNotification(entries: List<Pair<String, PlaceDays>>): Notif
                 if (days.todayEmergency) {
                     getString(R.string.summary_emergency)
                 } else {
-                    days.today?.let { rangesText(it) } ?: getString(R.string.summary_unknown)
+                    days.today?.let { summaryHours(it, days.todayNoticeAt != null) } ?: getString(R.string.summary_unknown)
                 }
             getString(R.string.notif_summary_line, label, today)
         },
     )
+
+private fun Resources.summaryHours(
+    ranges: List<TimeRange>,
+    hasNotice: Boolean,
+): String = rangesText(ranges).let { if (hasNotice) getString(R.string.summary_notice, it) else it }

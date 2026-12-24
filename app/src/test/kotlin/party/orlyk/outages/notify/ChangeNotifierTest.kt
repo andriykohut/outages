@@ -595,6 +595,110 @@ class ChangeNotifierTest {
             assertEquals(emptyList(), posted)
         }
 
+    private val noticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30)
+
+    /** The schedule of [date] with [ranges] and emergency shutdowns announced at 09:32:30 today. */
+    private fun withNotice(
+        date: LocalDate = today,
+        ranges: List<TimeRange> = HOME_TODAY,
+    ) = GroupSchedule("loe", "3.1", date, noticeAt, ranges, emergencyNoticeAt = noticeAt)
+
+    /** [ranges] as they were published the evening before [today], without a notice. */
+    private fun publishedBefore(ranges: List<TimeRange> = HOME_TODAY) =
+        GroupSchedule("loe", "3.1", today, LocalDateTime(2026, 12, 15, 21, 30), ranges)
+
+    @Test
+    fun aNoticeIsAnnouncedOnce() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(publishedBefore()))
+
+            apply(withNotice())
+
+            val n = posted.single()
+            assertEquals("Дім · 3.1: аварійні відключення", n.title())
+            assertEquals("Оголошено о 09:32, графік сьогодні може не діяти", n.text())
+            assertEquals(Channels.CHANGES, n.channelId)
+
+            manager.cancelAll()
+            apply(withNotice())
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun aNoticeThatComesWithTheFirstScheduleIsAnnounced() =
+        runTest {
+            addPlace()
+
+            apply(withNotice())
+
+            assertEquals(
+                setOf("Дім · 3.1: графік на сьогодні", "Дім · 3.1: аварійні відключення"),
+                posted.map { it.title() }.toSet(),
+            )
+        }
+
+    @Test
+    fun aNoticeOlderThanThePlaceIsNotAnnounced() =
+        runTest {
+            addPlace(addedAt = Instant.parse("2026-12-16T08:00:00Z"))
+
+            apply(withNotice())
+            assertEquals(emptyList(), posted)
+
+            changeNotifier.onChange(listOf(AppliedChange.Changed(withNotice(), old = HOME_TODAY, noticeStarted = true)))
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun aNoticeWithMovedHoursPostsBoth() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(publishedBefore()))
+
+            apply(withNotice(ranges = listOf(TimeRange(360, 570), TimeRange(1020, 1230))))
+
+            assertEquals(
+                setOf("Дім · 3.1: графік змінився", "Дім · 3.1: аварійні відключення"),
+                posted.map { it.title() }.toSet(),
+            )
+        }
+
+    @Test
+    fun aNoticeOfAnotherDayIsSilent() =
+        runTest {
+            addPlace()
+
+            for (date in listOf(yesterday, tomorrow)) {
+                changeNotifier.onChange(listOf(AppliedChange.Changed(withNotice(date), old = HOME_TODAY, noticeStarted = true)))
+            }
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun switchOffSuppressesNotices() =
+        runTest {
+            addPlace(changeAlerts = false)
+            ScheduleStore(db, clock).apply(listOf(publishedBefore()))
+
+            apply(withNotice())
+
+            assertEquals(emptyList(), posted)
+        }
+
+    @Test
+    fun aNoticeIsSilentInQuietHours() =
+        runTest {
+            addPlace()
+            ScheduleStore(db, clock).apply(listOf(publishedBefore()))
+            clock.now = Instant.parse("2026-12-16T21:30:00Z")
+
+            apply(withNotice())
+
+            assertEquals(NotificationCompat.GROUP_ALERT_SUMMARY, NotificationCompat.getGroupAlertBehavior(posted.single()))
+        }
+
     @Test
     fun futurePartClipsTheOngoingRangeAndDropsThePast() {
         val ranges = listOf(TimeRange(360, 570), TimeRange(780, 900), TimeRange(990, 1200))
