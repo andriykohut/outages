@@ -25,10 +25,12 @@ import kotlin.time.Clock
 
 /**
  * The schedules of Черкасиобленерго, which publishes them as posts on its website: a first one for a day and an update
- * for each change. The newest post for a day is its schedule.
+ * for each change. The newest post for a day is its schedule. An update published on the day itself lists only the
+ * hours still to come, so the hours before it are taken from the earlier posts for that day.
  *
  * One fetch reads the list of posts and then the newest post for today and for tomorrow in Kyiv, by [clock], one
- * request at a time. Every body is read through a 1 MiB cap.
+ * request at a time. The earlier posts are read once and kept in memory; one that does not parse is left out. Every
+ * body is read through a 1 MiB cap.
  */
 class CherkasySource(
     private val http: HttpClient,
@@ -38,17 +40,22 @@ class CherkasySource(
 ) : ScheduleSource {
     override val info: SourceInfo get() = INFO
 
+    /** The posts that are not the newest ones of their day any more, null for one that does not parse. */
+    @Volatile
+    private var earlierPosts: Map<SchedulePost, ScheduleVersion?> = emptyMap()
+
     override suspend fun fetchCurrent(): CurrentResult {
         val today = Kyiv.today(clock)
         val versions = mutableListOf<ScheduleVersion>()
         val failures = mutableListOf<ScheduleParseException>()
         try {
             val posts = newestPosts().mapNotNull { schedulePost(it) }
+            earlierPosts = earlierPosts.filterKeys { it in posts }
             failures += withoutDay(posts, today)
             for (date in listOf(today, today.plus(1, DateTimeUnit.DAY))) {
-                val newest = posts.filter { it.date == date }.maxByOrNull { it.publishedAt } ?: continue
+                val newestFirst = posts.filter { it.date == date }.sortedByDescending { it.publishedAt }
                 try {
-                    versions += read(newest, date)
+                    if (newestFirst.isNotEmpty()) versions += readDay(newestFirst, date)
                 } catch (e: ScheduleParseException) {
                     failures += e
                 }
@@ -81,15 +88,46 @@ class CherkasySource(
             .map { ScheduleParseException("no day near its publication in the title \"${it.title}\"") }
     }
 
+    /** Returns the schedule of [date] from all posts for it, [newestFirst]. */
+    private suspend fun readDay(
+        newestFirst: List<SchedulePost>,
+        date: LocalDate,
+    ): ScheduleVersion {
+        // An older post would be out of date, so the newest one is never skipped, even when its title is new to us.
+        val newest = read(newestFirst.first(), date)
+        if (newestFirst.first().hasWholeDay(date)) return newest
+
+        val older = newestFirst.drop(1).filter { it.kind != null }
+        val wholeDay = older.indexOfFirst { it.hasWholeDay(date) }
+        val sinceWholeDay = if (wholeDay < 0) older else older.take(wholeDay + 1)
+        return (sinceWholeDay.asReversed().mapNotNull { readEarlier(it, date) } + newest)
+            .reduce { earlier, version -> version.withPastHoursOf(earlier) }
+    }
+
+    private suspend fun readEarlier(
+        post: SchedulePost,
+        date: LocalDate,
+    ): ScheduleVersion? {
+        val known = earlierPosts
+        if (post in known) return known[post]
+        val version =
+            try {
+                read(post, date)
+            } catch (_: ScheduleParseException) {
+                null
+            }
+        earlierPosts += post to version
+        return version
+    }
+
     private suspend fun read(
         post: SchedulePost,
         date: LocalDate,
     ): ScheduleVersion {
-        // An older post would be out of date, so the newest one is never skipped, even when its title is new to us.
-        val kind = TITLE.matchEntire(post.title) ?: throw ScheduleParseException("$date: unknown title \"${post.title}\"")
+        val kind = post.kind ?: throw ScheduleParseException("$date: unknown title \"${post.title}\"")
         if (!SLUG.matches(post.slug)) throw ScheduleParseException("$date: not a slug: \"${post.slug}\"")
         val content = get(PostAnswer.serializer(), "${post.slug}?lang=uk").data.content
-        return CherkasyPostParser.parse(info, date, post.publishedAt, isUpdate = kind.groupValues[1] == UPDATE, content)
+        return CherkasyPostParser.parse(info, date, post.publishedAt, isUpdate = kind == UPDATE, content)
     }
 
     private suspend fun <T> get(
@@ -127,31 +165,38 @@ class CherkasySource(
     )
 
     /** A post about the outages of one [date], which is null if the title of a schedule does not tell it. */
-    private class SchedulePost(
+    private data class SchedulePost(
         val title: String,
         val slug: String,
         val date: LocalDate?,
         val publishedAt: LocalDateTime,
-    )
+    ) {
+        /** [FIRST] or [UPDATE], or null if the title is not exactly that of a schedule. */
+        val kind: String? get() = TITLE.matchEntire(title)?.groupValues?.get(1)
+
+        /** Whether this post lists all hours of [date], and not only those after its publication. */
+        fun hasWholeDay(date: LocalDate): Boolean = kind == FIRST || publishedAt.date < date
+    }
 
     companion object {
         val INFO: SourceInfo =
             SourceInfo("cherkasy", "Черкасиобленерго", "Черкаська область", SIX_QUEUES, setOf(Capability.SCHEDULE))
 
-        /** Enough for several days: the site publishes about four posts a day. */
-        private const val NEWEST_POSTS = 20
+        /** Enough for several days: the site publishes four posts a day on average, and up to ten. */
+        private const val NEWEST_POSTS = 40
         private const val MAX_BYTES = 1L shl 20
 
         /** The latest day a post can be for, in days after its publication. */
         private const val MAX_DAYS_AHEAD = 2
 
+        private const val FIRST = "Графік"
         private const val UPDATE = "Оновлено графік"
         private val TOPIC = Regex("погодинних відключень", RegexOption.IGNORE_CASE)
         private val DAY_OF_TITLE = Regex("на ${CherkasyPostParser.DAY.pattern}", RegexOption.IGNORE_CASE)
 
         /** How the title of a schedule starts, but not that of an article about schedules («Графіки погодинних…»). */
-        private val SCHEDULE_START = Regex("^(Графік|$UPDATE) погодинних відключень", RegexOption.IGNORE_CASE)
-        private val TITLE = Regex("""(Графік|$UPDATE) погодинних відключень \(ГПВ\) на \d{1,2} \p{L}+""")
+        private val SCHEDULE_START = Regex("^($FIRST|$UPDATE) погодинних відключень", RegexOption.IGNORE_CASE)
+        private val TITLE = Regex("""($FIRST|$UPDATE) погодинних відключень \(ГПВ\) на \d{1,2} \p{L}+""")
         private val SLUG = Regex("[a-z0-9-]+")
         private val json = Json { ignoreUnknownKeys = true }
 

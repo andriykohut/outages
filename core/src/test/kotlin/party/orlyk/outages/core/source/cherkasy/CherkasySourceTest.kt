@@ -26,6 +26,9 @@ private const val LIST = "main"
 private const val UPDATE_17 = "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-17-hrudnya-4"
 private const val FIRST_18 = "hrafik-pohodynnykh-vidklyuchen-hpv-na-18-hrudnya"
 
+/** The update of the evening before, which replaced the first post for the 17th, and the updates of the 17th before the newest. */
+private val EARLIER_17 = listOf("", "-1", "-2", "-3").map { "onovleno-hrafik-pohodynnykh-vidklyuchen-hpv-na-17-hrudnya$it" }
+
 class CherkasySourceTest {
     private val requested = mutableListOf<String>()
     private val userAgents = mutableSetOf<String?>()
@@ -58,12 +61,15 @@ class CherkasySourceTest {
         return CherkasySource(HttpClient(engine), "outages-server/test", clock)
     }
 
+    /** A post with [hours] for every group. */
+    private fun post(hours: String) = """{"data":{"content":"${SIX_QUEUES.joinToString("") { "<p>$it $hours</p>" }}"}}"""
+
     private val samples =
         mapOf(
             LIST to resource("posts-2026-12-17.json"),
             UPDATE_17 to resource("post-17-update.json"),
             FIRST_18 to resource("post-18-first.json"),
-        )
+        ) + EARLIER_17.associateWith { post("22:00 - 24:00") }
 
     private fun entry(
         title: String,
@@ -92,7 +98,10 @@ class CherkasySourceTest {
             val current = source(samples).fetchCurrent()
 
             val base = "https://www.cherkasyoblenergo.com/api/v1/posts"
-            assertEquals(listOf("$base/main?lang=uk&limit=20", "$base/$UPDATE_17?lang=uk", "$base/$FIRST_18?lang=uk"), requested)
+            assertEquals(
+                listOf("main?lang=uk&limit=40", "$UPDATE_17?lang=uk") + EARLIER_17.map { "$it?lang=uk" } + "$FIRST_18?lang=uk",
+                requested.map { it.removePrefix("$base/") },
+            )
             assertEquals(setOf<String?>("outages-server/test"), userAgents)
             assertEquals(emptyList(), current.parseFailures)
             assertEquals(
@@ -105,6 +114,62 @@ class CherkasySourceTest {
             // The first is an update, which may leave groups out.
             assertEquals(emptyList(), current.versions[0].groups["1.1"])
             assertEquals(listOf(TimeRange(1320, 1440)), current.versions[0].groups["2.1"])
+        }
+
+    @Test
+    fun anUpdateKeepsThePastHoursOfTheEarlierPosts() =
+        runBlocking {
+            val (beforeTheDay, at0619, at0854, at1142) = EARLIER_17
+            val pages =
+                samples +
+                    mapOf(
+                        beforeTheDay to post("00:00 - 02:00, 04:00 - 07:00, 09:00 - 13:00"),
+                        at0619 to post("09:00 - 13:00"),
+                        at0854 to post("10:00 - 13:00, 21:00 - 24:00"),
+                        at1142 to post("10:00 - 13:00, 21:00 - 24:00"),
+                    )
+
+            val today = source(pages).fetchCurrent().versions[0]
+
+            assertEquals(LocalDateTime(2026, 12, 17, 21, 55), today.publishedAt)
+            val past = listOf(TimeRange(0, 120), TimeRange(240, 379), TimeRange(600, 780))
+            // The newest post leaves out 1.1 and has 22:00 - 24:00 for 2.1.
+            assertEquals(past + TimeRange(1260, 1315), today.groups["1.1"])
+            assertEquals(past + TimeRange(1320, 1440), today.groups["2.1"])
+        }
+
+    @Test
+    fun earlierPostsAreRequestedOnce() =
+        runBlocking {
+            val source = source(samples)
+            val first = source.fetchCurrent()
+            requested.clear()
+
+            assertEquals(first, source.fetchCurrent())
+            assertEquals(3, requested.size)
+        }
+
+    @Test
+    fun anEarlierPostThatDoesNotParseIsLeftOut() =
+        runBlocking {
+            val pages = samples + (EARLIER_17.last() to post("later")) + (EARLIER_17.first() to post("00:00 - 02:00"))
+
+            val current = source(pages).fetchCurrent()
+
+            assertEquals(emptyList(), current.parseFailures)
+            assertEquals(listOf(TimeRange(0, 120)), current.versions[0].groups["1.1"]?.take(1))
+        }
+
+    @Test
+    fun aNewFirstPostReplacesTheDay() =
+        runBlocking {
+            val title = "Графік погодинних відключень (ГПВ) на 17 грудня"
+            val pages = samplesWith(entry(title, "again", "2026-12-17T22:08:00")) + ("again" to post("23:00 - 24:00"))
+
+            val today = source(pages).fetchCurrent().versions[0]
+
+            assertEquals(SIX_QUEUES.associateWith { listOf(TimeRange(1380, 1440)) }, today.groups)
+            assertEquals(3, requested.size)
         }
 
     @Test
