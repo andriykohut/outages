@@ -6,8 +6,8 @@ import kotlinx.serialization.Serializable
 import party.orlyk.outages.core.model.TimeRange
 
 /**
- * Why a push was sent: [SCHEDULE_CHANGED] when the ranges of a date changed after an earlier
- * publication, [PUBLISHED] when the schedule of a date, today or later, was seen for the first time.
+ * Why a push was sent: [SCHEDULE_CHANGED] when the ranges of a date, or its notice of emergency
+ * shutdowns, changed after an earlier publication, [PUBLISHED] when the schedule of a date, today or later, was seen for the first time.
  * The app words a [PUBLISHED] push from [PushPayload.date], as today's or as tomorrow's schedule.
  */
 enum class PushType { SCHEDULE_CHANGED, PUBLISHED }
@@ -17,7 +17,8 @@ enum class PushType { SCHEDULE_CHANGED, PUBLISHED }
  * when the group had an earlier schedule for [date], the [previous] ones. [publishedAt] is the
  * publication time of the [party.orlyk.outages.core.model.ScheduleVersion] that the push comes from, which
  * can be later than the source's own. With [emergency] the source says emergency shutdowns replace
- * the schedule of [date]; [ranges] is then empty and says nothing about outages.
+ * the schedule of [date]; [ranges] is then empty and says nothing about outages. [emergencyNoticeAt] is
+ * the version's own: with it, [ranges] may not hold on [date].
  *
  * It travels as an FCM data message to a topic, where FCM caps the data (keys and values, in UTF-8)
  * at 2048 bytes; [toData] puts the whole object into a single "payload" entry.
@@ -34,6 +35,7 @@ data class PushPayload(
     val ranges: List<TimeRange>,
     val previous: List<TimeRange>?,
     val emergency: Boolean = false,
+    val emergencyNoticeAt: LocalDateTime? = null,
 ) {
     init {
         require(!emergency || ranges.isEmpty()) { "An emergency push cannot carry ranges: $ranges" }

@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ScheduleVersionTest {
@@ -81,6 +82,15 @@ class ScheduleVersionTest {
     }
 
     @Test
+    fun noticeIsPartOfTheContent() {
+        val hours = version(mapOf("3.1" to listOf(evening)))
+        val notice = hours.copy(emergencyNoticeAt = LocalDateTime(2026, 12, 17, 9, 32, 30))
+
+        assertNotEquals(hours.contentHash, notice.contentHash)
+        assertNotEquals(notice.copy(emergencyNoticeAt = LocalDateTime(2026, 12, 17, 12, 0)).contentHash, notice.contentHash)
+    }
+
+    @Test
     fun aGroupCannotHaveHoursAndEmergency() {
         assertFailsWith<IllegalArgumentException> { version(mapOf("3.1" to listOf(morning))).copy(emergency = setOf("3.1")) }
     }
@@ -93,8 +103,17 @@ class ScheduleVersionTest {
     }
 
     @Test
+    fun jsonWithoutNoticeDecodes() {
+        val json = """{"sourceId":"loe","date":"2026-12-17","publishedAt":"2026-12-16T18:00","groups":{},"emergency":[]}"""
+
+        assertNull(Json.decodeFromString<ScheduleVersion>(json).emergencyNoticeAt)
+    }
+
+    @Test
     fun roundTripsThroughJson() {
-        val original = version(mapOf("3.1" to listOf(morning, evening), "1.2" to emptyList()))
+        val original =
+            version(mapOf("3.1" to listOf(morning, evening), "1.2" to emptyList()))
+                .copy(emergencyNoticeAt = LocalDateTime(2026, 12, 17, 9, 32, 30))
 
         val json = Json.encodeToString(original)
 

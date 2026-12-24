@@ -57,17 +57,20 @@ class VersionStore(
                     groups_json TEXT NOT NULL,
                     fetched_at TEXT NOT NULL,
                     emergency_json TEXT NOT NULL DEFAULT '[]',
+                    emergency_notice_at TEXT,
                     UNIQUE (source, date, published_at, content_hash)
                 )
                 """,
                 )
-                val hasEmergency =
-                    statement.executeQuery("PRAGMA table_info(versions)").use { columns ->
-                        generateSequence { if (columns.next()) columns.getString("name") else null }.any { it == "emergency_json" }
+                val columns =
+                    statement.executeQuery("PRAGMA table_info(versions)").use { rows ->
+                        generateSequence { if (rows.next()) rows.getString("name") else null }.toSet()
                     }
-                // The default lets an insert that does not name the column succeed, so a server without it can
-                // run on the same file.
-                if (!hasEmergency) statement.execute("ALTER TABLE versions ADD COLUMN emergency_json TEXT NOT NULL DEFAULT '[]'")
+                // An insert that names neither column succeeds, so a server without them can run on the same file.
+                if ("emergency_json" !in columns) {
+                    statement.execute("ALTER TABLE versions ADD COLUMN emergency_json TEXT NOT NULL DEFAULT '[]'")
+                }
+                if ("emergency_notice_at" !in columns) statement.execute("ALTER TABLE versions ADD COLUMN emergency_notice_at TEXT")
                 statement.execute("CREATE INDEX IF NOT EXISTS versions_by_date ON versions (source, date, published_at)")
                 statement.execute(
                     """
@@ -105,8 +108,9 @@ class VersionStore(
             connection
                 .prepareStatement(
                     """
-            INSERT INTO versions (source, date, published_at, content_hash, groups_json, fetched_at, emergency_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO versions
+                (source, date, published_at, content_hash, groups_json, fetched_at, emergency_json, emergency_notice_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT DO NOTHING
             """,
                 ).use { statement ->
@@ -117,6 +121,7 @@ class VersionStore(
                     statement.setString(5, ApiJson.json.encodeToString(GROUPS_SERIALIZER, version.groups))
                     statement.setString(6, fetchedAt.toString())
                     statement.setString(7, ApiJson.json.encodeToString(EMERGENCY_SERIALIZER, version.emergency))
+                    statement.setString(8, version.emergencyNoticeAt?.toString())
                     statement.executeUpdate()
                 }
         if (inserted == 0) return RecordResult.Unchanged
@@ -136,7 +141,7 @@ class VersionStore(
         connection
             .prepareStatement(
                 """
-            SELECT source, date, published_at, groups_json, emergency_json FROM versions
+            SELECT source, date, published_at, groups_json, emergency_json, emergency_notice_at FROM versions
             WHERE source = ? AND date = ?
             ORDER BY published_at DESC, id DESC
             LIMIT 1
@@ -156,8 +161,8 @@ class VersionStore(
         connection
             .prepareStatement(
                 """
-            SELECT source, date, published_at, groups_json, emergency_json FROM (
-                SELECT source, date, published_at, groups_json, emergency_json,
+            SELECT source, date, published_at, groups_json, emergency_json, emergency_notice_at FROM (
+                SELECT source, date, published_at, groups_json, emergency_json, emergency_notice_at,
                     ROW_NUMBER() OVER (PARTITION BY date ORDER BY published_at DESC, id DESC) AS row_num
                 FROM versions
                 WHERE source = ? AND date >= ?
@@ -252,7 +257,10 @@ class VersionStore(
     @Synchronized
     override fun close() = connection.close()
 
-    /** Reads the remaining rows of a query selecting `source, date, published_at, groups_json, emergency_json`. */
+    /**
+     * Reads the remaining rows of a query selecting
+     * `source, date, published_at, groups_json, emergency_json, emergency_notice_at`.
+     */
     private fun ResultSet.versions(): List<ScheduleVersion> =
         buildList {
             while (next()) {
@@ -263,6 +271,7 @@ class VersionStore(
                         publishedAt = PUBLISHED_AT_FORMAT.parse(getString(3)),
                         groups = ApiJson.json.decodeFromString(GROUPS_SERIALIZER, getString(4)),
                         emergency = ApiJson.json.decodeFromString(EMERGENCY_SERIALIZER, getString(5)),
+                        emergencyNoticeAt = getString(6)?.let(LocalDateTime::parse),
                     ),
                 )
             }

@@ -27,6 +27,7 @@ import party.orlyk.outages.server.poll.scheduleVersion
 import party.orlyk.outages.server.store.VersionStore
 import java.nio.file.Path
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -103,6 +104,15 @@ class RoutesTest {
             val day = body.days.single()
             assertEquals(setOf("3.1"), day.emergency)
             assertEquals(hours.groups.keys - "3.1", day.groups.keys)
+        }
+
+    @Test
+    fun scheduleHasTheNotice() =
+        withApi {
+            val noticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30)
+            store.record(scheduleVersion(LocalDate(2026, 12, 16), noticeAt).copy(emergencyNoticeAt = noticeAt), now)
+
+            assertContains(client.get("/v1/sources/loe/schedule").bodyAsText(), "\"emergencyNoticeAt\":\"2026-12-16T09:32:30\"")
         }
 
     @Test

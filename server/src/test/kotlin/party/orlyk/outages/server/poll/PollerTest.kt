@@ -431,6 +431,60 @@ class PollerTest {
             assertEquals(2, storedRows())
         }
 
+    /** [hoursBefore] with emergency shutdowns announced at 09:32:30. */
+    private val noticeSince =
+        LocalDateTime(2026, 12, 16, 9, 32, 30).let { hoursBefore.copy(publishedAt = it, emergencyNoticeAt = it) }
+
+    /** One push for each group with [hoursBefore] unchanged, for a version of [publishedAt] with the notice [noticeAt]. */
+    private fun noticeChanges(
+        publishedAt: LocalDateTime,
+        noticeAt: LocalDateTime?,
+    ) = LoeScheduleParser.GROUPS.map {
+        "loe-$it" to
+            PushPayload(
+                type = PushType.SCHEDULE_CHANGED,
+                sourceId = "loe",
+                group = it,
+                date = today,
+                publishedAt = publishedAt,
+                ranges = baseRanges(it),
+                previous = baseRanges(it),
+                emergencyNoticeAt = noticeAt,
+            )
+    }
+
+    @Test
+    fun aNoticeIsPushedOnceEachWay() =
+        runTest {
+            alreadyStored(hoursBefore)
+
+            pollLive(noticeSince, noticeSince)
+            assertEquals(noticeChanges(noticeSince.publishedAt, noticeSince.emergencyNoticeAt), push.sent)
+            assertEquals(noticeSince, store.latest("loe", today))
+
+            push.sent.clear()
+            val ended = hoursBefore.copy(publishedAt = at(16, 11))
+            pollLive(ended, ended)
+            assertEquals(noticeChanges(at(16, 11), noticeAt = null), push.sent)
+            assertEquals(ended, store.latest("loe", today))
+            assertEquals(3, storedRows())
+        }
+
+    @Test
+    fun aNoticeThatDisappearsGoesAfterMoreThanTenMinutes() =
+        runTest {
+            alreadyStored(noticeSince)
+
+            pollLive(hoursBefore, hoursBefore, hoursBefore, hoursBefore)
+            assertEquals(emptyList(), push.sent)
+            assertEquals(noticeSince, store.latest("loe", today))
+
+            pollLive(hoursBefore, hoursBefore)
+            val after = LocalDateTime(2026, 12, 16, 9, 32, 30, 1_000_000)
+            assertEquals(noticeChanges(after, noticeAt = null), push.sent)
+            assertEquals(hoursBefore.copy(publishedAt = after), store.latest("loe", today))
+        }
+
     @Test
     fun aStaleAnswerBetweenCurrentOnesChangesNothing() =
         runTest {

@@ -142,6 +142,53 @@ class VersionStoreTest {
         }
 
     @Test
+    fun noticeRoundTrips() =
+        withStore { store ->
+            val v = version(at(17, 9, 32)).copy(emergencyNoticeAt = LocalDateTime(2026, 12, 17, 9, 32, 30))
+            store.record(v, fetchedAt)
+
+            assertEquals(v, store.latest("loe", today))
+            assertEquals(listOf(v), store.currentDays("loe", today))
+        }
+
+    @Test
+    fun opensADatabaseFromBeforeTheNotice() {
+        val v = version(at(16, 18)).copy(emergency = setOf("1.1"))
+        DriverManager.getConnection("jdbc:sqlite:${tempDir.resolve("outages.db")}").use { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute(
+                    """
+                    CREATE TABLE versions (
+                        id INTEGER PRIMARY KEY,
+                        source TEXT NOT NULL,
+                        date TEXT NOT NULL,
+                        published_at TEXT NOT NULL,
+                        content_hash TEXT NOT NULL,
+                        groups_json TEXT NOT NULL,
+                        fetched_at TEXT NOT NULL,
+                        emergency_json TEXT NOT NULL DEFAULT '[]',
+                        UNIQUE (source, date, published_at, content_hash)
+                    )
+                    """,
+                )
+                statement.execute(
+                    """
+                    INSERT INTO versions (source, date, published_at, content_hash, groups_json, fetched_at, emergency_json)
+                    VALUES ('loe', '2026-12-17', '2026-12-16T18:00:00.000000000', '${v.contentHash}',
+                        '{"3.1":[{"start":360,"end":570}]}', '$fetchedAt', '["1.1"]')
+                    """,
+                )
+            }
+        }
+
+        withStore { store ->
+            assertEquals(v, store.latest("loe", today))
+            assertEquals(RecordResult.Unchanged, store.record(v, fetchedAt))
+        }
+        withStore { assertEquals(v, it.latest("loe", today)) }
+    }
+
+    @Test
     fun opensADatabaseFromBeforeEmergency() {
         val v = version(at(16, 18))
         DriverManager.getConnection("jdbc:sqlite:${tempDir.resolve("outages.db")}").use { connection ->

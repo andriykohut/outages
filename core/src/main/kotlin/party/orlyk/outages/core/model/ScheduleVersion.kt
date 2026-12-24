@@ -17,7 +17,10 @@ import java.security.MessageDigest
  * [emergency] holds the groups for which the source says the day's schedule does not apply because
  * emergency shutdowns are in force. Their hours are unknown, so none of them is a key of [groups].
  *
- * A group of the source that is in neither has no published schedule for the day. A version without
+ * [emergencyNoticeAt] is the Kyiv wall-clock time at which the source announced emergency shutdowns that its hours
+ * leave out: [groups] is still the published schedule, but on [date] it may not hold. Null without such a notice.
+ *
+ * A group of the source that is in neither [groups] nor [emergency] has no published schedule for the day. A version without
  * any group says so of the whole day.
  *
  * @throws IllegalArgumentException if a group is both in [emergency] and in [groups].
@@ -29,6 +32,7 @@ data class ScheduleVersion(
     val publishedAt: LocalDateTime,
     val groups: Map<String, List<TimeRange>>,
     val emergency: Set<String> = emptySet(),
+    val emergencyNoticeAt: LocalDateTime? = null,
 ) {
     init {
         require(emergency.none { it in groups }) { "Groups with both hours and emergency: ${emergency.filter { it in groups }}" }
@@ -36,7 +40,7 @@ data class ScheduleVersion(
 
     /**
      * Lowercase hex SHA-256 of the schedule's content: [sourceId], [date], the
-     * ranges of each group and the groups under [emergency], each taken in group-id order.
+     * ranges of each group and the groups under [emergency], each taken in group-id order, and [emergencyNoticeAt].
      * [publishedAt] and the iteration order of the map and the set do not affect it, so two
      * versions with equal content hash equally. Computed on access and not serialized.
      */
@@ -54,6 +58,8 @@ data class ScheduleVersion(
                         append("\n!")
                         emergency.sorted().joinTo(this, ",")
                     }
+                    // Appended only when present, for the same reason.
+                    if (emergencyNoticeAt != null) append("\n?").append(emergencyNoticeAt)
                 }
             return MessageDigest
                 .getInstance("SHA-256")

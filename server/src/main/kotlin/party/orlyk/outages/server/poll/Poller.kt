@@ -205,7 +205,7 @@ class Poller(
      * - the first version of today or a later date is a PUBLISHED push for every group, because no device
      *   has seen a schedule for that date yet;
      * - otherwise each group whose ranges differ from the latest version before it, or that has come under emergency,
-     *   gets a SCHEDULE_CHANGED push.
+     *   gets a SCHEDULE_CHANGED push, and so does every group when a notice of emergency shutdowns appears or goes.
      *
      * A server started on an empty database does not announce the archived schedules of a source that has an
      * archive: [backfillIfEmpty] stores them first, so the polls that follow find them already stored. Without
@@ -229,6 +229,7 @@ class Poller(
                         ranges = change.new,
                         previous = change.old,
                         emergency = change.emergency,
+                        emergencyNoticeAt = change.emergencyNoticeAt,
                     )
                 launch { push.send(topicFor(version.sourceId, change.group), payload) }
             }

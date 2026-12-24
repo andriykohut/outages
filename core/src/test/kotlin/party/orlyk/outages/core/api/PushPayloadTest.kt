@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PushPayloadTest {
@@ -57,6 +58,22 @@ class PushPayloadTest {
     }
 
     @Test
+    fun noticeRoundTrips() {
+        val original = payload().copy(emergencyNoticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30))
+
+        assertEquals(original, PushPayload.fromData(original.toData()))
+    }
+
+    @Test
+    fun payloadWithoutNoticeDecodes() {
+        val json =
+            """{"type":"PUBLISHED","sourceId":"loe","group":"3.1","date":"2026-12-16",""" +
+                """"publishedAt":"2026-12-15T21:32","ranges":[],"previous":null,"emergency":false}"""
+
+        assertNull(PushPayload.fromData(mapOf("payload" to json)).emergencyNoticeAt)
+    }
+
+    @Test
     fun emergencyWithRangesIsRejected() {
         assertFailsWith<IllegalArgumentException> { payload().copy(emergency = true) }
     }
@@ -66,7 +83,12 @@ class PushPayloadTest {
         // The most a day can hold at LOE's 30-minute granularity: 30-minute outages separated by 30-minute gaps.
         val worstCase = (0 until 24).map { TimeRange(it * 60, it * 60 + 30) }
 
-        val data = payload(ranges = worstCase, previous = worstCase).toData()
+        val data =
+            payload(ranges = worstCase, previous = worstCase)
+                .copy(
+                    publishedAt = LocalDateTime(2026, 12, 16, 9, 32, 30, 1_000_000),
+                    emergencyNoticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30),
+                ).toData()
 
         val bytes = data.entries.sumOf { it.key.toByteArray().size + it.value.toByteArray().size }
         assertTrue(bytes <= 2048, "payload was $bytes bytes")

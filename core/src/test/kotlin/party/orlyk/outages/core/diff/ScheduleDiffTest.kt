@@ -102,6 +102,38 @@ class ScheduleDiffTest {
     }
 
     @Test
+    fun aNoticeIsAChangeOfEveryGroupEachWay() {
+        val noticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30)
+        val notice = fixture.copy(emergencyNoticeAt = noticeAt)
+
+        assertEquals(
+            fixture.groups.keys
+                .sorted()
+                .map { GroupChange(it, date, fixture.groups[it], fixture.groups.getValue(it), emergencyNoticeAt = noticeAt) },
+            diff(fixture, notice),
+        )
+        assertEquals(
+            fixture.groups.keys
+                .sorted()
+                .map { GroupChange(it, date, fixture.groups[it], fixture.groups.getValue(it)) },
+            diff(notice, fixture),
+        )
+        assertEquals(emptyList(), diff(notice, notice))
+    }
+
+    @Test
+    fun aChangeOfHoursCarriesTheNotice() {
+        val notice = fixture.copy(emergencyNoticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30))
+        val moved = listOf(TimeRange(1020, 1230))
+        val current = notice.copy(groups = notice.groups + ("3.1" to moved))
+
+        assertEquals(
+            listOf(GroupChange("3.1", date, fixture.groups["3.1"], moved, emergencyNoticeAt = notice.emergencyNoticeAt)),
+            diff(notice, current),
+        )
+    }
+
+    @Test
     fun describesEmergency() {
         val first = GroupChange("3.1", date, null, emptyList(), emergency = true)
 
