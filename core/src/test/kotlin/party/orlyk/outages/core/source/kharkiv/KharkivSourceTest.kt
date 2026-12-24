@@ -9,6 +9,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import party.orlyk.outages.core.source.Capability
 import party.orlyk.outages.core.source.SIX_QUEUES
 import party.orlyk.outages.core.source.SourceFetchException
@@ -57,6 +58,7 @@ class KharkivSourceTest {
             val current = source(page).fetchCurrent()
 
             assertEquals(listOf(LocalDate(2026, 12, 24)), current.versions.map { it.date })
+            assertEquals(LocalDateTime(2026, 12, 24, 9, 32, 30), current.versions.single().emergencyNoticeAt)
             assertEquals(emptyList(), current.parseFailures)
             val request = requests.single()
             assertEquals("https://t.me/s/kharkivenergy", request.url.toString())

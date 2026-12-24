@@ -2,6 +2,7 @@ package party.orlyk.outages.core.source.kharkiv
 
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.SIX_QUEUES
@@ -9,6 +10,7 @@ import party.orlyk.outages.core.source.ScheduleParseException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class KharkivChannelParserTest {
@@ -32,6 +34,17 @@ class KharkivChannelParserTest {
             <a href="https://t.me/kharkivenergy/${i + 1}"><time datetime="${message.first}" class="time">21:31</time></a></div>
             """.trimIndent()
         }
+
+    private val emergencyStart = "⚡ УВАГА! НА ХАРКІВЩИНІ ЗАСТОСОВАНО ГРАФІКИ АВАРІЙНИХ ВІДКЛЮЧЕНЬ ЕЛЕКТРОЕНЕРГІЇ!"
+    private val emergencyEnd =
+        "Аварійні обмеження електропостачання скасовані!<br/>Продовжують діяти графіки погодинних відключень. Всім гарної суботи!"
+
+    /** The version for [today] of a page with its schedule, published in the [evening] before, and then [messages]. */
+    private fun todayWith(vararg messages: Pair<String, String>): ScheduleVersion {
+        val result = parse(page(evening to schedule(), *messages))
+        assertEquals(emptyList(), result.parseFailures)
+        return result.versions.single()
+    }
 
     private fun lines(hours: String = "13:00-16:30"): String = SIX_QUEUES.joinToString("<br/>") { "$it $hours" }
 
@@ -72,7 +85,8 @@ class KharkivChannelParserTest {
         val version = result.versions.single()
         assertEquals("kharkiv", version.sourceId)
         assertEquals(today, version.date)
-        assertEquals(LocalDateTime(2026, 12, 23, 21, 31, 8), version.publishedAt)
+        assertEquals(LocalDateTime(2026, 12, 24, 9, 32, 30), version.emergencyNoticeAt)
+        assertEquals(LocalDateTime(2026, 12, 24, 9, 32, 30), version.publishedAt)
         assertEquals(SIX_QUEUES.toSet(), version.groups.keys)
         assertEquals(listOf(TimeRange(780, 990)), version.groups["1.1"])
         assertEquals(listOf(TimeRange(0, 150), TimeRange(570, 780), TimeRange(1200, 1410)), version.groups["6.1"])
@@ -83,6 +97,7 @@ class KharkivChannelParserTest {
         val result = parse(sample, today = LocalDate(2026, 12, 23))
 
         assertEquals(listOf(LocalDate(2026, 12, 23), LocalDate(2026, 12, 24)), result.versions.map { it.date })
+        assertEquals(listOf(LocalDateTime(2026, 12, 23, 8, 56, 47), null), result.versions.map { it.emergencyNoticeAt })
         assertEquals(emptyList(), result.parseFailures)
     }
 
@@ -124,12 +139,92 @@ class KharkivChannelParserTest {
 
     @Test
     fun aMessageThatEndsAnEmergencyIsNotAboutTheSchedule() {
-        val message =
-            "Аварійні обмеження електропостачання скасовані!<br/>Продовжують діяти графіки погодинних відключень. Всім гарної суботи!"
-        val result = parse(page(evening to schedule(), "2026-12-24T06:00:00+00:00" to message))
+        val version = todayWith("2026-12-24T06:00:00+00:00" to emergencyEnd)
 
-        assertEquals(emptyList(), result.parseFailures)
-        assertEquals(1, result.versions.size)
+        assertNull(version.emergencyNoticeAt)
+        assertEquals(LocalDateTime(2026, 12, 23, 21, 31, 8), version.publishedAt)
+    }
+
+    @Test
+    fun everyKnownWordingStartsANotice() {
+        for (message in listOf(
+            emergencyStart,
+            "‼️Увага! На Харківщині застосовано аварійні відключення електроенергії<br/><br/>Мережеві обмеження зумовлені складною ситуацією",
+            "У зв’язку зі складною ситуацією в енергосистемі, спричиненою російськими обстрілами, " +
+                "наразі застосовуються аварійні відключення електроенергії.<br/><br/>Просимо ощадливо споживати електроенергію",
+        )) {
+            val version = todayWith("2026-12-24T07:32:30+00:00" to message)
+
+            assertEquals(LocalDateTime(2026, 12, 24, 9, 32, 30), version.emergencyNoticeAt, message)
+            assertEquals(LocalDateTime(2026, 12, 24, 9, 32, 30), version.publishedAt, message)
+            assertEquals(listOf(TimeRange(780, 990)), version.groups["1.1"], message)
+        }
+    }
+
+    @Test
+    fun anEndClearsTheNotice() {
+        val start = "2026-12-24T04:42:00+00:00" to emergencyStart
+        val end = "2026-12-24T05:08:42+00:00" to emergencyEnd
+
+        val ended = todayWith(start, end)
+        assertNull(ended.emergencyNoticeAt)
+        assertEquals(LocalDateTime(2026, 12, 24, 7, 8, 42), ended.publishedAt)
+
+        val again = todayWith(start, end, "2026-12-24T10:00:00+00:00" to emergencyStart)
+        assertEquals(LocalDateTime(2026, 12, 24, 12, 0), again.emergencyNoticeAt)
+        assertEquals(LocalDateTime(2026, 12, 24, 12, 0), again.publishedAt)
+    }
+
+    @Test
+    fun aRepeatedStartKeepsTheFirstTime() {
+        val version = todayWith("2026-12-24T07:32:30+00:00" to emergencyStart, "2026-12-24T12:00:00+00:00" to emergencyStart)
+
+        assertEquals(LocalDateTime(2026, 12, 24, 9, 32, 30), version.emergencyNoticeAt)
+        assertEquals(LocalDateTime(2026, 12, 24, 9, 32, 30), version.publishedAt)
+    }
+
+    @Test
+    fun anUpdatedScheduleKeepsTheNotice() {
+        val version =
+            todayWith(
+                "2026-12-24T07:32:30+00:00" to emergencyStart,
+                "2026-12-24T09:00:00+00:00" to update("24 грудня", lines("14:00-20:00")),
+            )
+
+        assertEquals(listOf(TimeRange(840, 1200)), version.groups["1.1"])
+        assertEquals(LocalDateTime(2026, 12, 24, 9, 32, 30), version.emergencyNoticeAt)
+        assertEquals(LocalDateTime(2026, 12, 24, 11, 0), version.publishedAt)
+    }
+
+    @Test
+    fun anAnnouncementOfYesterdayDoesNotCount() {
+        val version = todayWith("2026-12-23T21:30:00+00:00" to emergencyStart)
+
+        assertNull(version.emergencyNoticeAt)
+        assertEquals(LocalDateTime(2026, 12, 23, 21, 31, 8), version.publishedAt)
+    }
+
+    @Test
+    fun aNoticeWithoutAScheduleForTodayIsNothing() {
+        assertEquals(CurrentResult(emptyList(), emptyList()), parse(page("2026-12-24T07:32:30+00:00" to emergencyStart)))
+    }
+
+    @Test
+    fun messagesThatOnlyTalkAboutEmergencyShutdownsAreIgnored() {
+        for (message in listOf(
+            "📌Чому застосовуються графіки аварійних відключень електроенергії?",
+            "⚡️ Чому графіки аварійних відключень (ГАВ) застосовуються, а самих графіків немає?",
+            "Чому на Харківщині застосовано аварійні відключення?",
+            "Це може спричинити коливання напруги й аварійні відключення.",
+        )) {
+            assertNull(todayWith("2026-12-24T07:32:30+00:00" to message).emergencyNoticeAt, message)
+        }
+        val stillOn =
+            todayWith(
+                "2026-12-24T07:32:30+00:00" to emergencyStart,
+                "2026-12-24T09:00:00+00:00" to "Аварійні відключення не скасовано.",
+            )
+        assertEquals(LocalDateTime(2026, 12, 24, 9, 32, 30), stillOn.emergencyNoticeAt)
     }
 
     @Test
@@ -182,8 +277,8 @@ class KharkivChannelParserTest {
             parse(
                 page(
                     evening to schedule(),
-                    "2026-12-24T07:32:00+00:00" to "⚡ УВАГА! НА ХАРКІВЩИНІ ЗАСТОСОВАНО ГРАФІКИ АВАРІЙНИХ ВІДКЛЮЧЕНЬ ЕЛЕКТРОЕНЕРГІЇ!",
-                    "2026-12-24T08:00:00+00:00" to "Аварійні обмеження скасовані!<br/>Продовжують діяти графіки погодинних відключень.",
+                    "2026-12-24T07:32:00+00:00" to "⚡Електропостачання у мікрорайоні «П’ятихатки» відновлено!",
+                    "2026-12-24T08:00:00+00:00" to "Аварійно-відновлювальні роботи тривали безперервно.",
                 ),
             )
 
@@ -246,5 +341,6 @@ class KharkivChannelParserTest {
         assertFailsWith<ScheduleParseException> { parse("<html>Just a moment...</html>") }
         assertFailsWith<ScheduleParseException> { parse(page(evening to schedule()).replace("js-message_text", "text")) }
         assertFailsWith<ScheduleParseException> { parse(page("yesterday" to schedule())) }
+        assertFailsWith<ScheduleParseException> { parse(page(evening to schedule(), "yesterday" to emergencyStart)) }
     }
 }

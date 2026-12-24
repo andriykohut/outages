@@ -16,8 +16,9 @@ import kotlin.time.Clock
  * The schedules of Харківобленерго, read from the public page of its Telegram channel. The page has the newest
  * messages of several days; the newest schedule for today and for tomorrow in Kyiv, by [clock], counts.
  *
- * It does not report the emergency shutdowns that the operator announces in the same channel. The page is read
- * through a 1 MiB cap.
+ * Emergency shutdowns that the operator announces in the same channel today are reported as today's
+ * [emergencyNoticeAt][party.orlyk.outages.core.model.ScheduleVersion.emergencyNoticeAt]. The page is read through a
+ * 1 MiB cap.
  */
 class KharkivSource(
     private val http: HttpClient,
