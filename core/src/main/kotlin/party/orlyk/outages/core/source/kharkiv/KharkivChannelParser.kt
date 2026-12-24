@@ -57,15 +57,30 @@ internal object KharkivChannelParser {
     private val CALLED_OFF =
         Regex("$SCHEDULES[^.!?]*$NOT_IN_FORCE|$NOT_IN_FORCE[^.!?]*$SCHEDULES", RegexOption.IGNORE_CASE)
 
-    /** A sentence that announces emergency shutdowns. A question, such as "Чому застосовано…?", does not. */
+    /** The start of a sentence, with the symbols before its first word. */
+    private const val SENTENCE_START = """(?:^|[.!?])[^\p{L}\d.!?]*"""
+
+    /** The rest of a sentence that is not a question. */
+    private const val STATEMENT_END = "[^.!?]*(?:[.!]|$)"
+
+    /**
+     * A sentence that announces emergency shutdowns. Its first words are part of the wording, because a sentence such as
+     * "Якщо у вашому регіоні застосовано аварійні відключення, …" announces nothing.
+     */
     private val EMERGENCY_STARTS =
         Regex(
-            "(?:застосовано (?:графіки )?аварійн(?:их|і) відключен(?:ь|ня)|наразі застосовуються аварійні відключення)" +
-                "[^.!?]*(?:[.!]|$)",
+            SENTENCE_START +
+                "(?:на Харківщині застосовано (?:графіки )?аварійн(?:их|і) відключен(?:ь|ня)" +
+                "|(?:у зв[^.!?]*, )?наразі застосовуються аварійні відключення)" + STATEMENT_END,
             RegexOption.IGNORE_CASE,
         )
+
+    /** A sentence that says that they are over, not that they are still on ("не скасовано") or will end ("буде скасовано"). */
     private val EMERGENCY_ENDS =
-        Regex("аварійні (?:відключення|обмеження)[^.!?]*(?<!не )скасован[оі]", RegexOption.IGNORE_CASE)
+        Regex(
+            SENTENCE_START + "аварійні (?:відключення|обмеження)(?:(?! не | буд)[^.!?])*скасован[оі]" + STATEMENT_END,
+            RegexOption.IGNORE_CASE,
+        )
 
     /** A message on the page: its [html], and the [lines] of its text. */
     private class Message(
@@ -147,20 +162,23 @@ internal object KharkivChannelParser {
             Schedule(message.lines, publishedAt, days.singleOrNull()?.let { DAY.find(it.value) }?.dayNear(publishedAt.date))
         }
 
-    /** The notice that the announcements of [today] add up to, or null if they changed nothing. */
+    /**
+     * The notice that the announcements of [today] add up to, or null if they changed nothing. A message that has both
+     * a start and an end counts as a start: a notice too many costs less than a missing one.
+     */
     private fun emergencyNotice(
         messages: List<Message>,
         today: LocalDate,
     ): EmergencyNotice? {
         val announcements =
             messages.mapNotNull { message ->
-                val ends = message.lines.any { EMERGENCY_ENDS in it }
-                if (ends || message.lines.any { EMERGENCY_STARTS in it }) publishedAt(message) to ends else null
+                val starts = message.lines.any { EMERGENCY_STARTS in it }
+                if (starts || message.lines.any { EMERGENCY_ENDS in it }) publishedAt(message) to starts else null
             }
         var notice: EmergencyNotice? = null
-        for ((publishedAt, ends) in announcements.filter { it.first.date == today }.sortedBy { it.first }) {
+        for ((publishedAt, starts) in announcements.filter { it.first.date == today }.sortedBy { it.first }) {
             val isOn = notice?.since != null
-            if (ends == isOn) notice = EmergencyNotice(publishedAt.takeUnless { ends }, publishedAt)
+            if (starts != isOn) notice = EmergencyNotice(publishedAt.takeIf { starts }, publishedAt)
         }
         return notice
     }
@@ -168,7 +186,7 @@ internal object KharkivChannelParser {
     private fun ScheduleVersion.with(notice: EmergencyNotice) =
         copy(publishedAt = maxOf(publishedAt, notice.changedAt), emergencyNoticeAt = notice.since)
 
-    private fun lines(text: String): List<String> = htmlLines(text).map { it.replace("&#39;", "'") }
+    private fun lines(text: String): List<String> = htmlLines(text).map { it.replace("&#39;", "'").replace("&#33;", "!") }
 
     private fun publishedAt(message: Message): LocalDateTime {
         val time = TIME.find(message.html)?.groupValues?.get(1) ?: throw ScheduleParseException("a message without a publication time")

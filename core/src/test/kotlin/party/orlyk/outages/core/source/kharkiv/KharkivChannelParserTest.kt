@@ -25,12 +25,15 @@ class KharkivChannelParserTest {
         today: LocalDate = this.today,
     ): CurrentResult = KharkivChannelParser.parse(KharkivSource.INFO, today, page)
 
-    /** A page of the channel with messages of a UTC time and a text each, the oldest first as on the site. */
+    /**
+     * A page of the channel with messages of a UTC time and a text each, the oldest first and with "!" as an entity, as
+     * on the site.
+     */
     private fun page(vararg messages: Pair<String, String>): String =
         messages.withIndex().joinToString("\n", "<html><section>", "</section></html>") { (i, message) ->
             """
             <div class="tgme_widget_message js-widget_message" data-post="kharkivenergy/${i + 1}">
-            <div class="tgme_widget_message_text js-message_text" dir="auto">${message.second}</div>
+            <div class="tgme_widget_message_text js-message_text" dir="auto">${message.second.replace("!", "&#33;")}</div>
             <a href="https://t.me/kharkivenergy/${i + 1}"><time datetime="${message.first}" class="time">21:31</time></a></div>
             """.trimIndent()
         }
@@ -216,15 +219,53 @@ class KharkivChannelParserTest {
             "⚡️ Чому графіки аварійних відключень (ГАВ) застосовуються, а самих графіків немає?",
             "Чому на Харківщині застосовано аварійні відключення?",
             "Це може спричинити коливання напруги й аварійні відключення.",
+            "Чому застосовано аварійні відключення",
+            "Чому на Харківщині застосовано аварійні відключення",
+            "Якщо у вашому регіоні застосовано аварійні відключення, погодинні графіки не діють.",
+            "Якщо наразі застосовуються аварійні відключення, погодинні графіки не діють.",
+            "Нагадаємо, вчора було застосовано аварійні відключення електроенергії.",
+            "Станом на 10 ранку не застосовано аварійні відключення.",
         )) {
             assertNull(todayWith("2026-12-24T07:32:30+00:00" to message).emergencyNoticeAt, message)
         }
-        val stillOn =
-            todayWith(
-                "2026-12-24T07:32:30+00:00" to emergencyStart,
-                "2026-12-24T09:00:00+00:00" to "Аварійні відключення не скасовано.",
-            )
-        assertEquals(LocalDateTime(2026, 12, 24, 9, 32, 30), stillOn.emergencyNoticeAt)
+    }
+
+    @Test
+    fun messagesThatOnlyTalkAboutTheEndDoNotEndANotice() {
+        for (message in listOf(
+            "Аварійні відключення не скасовано.",
+            "Аварійні відключення ще не скасовано, графіки можуть не діяти.",
+            "Аварійні відключення буде скасовано після стабілізації ситуації.",
+            "Аварійні відключення скасовано?",
+            "Коли аварійні відключення буде скасовано?",
+            "Щойно аварійні відключення будуть скасовані, ми повідомимо.",
+        )) {
+            val version = todayWith("2026-12-24T07:32:30+00:00" to emergencyStart, "2026-12-24T09:00:00+00:00" to message)
+
+            assertEquals(LocalDateTime(2026, 12, 24, 9, 32, 30), version.emergencyNoticeAt, message)
+        }
+    }
+
+    @Test
+    fun anAnnouncementThatAlsoMentionsAnEndIsAStart() {
+        for (end in listOf(
+            "Щойно аварійні відключення буде скасовано, повідомимо додатково.",
+            "Аварійні обмеження, які діяли вчора, скасовані.",
+        )) {
+            val message = "На Харківщині застосовано аварійні відключення електроенергії. $end"
+            val version = todayWith("2026-12-24T07:32:30+00:00" to message)
+
+            assertEquals(LocalDateTime(2026, 12, 24, 9, 32, 30), version.emergencyNoticeAt, message)
+        }
+    }
+
+    @Test
+    fun anEndCanSayMoreInItsSentence() {
+        val end = "✅ Увага! Аварійні відключення на Харківщині скасовано, не забувайте про ощадливе користування"
+        val version = todayWith("2026-12-24T07:32:30+00:00" to emergencyStart, "2026-12-24T09:00:00+00:00" to end)
+
+        assertNull(version.emergencyNoticeAt)
+        assertEquals(LocalDateTime(2026, 12, 24, 11, 0), version.publishedAt)
     }
 
     @Test
