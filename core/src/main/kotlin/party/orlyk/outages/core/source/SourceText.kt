@@ -1,5 +1,8 @@
 package party.orlyk.outages.core.source
 
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.format.char
 import party.orlyk.outages.core.model.TimeRange
 
 /** The groups of an operator that has six queues of two halves each: "1.1", "1.2" and so on to "6.2". */
@@ -15,6 +18,22 @@ private val COMMENT = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
 private val LINE_END = Regex("""<br\s*/?>|</(?:p|div|li|tr|td|h[1-6])\s*>""", RegexOption.IGNORE_CASE)
 private val TAG = Regex("<[^>]*>")
 private val BLANKS = Regex("[\\s\u00a0]+")
+private val DATE =
+    LocalDate.Format {
+        day()
+        char('.')
+        monthNumber()
+        char('.')
+        year()
+    }
+private val DATE_TIME =
+    LocalDateTime.Format {
+        date(DATE)
+        char(' ')
+        hour()
+        char(':')
+        minute()
+    }
 private val TIME = Regex("""(\d{1,2}):(\d{2})""")
 
 /**
@@ -32,6 +51,22 @@ internal fun htmlLines(markup: String): List<String> =
         .lines()
         .map { BLANKS.replace(it, " ").trim() }
         .filter { it.isNotEmpty() }
+
+/** Returns the date that [text] writes as "24.12.2026". Throws [ScheduleParseException] if it is not one. */
+internal fun dottedDate(text: String): LocalDate =
+    try {
+        LocalDate.parse(text, DATE)
+    } catch (_: IllegalArgumentException) {
+        throw ScheduleParseException("not a date: \"$text\"")
+    }
+
+/** Returns the date and time that [text] writes as "24.12.2026 09:30". Throws [ScheduleParseException] if it is not one. */
+internal fun dottedDateTime(text: String): LocalDateTime =
+    try {
+        LocalDateTime.parse(text, DATE_TIME)
+    } catch (_: IllegalArgumentException) {
+        throw ScheduleParseException("not a date and time: \"$text\"")
+    }
 
 /**
  * Returns the outages of one day from the start and end times in [spans]. An end of "24:00", "00:00" or "23:59" is

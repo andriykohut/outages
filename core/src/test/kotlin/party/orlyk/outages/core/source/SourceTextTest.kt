@@ -1,5 +1,7 @@
 package party.orlyk.outages.core.source
 
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import party.orlyk.outages.core.model.TimeRange
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -39,6 +41,18 @@ class SourceTextTest {
     @Test
     fun lineBreaksInTheMarkupAreSpaces() {
         assertEquals(listOf("a b", "c"), htmlLines("<p>a\n  b</p>\n<p>\u00a0c\t</p>"))
+    }
+
+    @Test
+    fun datesWithDots() {
+        assertEquals(LocalDate(2026, 12, 4), dottedDate("04.12.2026"))
+        assertEquals(LocalDateTime(2026, 12, 4, 9, 30), dottedDateTime("04.12.2026 09:30"))
+        for (text in listOf("31.11.2026", "2026-12-04", "4.12.2026", "04.12.2026 09:30", "")) {
+            assertFailsWith<ScheduleParseException>(text) { dottedDate(text) }
+        }
+        for (text in listOf("04.12.2026 24:00", "04.12.2026", "09:30", "04.12.2026 09:30:00")) {
+            assertFailsWith<ScheduleParseException>(text) { dottedDateTime(text) }
+        }
     }
 
     @Test
