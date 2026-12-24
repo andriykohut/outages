@@ -61,7 +61,8 @@ The HTTP API:
 
 - `GET /v1/sources`: the supported sources and their groups.
 - `GET /v1/sources/{id}/schedule`: the latest schedule of each day from today (in Kyiv) on, and when the source was last fetched successfully.
-- `GET /health`: each source's last success and last error, and whether pushes go to FCM or only to the log. It answers 503 when a source has not been fetched successfully in the last 30 minutes.
+- `GET /health`: each source's last success and last error, and whether pushes go to FCM or only to the log. It answers 503 when no source at all has been fetched successfully in the last 30 minutes.
+- `GET /metrics`: when each source was last read and how its last poll ended, in Prometheus' text format. Block it in your reverse proxy if it should not be public.
 
 ## Release the app
 

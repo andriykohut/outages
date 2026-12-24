@@ -22,18 +22,22 @@ import party.orlyk.outages.server.store.VersionStore
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
-/** A source whose last successful fetch is older than this makes `/health` answer 503. */
+/** When no source was fetched successfully for longer than this, `/health` answers 503. */
 private val HEALTH_MAX_AGE = 30.minutes
+
+/** Prometheus rejects a scrape whose content type it does not know. */
+private val PROMETHEUS_TEXT = ContentType.parse("text/plain; version=0.0.4; charset=utf-8")
 
 /**
  * Serves the read-only HTTP API from [store]:
  * - `GET /v1/sources`: the [SourceInfo] of every one of [sources];
  * - `GET /v1/sources/{id}/schedule`: a [ScheduleResponse] with the stored schedules dated today (in Kyiv, by
  *   [clock]) or later, 404 for an unknown id;
- * - `GET /health`: a [HealthResponse] reporting [pushMode], with status 503 when any source has never been fetched
- *   successfully or last succeeded more than 30 minutes ago.
+ * - `GET /health`: a [HealthResponse] reporting [pushMode], with status 503 when no source at all was fetched
+ *   successfully in the last 30 minutes, which points to this server or its network and not to an operator;
+ * - `GET /metrics`: the state of each source in Prometheus' text format (see [metricsText]).
  *
- * Bodies are encoded with [ApiJson] and the generated serializers, not through Ktor's content negotiation,
+ * JSON bodies are encoded with [ApiJson] and the generated serializers, not through Ktor's content negotiation,
  * which finds serializers by reflection on the response's type. `Cache-Control` tells Cloudflare and the app
  * how long a response may be reused.
  */
@@ -43,6 +47,7 @@ fun Application.module(
     pushMode: String,
     clock: Clock,
 ) {
+    val startedAt = clock.now()
     routing {
         get("/v1/sources") {
             call.response.header(HttpHeaders.CacheControl, "public, max-age=3600")
@@ -68,13 +73,18 @@ fun Application.module(
         get("/health") {
             val now = clock.now()
             val sourceHealth = sources.map { store.health(it.info.id) }
-            val healthy = sourceHealth.all { health -> health.lastSuccess?.let { now - it <= HEALTH_MAX_AGE } == true }
+            val healthy = sourceHealth.any { health -> health.lastSuccess?.let { now - it <= HEALTH_MAX_AGE } == true }
             call.response.header(HttpHeaders.CacheControl, "no-store")
             call.respondJson(
                 HealthResponse.serializer(),
                 HealthResponse(push = pushMode, sources = sourceHealth),
                 status = if (healthy) HttpStatusCode.OK else HttpStatusCode.ServiceUnavailable,
             )
+        }
+
+        get("/metrics") {
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respondText(metricsText(sources.map { it.info to store.health(it.info.id) }, startedAt), PROMETHEUS_TEXT)
         }
     }
 }

@@ -8,12 +8,14 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.SetSerializer
 import kotlinx.serialization.builtins.serializer
 import party.orlyk.outages.core.api.ApiJson
+import party.orlyk.outages.core.api.SourceErrorKind
 import party.orlyk.outages.core.api.SourceHealth
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.ResultSet
+import java.sql.Statement
 import kotlin.time.Instant
 
 /** The outcome of [VersionStore.record]. */
@@ -62,10 +64,7 @@ class VersionStore(
                 )
                 """,
                 )
-                val columns =
-                    statement.executeQuery("PRAGMA table_info(versions)").use { rows ->
-                        generateSequence { if (rows.next()) rows.getString("name") else null }.toSet()
-                    }
+                val columns = statement.columnsOf("versions")
                 // An insert that names neither column succeeds, so a server without them can run on the same file.
                 if ("emergency_json" !in columns) {
                     statement.execute("ALTER TABLE versions ADD COLUMN emergency_json TEXT NOT NULL DEFAULT '[]'")
@@ -78,10 +77,14 @@ class VersionStore(
                     source TEXT PRIMARY KEY,
                     last_success TEXT,
                     last_error TEXT,
-                    last_error_at TEXT
+                    last_error_at TEXT,
+                    last_error_kind TEXT
                 )
                 """,
                 )
+                if ("last_error_kind" !in statement.columnsOf("source_status")) {
+                    statement.execute("ALTER TABLE source_status ADD COLUMN last_error_kind TEXT")
+                }
             }
         }
 
@@ -211,23 +214,26 @@ class VersionStore(
             }
     }
 
-    /** Records that fetching [sourceId] failed with [message] at [at]. Its last success is kept. */
+    /** Records that fetching [sourceId] failed with [message], a failure of [kind], at [at]. Its last success is kept. */
     @Synchronized
     fun markError(
         sourceId: String,
+        kind: SourceErrorKind,
         message: String,
         at: Instant,
     ) {
         connection
             .prepareStatement(
                 """
-            INSERT INTO source_status (source, last_error, last_error_at) VALUES (?, ?, ?)
-            ON CONFLICT (source) DO UPDATE SET last_error = excluded.last_error, last_error_at = excluded.last_error_at
+            INSERT INTO source_status (source, last_error, last_error_at, last_error_kind) VALUES (?, ?, ?, ?)
+            ON CONFLICT (source) DO UPDATE SET last_error = excluded.last_error, last_error_at = excluded.last_error_at,
+                last_error_kind = excluded.last_error_kind
             """,
             ).use { statement ->
                 statement.setString(1, sourceId)
                 statement.setString(2, message)
                 statement.setString(3, at.toString())
+                statement.setString(4, kind.name)
                 statement.executeUpdate()
             }
     }
@@ -237,7 +243,7 @@ class VersionStore(
     fun health(sourceId: String): SourceHealth =
         connection
             .prepareStatement(
-                "SELECT last_success, last_error, last_error_at FROM source_status WHERE source = ?",
+                "SELECT last_success, last_error, last_error_at, last_error_kind FROM source_status WHERE source = ?",
             ).use { statement ->
                 statement.setString(1, sourceId)
                 statement.executeQuery().use { rows ->
@@ -247,6 +253,7 @@ class VersionStore(
                             lastSuccess = rows.getString(1)?.let(Instant.Companion::parse),
                             lastError = rows.getString(2),
                             lastErrorAt = rows.getString(3)?.let(Instant.Companion::parse),
+                            lastErrorKind = rows.getString(4)?.let(SourceErrorKind::valueOf),
                         )
                     } else {
                         SourceHealth(id = sourceId, lastSuccess = null, lastError = null, lastErrorAt = null)
@@ -298,5 +305,10 @@ class VersionStore(
 
         val GROUPS_SERIALIZER = MapSerializer(String.serializer(), ListSerializer(TimeRange.serializer()))
         val EMERGENCY_SERIALIZER = SetSerializer(String.serializer())
+
+        fun Statement.columnsOf(table: String): Set<String> =
+            executeQuery("PRAGMA table_info($table)").use { rows ->
+                generateSequence { if (rows.next()) rows.getString("name") else null }.toSet()
+            }
     }
 }

@@ -5,6 +5,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.plus
 import org.junit.jupiter.api.io.TempDir
+import party.orlyk.outages.core.api.SourceErrorKind
 import party.orlyk.outages.core.api.SourceHealth
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
@@ -297,18 +298,55 @@ class VersionStoreTest {
     }
 
     @Test
-    fun healthReflectsMarks() =
+    fun healthReflectsMarks() {
+        val errorAt = Instant.parse("2026-12-16T18:00:00Z")
+        val successAt = Instant.parse("2026-12-16T18:02:00Z")
+        val laterErrorAt = Instant.parse("2026-12-16T18:04:00Z")
         withStore { store ->
-            val errorAt = Instant.parse("2026-12-16T18:00:00Z")
-            val successAt = Instant.parse("2026-12-16T18:02:00Z")
-
             assertEquals(SourceHealth("loe", null, null, null), store.health("loe"))
 
-            store.markError("loe", "HTTP 503", errorAt)
-            assertEquals(SourceHealth("loe", null, "HTTP 503", errorAt), store.health("loe"))
+            store.markError("loe", SourceErrorKind.UNREACHABLE, "HTTP 503", errorAt)
+            assertEquals(SourceHealth("loe", null, "HTTP 503", errorAt, SourceErrorKind.UNREACHABLE), store.health("loe"))
 
             store.markSuccess("loe", successAt)
-            assertEquals(SourceHealth("loe", successAt, "HTTP 503", errorAt), store.health("loe"))
+            assertEquals(SourceHealth("loe", successAt, "HTTP 503", errorAt, SourceErrorKind.UNREACHABLE), store.health("loe"))
             assertEquals(SourceHealth("other", null, null, null), store.health("other"))
+
+            store.markError("loe", SourceErrorKind.FORMAT, "unknown line", laterErrorAt)
         }
+        withStore { store ->
+            assertEquals(
+                SourceHealth("loe", successAt, "unknown line", laterErrorAt, SourceErrorKind.FORMAT),
+                store.health("loe"),
+            )
+        }
+    }
+
+    @Test
+    fun opensADatabaseFromBeforeErrorKinds() {
+        val errorAt = Instant.parse("2026-12-16T18:00:00Z")
+        val successAt = Instant.parse("2026-12-16T18:02:00Z")
+        val database = "jdbc:sqlite:${tempDir.resolve("outages.db")}"
+        DriverManager.getConnection(database).use { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute(
+                    "CREATE TABLE source_status (source TEXT PRIMARY KEY, last_success TEXT, last_error TEXT, last_error_at TEXT)",
+                )
+                statement.execute("INSERT INTO source_status VALUES ('loe', '$successAt', 'HTTP 503', '$errorAt')")
+            }
+        }
+
+        withStore { store ->
+            assertEquals(SourceHealth("loe", successAt, "HTTP 503", errorAt, lastErrorKind = null), store.health("loe"))
+            store.markError("loe", SourceErrorKind.FORMAT, "unknown line", errorAt)
+            assertEquals(SourceErrorKind.FORMAT, store.health("loe").lastErrorKind)
+        }
+        // A server from before the column still writes to the same file.
+        DriverManager.getConnection(database).use { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute("INSERT INTO source_status (source, last_error, last_error_at) VALUES ('rivne', 'x', '$errorAt')")
+            }
+        }
+        withStore { assertEquals(SourceHealth("rivne", null, "x", errorAt, lastErrorKind = null), it.health("rivne")) }
+    }
 }
