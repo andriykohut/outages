@@ -24,7 +24,7 @@ fun futurePart(
 ): List<TimeRange> = ranges.filter { it.end > fromMinute }.map { TimeRange(maxOf(it.start, fromMinute), it.end) }
 
 /**
- * Turns the stored schedule changes into one alert per saved place of the changed group that has change alerts on.
+ * Turns the stored schedule changes into alerts for the saved places of the changed group that have change alerts on.
  *
  * - A change to a past day is never announced, and a change to today only when the time that is still to come moved.
  * - A day's first schedule is announced to the places that were saved before it was published. One that was out already
