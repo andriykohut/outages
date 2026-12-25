@@ -1,12 +1,12 @@
-package party.orlyk.outages.core.source.volyn
+package party.orlyk.outages.core.source
 
-import party.orlyk.outages.core.source.ScheduleParseException
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.util.zip.CRC32
 import java.util.zip.DeflaterOutputStream
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /** Writes [rows], each with its filter byte first, as a PNG; [header] is what follows the size in its first chunk. */
@@ -67,15 +67,34 @@ class PngTest {
                 *intArrayOf(100, 15, 50, 100, 20, 60),
                 *intArrayOf(110, 10, 50, 111, 16, 61),
             ),
-            rgbPixels(png(2, rows), 2, 7),
+            readPng(png(2, rows), PixelKind.RGB) { width, height -> width == 2 && height == 7 }.pixels,
         )
     }
+
+    @Test
+    fun readsPixelsOfFourBytes() {
+        val rows = listOf(bytes(0, 1, 2, 3, 4, 5, 6, 7, 8), bytes(1, 9, 9, 9, 9, 1, 1, 1, 1), bytes(4, 1, 1, 1, 1, 1, 1, 1, 1))
+
+        val picture = readPng(png(2, rows, bytes(8, 6, 0, 0, 0)), PixelKind.RGBA) { _, _ -> true }
+
+        assertEquals(listOf(2, 3), listOf(picture.width, picture.height))
+        assertContentEquals(
+            bytes(
+                *intArrayOf(1, 2, 3, 4, 5, 6, 7, 8),
+                *intArrayOf(9, 9, 9, 9, 10, 10, 10, 10),
+                *intArrayOf(10, 10, 10, 10, 11, 11, 11, 11),
+            ),
+            picture.pixels,
+        )
+    }
+
+    private fun read(file: ByteArray) = readPng(file, PixelKind.RGB) { width, height -> width == 1 && height == 2 }
 
     @Test
     fun rejectsAnythingElse() {
         val row = bytes(0, 1, 2, 3)
         val good = png(1, listOf(row, row))
-        assertContentEquals(bytes(1, 2, 3, 1, 2, 3), rgbPixels(good, 1, 2))
+        assertContentEquals(bytes(1, 2, 3, 1, 2, 3), read(good).pixels)
 
         for ((what, file) in mapOf(
             "empty" to ByteArray(0),
@@ -83,6 +102,7 @@ class PngTest {
             "another width" to png(2, listOf(row, row)),
             "another height" to png(1, listOf(row)),
             "16 bits" to png(1, listOf(row, row), bytes(16, 2, 0, 0, 0)),
+            "four bytes a pixel" to png(1, listOf(row, row), bytes(8, 6, 0, 0, 0)),
             "a palette" to png(1, listOf(row, row), bytes(8, 3, 0, 0, 0)),
             "interlaced" to png(1, listOf(row, row), bytes(8, 2, 0, 0, 1)),
             "an unknown filter" to png(1, listOf(row, bytes(5, 1, 2, 3))),
@@ -93,7 +113,7 @@ class PngTest {
             "a changed byte" to good.copyOf().also { it[it.size - 20] = (it[it.size - 20] + 1).toByte() },
             "a chunk of negative length" to good.copyOf().also { it[33] = -1 },
         )) {
-            assertFailsWith<ScheduleParseException>(what) { rgbPixels(file, 1, 2) }
+            assertFailsWith<ScheduleParseException>(what) { read(file) }
         }
     }
 }
