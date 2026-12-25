@@ -14,6 +14,10 @@ updates:
       # Kotlin, its compiler plugins and the libraries built with them often work only when they are updated together.
       minor-and-patch:
         update-types: [minor, patch]
+    cooldown:
+      # Dependabot waits three days before it proposes a release and skips a release without a date. Google's repository
+      # has the date of the newest version only, so a library with a newer alpha would never be updated.
+      exclude: ["androidx.*", "com.android.*", "com.google.*"]
   - package-ecosystem: docker
     directory: /server
     schedule:
