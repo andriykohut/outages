@@ -5,6 +5,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonArray
+import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.formatRanges
 import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.SIX_QUEUES
@@ -47,15 +48,20 @@ class MykolaivScheduleParserTest {
         slots: String = this.slots,
     ): CurrentResult = MykolaivScheduleParser.parse(MykolaivSource.INFO, array(queues), array(slots), array("[${days.joinToString(",")}]"))
 
-    private fun hours(vararg cells: String): String {
+    private fun version(vararg cells: String): ScheduleVersion {
         val result = parse(day(*cells))
         assertEquals(emptyList(), result.parseFailures.map { it.message })
-        return result.versions
-            .single()
-            .groups
+        return result.versions.single()
+    }
+
+    private fun hours(vararg cells: String): String = version(*cells).groups.getValue("1.1").formatRanges()
+
+    private fun possible(row: String): String =
+        version(*cells(row))
+            .possible
+            .orEmpty()
             .getValue("1.1")
             .formatRanges()
-    }
 
     /** Asserts that [day] is a failure of its own beside the version of another day. */
     private fun assertDayRejected(
@@ -101,6 +107,20 @@ class MykolaivScheduleParserTest {
             ),
             version.groups.filterValues { it.isNotEmpty() }.mapValues { it.value.formatRanges() },
         )
+        assertEquals(SIX_QUEUES, version.possible?.keys?.toList())
+        assertEquals(
+            listOf(
+                "02:00–06:00, 08:00–12:00, 14:00–16:00, 20:00–24:00",
+                "02:00–06:00, 08:00–12:00, 14:00–18:00, 20:00–24:00",
+                "00:00–04:00, 06:00–10:00, 12:00–16:00, 20:00–22:00",
+            ),
+            listOf("1.1", "2.2", "6.2").map {
+                version.possible
+                    .orEmpty()
+                    .getValue(it)
+                    .formatRanges()
+            },
+        )
     }
 
     /** Rows of the operator's grids and the hours it announced for them in its channel. */
@@ -132,7 +152,22 @@ class MykolaivScheduleParserTest {
 
     @Test
     fun aPossibleOutageIsNotOne() {
-        assertEquals("без відключень", hours(*cells("....oooooooo....oooooooo....oooooooo....oooooooo")))
+        val row = "....oooooooo....oooooooo....oooooooo....oooooooo"
+
+        assertEquals("без відключень", hours(*cells(row)))
+        assertEquals("02:00–06:00, 08:00–12:00, 14:00–18:00, 20:00–24:00", possible(row))
+    }
+
+    @Test
+    fun switchingThatIsNoPartOfAnOutageIsAPossibleOne() {
+        assertEquals("08:00–11:30", possible("................ppppppp.....................p###"))
+        assertEquals("02:00–04:00, 16:30–18:30", possible("###ppppp....p##########p....p###ppppp...p######p"))
+        assertEquals("01:30–02:30", possible("...oop####p....................................."))
+    }
+
+    @Test
+    fun aDayWithoutPossibleOutagesSaysSo() {
+        assertEquals(SIX_QUEUES.associateWith { emptyList() }, version(*cells("..p##p..........................................")).possible)
     }
 
     @Test

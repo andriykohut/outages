@@ -20,6 +20,9 @@ import java.security.MessageDigest
  * [emergencyNoticeAt] is the Kyiv wall-clock time at which the source announced emergency shutdowns that its hours
  * leave out: [groups] is still the published schedule, but on [date] it may not hold. Null without such a notice.
  *
+ * [possible] maps the groups of [groups] to the ranges, in chronological order and outside their outages, in which the source
+ * says that an outage is only possible. It is null when the source does not mark such hours; a day without any has empty lists.
+ *
  * A group of the source that is in neither [groups] nor [emergency] has no published schedule for the day. A version without
  * any group says so of the whole day.
  *
@@ -33,6 +36,7 @@ data class ScheduleVersion(
     val groups: Map<String, List<TimeRange>>,
     val emergency: Set<String> = emptySet(),
     val emergencyNoticeAt: LocalDateTime? = null,
+    val possible: Map<String, List<TimeRange>>? = null,
 ) {
     init {
         require(emergency.none { it in groups }) { "Groups with both hours and emergency: ${emergency.filter { it in groups }}" }
@@ -40,7 +44,8 @@ data class ScheduleVersion(
 
     /**
      * Lowercase hex SHA-256 of the schedule's content: [sourceId], [date], the
-     * ranges of each group and the groups under [emergency], each taken in group-id order, and [emergencyNoticeAt].
+     * ranges of each group and the groups under [emergency], each taken in group-id order, [emergencyNoticeAt],
+     * and the [possible] ranges of each group in group-id order.
      * [publishedAt] and the iteration order of the map and the set do not affect it, so two
      * versions with equal content hash equally. Computed on access and not serialized.
      */
@@ -60,6 +65,10 @@ data class ScheduleVersion(
                     }
                     // Appended only when present, for the same reason.
                     if (emergencyNoticeAt != null) append("\n?").append(emergencyNoticeAt)
+                    for ((group, ranges) in possible.orEmpty().entries.sortedBy { it.key }) {
+                        append("\n~").append(group).append(':')
+                        ranges.joinTo(this, ",") { "${it.start}-${it.end}" }
+                    }
                 }
             return MessageDigest
                 .getInstance("SHA-256")

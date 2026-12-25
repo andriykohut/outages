@@ -18,7 +18,8 @@ enum class PushType { SCHEDULE_CHANGED, PUBLISHED }
  * publication time of the [party.orlyk.outages.core.model.ScheduleVersion] that the push comes from, which
  * can be later than the source's own. With [emergency] the source says emergency shutdowns replace
  * the schedule of [date]; [ranges] is then empty and says nothing about outages. [emergencyNoticeAt] is
- * the version's own: with it, [ranges] may not hold on [date].
+ * the version's own: with it, [ranges] may not hold on [date]. [possible] are the group's ranges in the version's
+ * [possible][party.orlyk.outages.core.model.ScheduleVersion.possible], null when the source does not mark them.
  *
  * It travels as an FCM data message to a topic, where FCM caps the data (keys and values, in UTF-8)
  * at 2048 bytes; [toData] puts the whole object into a single "payload" entry.
@@ -36,6 +37,7 @@ data class PushPayload(
     val previous: List<TimeRange>?,
     val emergency: Boolean = false,
     val emergencyNoticeAt: LocalDateTime? = null,
+    val possible: List<TimeRange>? = null,
 ) {
     init {
         require(!emergency || ranges.isEmpty()) { "An emergency push cannot carry ranges: $ranges" }

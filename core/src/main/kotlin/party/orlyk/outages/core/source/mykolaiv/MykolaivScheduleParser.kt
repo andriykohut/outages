@@ -45,7 +45,7 @@ internal object MykolaivScheduleParser {
      * half-hours by [slots]. A version is published at the latest time of its cells.
      *
      * The hours are those that the operator lists when it announces a schedule: the outages with the half-hours of
-     * switching around them. Hours in which an outage is only possible are left out.
+     * switching around them. Hours in which an outage is only possible are apart, in [ScheduleVersion.possible].
      *
      * A day is a parse failure of its own, beside the versions of the others, if it does not begin at midnight in Kyiv,
      * has no cells, has a cell with an unknown queue, half-hour or state, or has an outage without the switching around
@@ -124,24 +124,32 @@ internal object MykolaivScheduleParser {
             if (row[slot] == null || (row[slot] != HalfHour.SURE_OFF && state != HalfHour.POSSIBLE_OUTAGE)) row[slot] = state
         }
         val publishedAt = cells.maxOfOrNull { kyivTime(it.updatedAt) } ?: throw ScheduleParseException("$date: no half-hours")
-        return ScheduleVersion(info.id, date, publishedAt, rows.mapValues { (group, row) -> outages(row.asList(), "$date, group $group") })
+        val hours = rows.mapValues { (group, row) -> hours(row.asList(), "$date, group $group") }
+        return ScheduleVersion(
+            info.id,
+            date,
+            publishedAt,
+            groups = hours.mapValues { it.value.outages },
+            possible = hours.mapValues { it.value.possible },
+        )
     }
 
     /**
-     * Returns the outages in the 48 half-hours of [row]. [where] names the row in the exception's message.
+     * Returns the outages and the possible outages in the 48 half-hours of [row]. [where] names the row in the exception's message.
      *
      * The operator puts a half-hour of switching on both sides of an outage and counts it as a part of the outage. So an
      * outage of an hour is two such half-hours alone, and one alone at midnight belongs to an outage of the day before or
-     * after. The operator's announcements say that the same colour can also mark hours in which an outage is only
-     * possible, so a longer run, or what is left of it next to an outage, is not one.
+     * after. The operator's announcements say that the same colour also marks hours in which the power can go off if the
+     * limits are raised, so a longer run, or what is left of it next to an outage, is a possible outage. The hours of an
+     * outage that was called off get this colour too, and are possible ones for the same reason.
      *
      * The operator saves a day cell by cell, first the outages and then the switching around them. A row that has the one
      * without the other was read too early and would give wrong hours.
      */
-    private fun outages(
+    private fun hours(
         row: List<HalfHour?>,
         where: String,
-    ): List<TimeRange> {
+    ): Hours {
         val off = row.map { it == HalfHour.OFF || it == HalfHour.SURE_OFF }
         val besideOutages = runs(off).flatMap { listOf(it.first - 1, it.last + 1) }.filter { it in row.indices }
         if (besideOutages.any { row[it] == null || row[it] == HalfHour.ENABLE }) {
@@ -161,9 +169,15 @@ internal object MykolaivScheduleParser {
                     else -> run
                 }
             }
-        return runs(off.mapIndexed { slot, isOff -> isOff || slot in switching })
-            .map { TimeRange(it.first * MINUTES_PER_SLOT, (it.last + 1) * MINUTES_PER_SLOT) }
+        val outages = off.mapIndexed { slot, isOff -> isOff || slot in switching }
+        val possible =
+            row.mapIndexed { slot, state -> !outages[slot] && (state == HalfHour.POSSIBLE_OUTAGE || state == HalfHour.PROBABLY_OFF) }
+        return Hours(ranges(outages), ranges(possible))
     }
+
+    /** Returns the time ranges of the half-hours that are true in [flags]. */
+    private fun ranges(flags: List<Boolean>): List<TimeRange> =
+        runs(flags).map { TimeRange(it.first * MINUTES_PER_SLOT, (it.last + 1) * MINUTES_PER_SLOT) }
 
     /** Returns the ranges of indices at which [flags] is true without a gap. */
     private fun runs(flags: List<Boolean>): List<IntRange> {
@@ -191,6 +205,11 @@ internal object MykolaivScheduleParser {
         } catch (e: SerializationException) {
             throw ScheduleParseException("unexpected $what: ${e.message}")
         }
+
+    private class Hours(
+        val outages: List<TimeRange>,
+        val possible: List<TimeRange>,
+    )
 
     @Serializable
     private class Queue(

@@ -91,6 +91,17 @@ class ScheduleVersionTest {
     }
 
     @Test
+    fun possibleHoursArePartOfTheContent() {
+        val hours = version(mapOf("3.1" to listOf(evening), "1.1" to emptyList()))
+        val none = hours.copy(possible = mapOf("3.1" to emptyList(), "1.1" to emptyList()))
+        val some = hours.copy(possible = mapOf("3.1" to listOf(morning), "1.1" to emptyList()))
+
+        assertEquals(3, setOf(hours.contentHash, none.contentHash, some.contentHash).size)
+        assertEquals(some.contentHash, some.copy(possible = mapOf("1.1" to emptyList(), "3.1" to listOf(morning))).contentHash)
+        assertNotEquals(some.contentHash, some.copy(possible = mapOf("3.1" to emptyList(), "1.1" to listOf(morning))).contentHash)
+    }
+
+    @Test
     fun aGroupCannotHaveHoursAndEmergency() {
         assertFailsWith<IllegalArgumentException> { version(mapOf("3.1" to listOf(morning))).copy(emergency = setOf("3.1")) }
     }
@@ -110,10 +121,20 @@ class ScheduleVersionTest {
     }
 
     @Test
+    fun jsonWithoutPossibleHoursDecodes() {
+        val json = """{"sourceId":"loe","date":"2026-12-17","publishedAt":"2026-12-16T18:00","groups":{}}"""
+
+        assertNull(Json.decodeFromString<ScheduleVersion>(json).possible)
+    }
+
+    @Test
     fun roundTripsThroughJson() {
         val original =
             version(mapOf("3.1" to listOf(morning, evening), "1.2" to emptyList()))
-                .copy(emergencyNoticeAt = LocalDateTime(2026, 12, 17, 9, 32, 30))
+                .copy(
+                    emergencyNoticeAt = LocalDateTime(2026, 12, 17, 9, 32, 30),
+                    possible = mapOf("3.1" to emptyList(), "1.2" to listOf(morning)),
+                )
 
         val json = Json.encodeToString(original)
 

@@ -74,13 +74,30 @@ class PushPayloadTest {
     }
 
     @Test
+    fun possibleHoursRoundTrip() {
+        val original = payload().copy(possible = listOf(TimeRange(600, 720)))
+
+        assertEquals(original, PushPayload.fromData(original.toData()))
+    }
+
+    @Test
+    fun payloadWithoutPossibleHoursDecodes() {
+        val json =
+            """{"type":"PUBLISHED","sourceId":"loe","group":"3.1","date":"2026-12-16",""" +
+                """"publishedAt":"2026-12-15T21:32","ranges":[],"previous":null}"""
+
+        assertNull(PushPayload.fromData(mapOf("payload" to json)).possible)
+    }
+
+    @Test
     fun emergencyWithRangesIsRejected() {
         assertFailsWith<IllegalArgumentException> { payload().copy(emergency = true) }
     }
 
     @Test
     fun worstCaseStaysWithinFcmTopicDataLimit() {
-        // The most a day can hold at LOE's 30-minute granularity: 30-minute outages separated by 30-minute gaps.
+        // The most a day can hold at a granularity of 30 minutes: 30-minute outages separated by 30-minute gaps, in each of
+        // which an outage is possible.
         val worstCase = (0 until 24).map { TimeRange(it * 60, it * 60 + 30) }
 
         val data =
@@ -88,6 +105,7 @@ class PushPayloadTest {
                 .copy(
                     publishedAt = LocalDateTime(2026, 12, 16, 9, 32, 30, 1_000_000),
                     emergencyNoticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30),
+                    possible = worstCase.map { TimeRange(it.end, it.end + 30) },
                 ).toData()
 
         val bytes = data.entries.sumOf { it.key.toByteArray().size + it.value.toByteArray().size }
