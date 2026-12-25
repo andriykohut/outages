@@ -1,8 +1,11 @@
 package party.orlyk.outages.core.source.volyn
 
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.HALF_HOUR
+import party.orlyk.outages.core.source.HALF_HOURS
 import party.orlyk.outages.core.source.PixelKind
 import party.orlyk.outages.core.source.ScheduleParseException
+import party.orlyk.outages.core.source.halfHourRanges
 import party.orlyk.outages.core.source.readPng
 import java.util.zip.CRC32
 
@@ -19,8 +22,6 @@ internal object VolynPictureParser {
     private const val HEIGHT = 2250
     private const val PIXEL_BYTES = 3
 
-    private const val SLOTS = 48
-    private const val SLOT_MINUTES = 30
     private const val SLOTS_IN_TABLE = 24
 
     /** The places of the cells, in pixels: the first column, the first rows of both tables, and the steps between cells. */
@@ -73,14 +74,14 @@ internal object VolynPictureParser {
         val hours =
             groups.withIndex().associate { (row, group) ->
                 val off =
-                    (0 until SLOTS).filter { slot ->
+                    (0 until HALF_HOURS).filter { slot ->
                         when (takeCell(pixels, row, slot)) {
                             POWER -> false
                             NO_POWER -> true
                             else -> throw ScheduleParseException("group $group at ${time(slot)}: the cell has an unknown colour")
                         }
                     }
-                group to ranges(off)
+                group to halfHourRanges(off)
             }
         val tables = CRC32().apply { update(pixels, TABLES_TOP * WIDTH * PIXEL_BYTES, (HEIGHT - TABLES_TOP) * WIDTH * PIXEL_BYTES) }
         if (tables.value != TABLES_CHECKSUM) throw ScheduleParseException("the picture is not the known table")
@@ -106,11 +107,5 @@ internal object VolynPictureParser {
         return colours.singleOrNull()
     }
 
-    private fun ranges(slots: List<Int>): List<TimeRange> {
-        val starts = slots.filter { it - 1 !in slots }
-        val ends = slots.filter { it + 1 !in slots }
-        return starts.zip(ends) { first, last -> TimeRange(first * SLOT_MINUTES, (last + 1) * SLOT_MINUTES) }
-    }
-
-    private fun time(slot: Int): String = "%02d:%02d".format(slot / 2, slot % 2 * SLOT_MINUTES)
+    private fun time(slot: Int): String = "%02d:%02d".format(slot / 2, slot % 2 * HALF_HOUR)
 }
