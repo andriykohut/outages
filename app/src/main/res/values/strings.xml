@@ -32,6 +32,10 @@
     <string name="notice_title">Аварійні відключення з\u00A0%1$s,</string>
     <string name="notice_text">графік може не діяти</string>
     <string name="notice_since">Аварійні відключення з\u00A0%1$s</string>
+    <string name="possible_title">Можливі відключення</string>
+    <string name="possible_hint">Якщо обмеження посилять</string>
+    <string name="possible_none_today">Сьогодні немає</string>
+    <string name="possible_line">Можливі відключення: %1$s</string>
 
     <string name="no_outages">без відключень</string>
     <string name="change_added">додано %1$s</string>
@@ -43,6 +47,7 @@
     <string name="bar_span">з %1$s до %2$s</string>
     <string name="bar_and">і</string>
     <string name="bar_none">%1$s без відключень</string>
+    <string name="bar_possible">%1$s. Можливі відключення %2$s</string>
     <string name="today_unknown">Графік на сьогодні ще не отримано</string>
     <string name="tomorrow_unpublished">Графік на завтра ще не опубліковано</string>
     <string name="day_emergency">Екстрені відключення: графік не діє</string>

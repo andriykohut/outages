@@ -112,6 +112,7 @@ private fun LargeCard(card: PlaceCard) {
     NameAndGroup(card)
     Column(Modifier.padding(top = 10.dp)) { StatusBlock(card) }
     TodayBlock(card.today)
+    card.today.possibleText?.let { PossibleLine(it) }
     card.noticeTime?.let { Notice(it) }
 }
 
@@ -138,8 +139,9 @@ private fun CompactCard(card: PlaceCard) {
     if (ranges == null) {
         UnknownDay(card.today.text, Modifier.padding(top = 12.dp))
     } else {
-        DayBar(ranges, card.today.nowMinute, card.today.description, Modifier.padding(top = 11.dp))
+        DayBar(ranges, card.today.nowMinute, card.today.description, Modifier.padding(top = 11.dp), possible = card.today.possible)
         RangesInWords(label = null, card.today.text, Modifier.padding(top = 8.dp), fontSize = 13.sp)
+        card.today.possibleText?.let { PossibleLine(it, compact = true) }
     }
     card.noticeTime?.let { CompactNotice(it) }
 }
@@ -191,7 +193,14 @@ private fun Tomorrow(places: List<PlaceCard>) {
                     )
                 }
                 if (ranges != null) {
-                    DayBar(ranges, nowMinute = null, card.tomorrow.description, Modifier.padding(top = 7.dp), slim = true)
+                    DayBar(
+                        ranges,
+                        nowMinute = null,
+                        card.tomorrow.description,
+                        Modifier.padding(top = 7.dp),
+                        slim = true,
+                        possible = card.tomorrow.possible,
+                    )
                 }
             }
         }

@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -27,6 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.loe.LoeSource
+import party.orlyk.outages.core.source.mykolaiv.MykolaivSource
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.ThemeMode
 import party.orlyk.outages.data.db.SourceSync
@@ -46,6 +49,7 @@ import party.orlyk.outages.ui.state.PlaceFlowState
 import party.orlyk.outages.ui.state.SettingsUiState
 import party.orlyk.outages.ui.state.regionOptions
 import party.orlyk.outages.ui.theme.OutagesTheme
+import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -107,8 +111,73 @@ class ScreenScreenshotTest {
     @Test
     fun place_notice() =
         shoot("place_notice") {
-            PlaceScreen(home(tomorrow = HOME_TOMORROW, noticeAt = noticeAt), onBack = {}, onEdit = {})
+            PlaceScreen(home(tomorrow = HOME_TOMORROW, noticeAt = noticeAt), onBack = {}, onEdit = {}, onShowPossible = {})
         }
+
+    @Test
+    fun main_possible() = shoot("main_possible") { Main(possibleState()) }
+
+    @Test
+    fun main_possible_font150() =
+        shoot("main_possible_font150", themes = listOf(false)) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f)) {
+                Main(possibleState())
+            }
+        }
+
+    @Test
+    fun place_possible_off() =
+        shoot("place_possible_off") {
+            PlaceScreen(mykolaiv("1.1", showPossible = false), onBack = {}, onEdit = {}, onShowPossible = {})
+        }
+
+    @Test
+    fun place_possible() =
+        shoot("place_possible") {
+            PlaceScreen(mykolaiv("1.1", tomorrow = true), onBack = {}, onEdit = {}, onShowPossible = {})
+        }
+
+    @Test
+    fun place_possible_notice() =
+        shoot("place_possible_notice") {
+            PlaceScreen(
+                mykolaiv("1.1", noticeAt = LocalDateTime(2026, 12, 25, 9, 32, 30)),
+                onBack = {},
+                onEdit = {},
+                onShowPossible = {},
+            )
+        }
+
+    @Test
+    fun place_possible_font150() =
+        shoot("place_possible_font150", themes = listOf(false)) {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f)) {
+                PlaceScreen(mykolaiv("1.1"), onBack = {}, onEdit = {}, onShowPossible = {})
+            }
+        }
+
+    @Test
+    fun theWholeRowSwitchesPossibleOutages() {
+        val changes = mutableListOf<Boolean>()
+        compose.setContent {
+            OutagesTheme {
+                PlaceScreen(
+                    mykolaiv("1.1", showPossible = false),
+                    onBack = {},
+                    onEdit = {},
+                    onShowPossible = { changes += it },
+                )
+            }
+        }
+
+        compose
+            .onNodeWithText("Можливі відключення")
+            .assertIsOff()
+            .assertTextContains("Якщо обмеження посилять")
+            .performClick()
+
+        assertEquals(listOf(true), changes)
+    }
 
     @Test
     fun main_tomorrowDiffers() {
@@ -121,7 +190,7 @@ class ScreenScreenshotTest {
     @Test
     fun place_emergency() =
         shoot("place_emergency") {
-            PlaceScreen(home(today = null, todayEmergency = true, tomorrowEmergency = true), onBack = {}, onEdit = {})
+            PlaceScreen(home(today = null, todayEmergency = true, tomorrowEmergency = true), onBack = {}, onEdit = {}, onShowPossible = {})
         }
 
     @Test
@@ -136,7 +205,7 @@ class ScreenScreenshotTest {
     fun main_firstRun() = shoot("main_firstRun") { Main(mainState()) }
 
     @Test
-    fun place() = shoot("place") { PlaceScreen(home(), onBack = {}, onEdit = {}) }
+    fun place() = shoot("place") { PlaceScreen(home(), onBack = {}, onEdit = {}, onShowPossible = {}) }
 
     @Test
     fun region() = shoot("region") { RegionScreen(regions, onBack = {}, onRegion = {}) }
@@ -210,6 +279,40 @@ class ScreenScreenshotTest {
         noticeAt: LocalDateTime? = null,
         at: Instant = now,
     ) = card(PlaceDays(place(2, "Робота", "2.1"), today, tomorrow, null, todayEmergency, tomorrowEmergency, noticeAt), at)
+
+    /**
+     * Mykolaiv's [group] on 25 December 2026 at 10:15, with the hours that the operator published for it. With [tomorrow] there
+     * are hours for the 26th too, in which possible outages touch the outages on both sides.
+     */
+    private fun mykolaiv(
+        group: String,
+        showPossible: Boolean = true,
+        tomorrow: Boolean = false,
+        noticeAt: LocalDateTime? = null,
+    ): PlaceCard {
+        val day = MykolaivDays.getValue(group)
+        val at = Instant.parse("2026-12-25T08:15:00Z")
+        val days =
+            PlaceDays(
+                place(1, if (group == "1.1") "Дім" else "Робота", group, MykolaivSource.INFO.id),
+                today = day.first,
+                tomorrow = listOf(TimeRange(480, 600), TimeRange(960, 1080)).takeIf { tomorrow },
+                todayNoticeAt = noticeAt,
+                todayPossible = day.second,
+                tomorrowPossible =
+                    listOf(
+                        TimeRange(120, 360),
+                        TimeRange(600, 720),
+                        TimeRange(840, 960),
+                        TimeRange(1200, 1440),
+                    ).takeIf { tomorrow },
+            )
+        return cards.card(days, SourceSync(MykolaivSource.INFO.id, checkedAt = at - 3.minutes), at, SourceList.BuiltIn, showPossible)
+    }
+
+    private fun possibleState() =
+        mainState(mykolaiv("1.1", tomorrow = true), mykolaiv("6.2", tomorrow = true))
+            .copy(dateHeader = resources.dateHeader(LocalDate(2026, 12, 25)))
 
     private val noticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30)
 
@@ -335,5 +438,22 @@ class ScreenScreenshotTest {
             compose.onRoot().captureRoboImage("src/test/screenshots/${name}_${if (theme) "dark" else "light"}.png")
         }
         compose.assertTouchTargetsAreLargeEnough()
+    }
+
+    private companion object {
+        /** The outages and the possible outages of Mykolaiv's groups on 25 December 2026. */
+        val MykolaivDays =
+            mapOf(
+                "1.1" to
+                    (
+                        listOf(TimeRange(960, 1080)) to
+                            listOf(TimeRange(120, 360), TimeRange(480, 720), TimeRange(840, 960), TimeRange(1200, 1440))
+                    ),
+                "6.2" to
+                    (
+                        listOf(TimeRange(1080, 1200)) to
+                            listOf(TimeRange(0, 240), TimeRange(360, 600), TimeRange(720, 960), TimeRange(1200, 1320))
+                    ),
+            )
     }
 }

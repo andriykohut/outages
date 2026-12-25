@@ -124,6 +124,7 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
                                 flow.startEdit(key.placeId)
                                 open(Key.Editor)
                             },
+                            onShowPossible = main::setShowPossible,
                         )
                     } else if (mainState.loaded) {
                         LaunchedEffect(key) { backStack.remove(key) }

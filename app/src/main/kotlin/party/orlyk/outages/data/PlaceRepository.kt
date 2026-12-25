@@ -23,6 +23,9 @@ import kotlin.time.Clock
  * outages. A day under emergency shutdowns has a null list too, and today and tomorrow have a flag that tells it apart.
  *
  * [todayNoticeAt] is when the source announced emergency shutdowns that [today]'s hours leave out, or null if it did not.
+ *
+ * [todayPossible] and [tomorrowPossible] are the hours in which an outage is only possible: null when the source does not
+ * mark them or no schedule is stored for the day.
  */
 data class PlaceDays(
     val place: Place,
@@ -32,6 +35,8 @@ data class PlaceDays(
     val todayEmergency: Boolean = false,
     val tomorrowEmergency: Boolean = false,
     val todayNoticeAt: LocalDateTime? = null,
+    val todayPossible: List<TimeRange>? = null,
+    val tomorrowPossible: List<TimeRange>? = null,
 )
 
 /**
@@ -114,6 +119,8 @@ class PlaceRepository(
                 todayEmergency = todays?.emergency == true,
                 tomorrowEmergency = tomorrows?.emergency == true,
                 todayNoticeAt = todays?.emergencyNoticeAt,
+                todayPossible = todays?.possible,
+                tomorrowPossible = tomorrows?.possible,
             )
         }
     }

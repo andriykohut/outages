@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Color
  * @property capTop the top of an outage capsule's well, which runs down to [capBottom].
  * @property capRim the lit ring that outlines an outage capsule on graphite. It is transparent on
  *   porcelain, where the well is dark enough against the surface and its edge is engraved instead.
+ * @property slot the outline of the hollow slot that marks hours in which an outage is only possible: [ink2] on
+ *   porcelain, and on graphite [capRim], which [ink2] would outshine.
  * @property keyTop the top of the opposite-tone primary key, which runs down to [keyBottom] and
  *   carries [keyInk].
  * @property note the surface of a system notification, which Android draws flat.
@@ -45,6 +47,7 @@ data class OutagesColors(
     val capTop: Color,
     val capBottom: Color,
     val capRim: Color,
+    val slot: Color,
     val keyTop: Color,
     val keyBottom: Color,
     val keyInk: Color,
@@ -71,6 +74,7 @@ val LightColors =
         capTop = Color(0xFF263040),
         capBottom = Color(0xFF394456),
         capRim = Color.Transparent,
+        slot = Color(0xFF465160),
         keyTop = Color(0xFF2D3848),
         keyBottom = Color(0xFF1B2430),
         keyInk = Color(0xFFF2F5F9),
@@ -97,6 +101,7 @@ val DarkColors =
         capTop = Color(0xFF030405),
         capBottom = Color(0xFF0C0F13),
         capRim = Color(0xFF828C9B),
+        slot = Color(0xFF828C9B),
         keyTop = Color(0xFFF4F6F9),
         keyBottom = Color(0xFFD7DCE5),
         keyInk = Color(0xFF1B2430),

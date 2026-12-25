@@ -22,13 +22,15 @@ import party.orlyk.outages.ui.theme.OutagesTheme
 
 /**
  * One place: its power state and today's scale on a card, then tomorrow, on a card of its own when it has hours and
- * as a line of text when it has none, and last how fresh the place's source is.
+ * as a line of text when it has none, and last how fresh the place's source is. Where the source marks possible outages,
+ * today's card ends with the switch that shows them.
  */
 @Composable
 fun PlaceScreen(
     card: PlaceCard,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onShowPossible: (Boolean) -> Unit,
 ) {
     val colors = OutagesTheme.colors
     val type = OutagesTheme.type
@@ -45,6 +47,7 @@ fun PlaceScreen(
             StatusBlock(card)
             TodayBlock(card.today)
             card.noticeTime?.let { Notice(it) }
+            card.possibleSwitch?.let { PossibleSwitchRow(it, onShowPossible) }
         }
         val tomorrow = card.tomorrow.ranges
         if (tomorrow == null) {
@@ -56,8 +59,15 @@ fun PlaceScreen(
                     style = type.body.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                     color = { colors.ink },
                 )
-                DayBar(tomorrow, nowMinute = null, card.tomorrow.description, Modifier.padding(top = 18.dp))
+                DayBar(
+                    tomorrow,
+                    nowMinute = null,
+                    card.tomorrow.description,
+                    Modifier.padding(top = 18.dp),
+                    possible = card.tomorrow.possible,
+                )
                 RangesInWords(label = null, card.tomorrow.text, Modifier.padding(top = 8.dp), fontSize = 13.sp)
+                card.tomorrow.possibleText?.let { PossibleLine(it) }
             }
         }
         BasicText(

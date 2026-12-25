@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.shadow.InnerShadowPainter
@@ -71,7 +72,8 @@ internal enum class DayScale(
 /**
  * One day as the A2 scale «Шкала»: the bare surface means power, and each of [ranges] is a dark
  * capsule sunk into an engraved hairline, over a tick per hour with a longer tick every six
- * hours. The bar fills the width it is given and sets its own height.
+ * hours. Each of [possible], the hours in which an outage is only possible, is a hollow slot half as high as a capsule.
+ * The bar fills the width it is given and sets its own height.
  *
  * With [nowMinute], a wall-clock minute of the day, a needle marks the present, and [nowLabel]
  * is the time written above it. The bar reserves room above the scale only for what it shows:
@@ -91,6 +93,7 @@ fun DayBar(
     modifier: Modifier = Modifier,
     slim: Boolean = false,
     nowLabel: String? = null,
+    possible: List<TimeRange> = emptyList(),
 ) {
     val colors = OutagesTheme.colors
     val type = OutagesTheme.type
@@ -114,7 +117,7 @@ fun DayBar(
 
     val draw: DrawScope.() -> Unit = {
         translate(top = rise.toPx()) {
-            drawDayScale(ranges, nowMinute, colors, scale, shade)
+            drawDayScale(ranges, nowMinute, colors, scale, shade, possible)
             if (label != null && nowMinute != null) {
                 val left = (needleX(nowMinute) - label.size.width / 2f).coerceIn(0f, (size.width - label.size.width).coerceAtLeast(0f))
                 drawText(label, topLeft = Offset(left, -(scale.needleRise + TextGap).toPx() - label.size.height))
@@ -144,7 +147,7 @@ internal fun Density.capsuleShade(): Painter =
 
 /**
  * Draws the A2 scale across the whole width of the scope with the top of its capsules at y = 0:
- * hairline, ticks, a capsule for each of [ranges], and the needle at [nowMinute] when there is
+ * hairline, ticks, a slot for each of [possible], a capsule for each of [ranges], and the needle at [nowMinute] when there is
  * one. The scale is [DayScale.height] high and its needle starts [DayScale.needleRise] above
  * y = 0, so the caller leaves that much room there. It draws no text.
  */
@@ -154,6 +157,7 @@ internal fun DrawScope.drawDayScale(
     colors: OutagesColors,
     scale: DayScale,
     shade: Painter,
+    possible: List<TimeRange> = emptyList(),
 ) {
     val line = 1.dp.toPx()
 
@@ -168,6 +172,14 @@ internal fun DrawScope.drawDayScale(
             topLeft = Offset(minuteX(hour * 60).roundToInt().toFloat(), scale.ticks.toPx()),
             size = Size(line, (if (long) scale.sixHourTick else scale.hourTick).toPx()),
         )
+    }
+
+    val radius = scale.capsule.toPx() / 2
+    for (range in possible) {
+        // A slot that touches an outage runs on under its capsule, so that no gap shows between two round ends.
+        val left = minuteX(range.start) - if (ranges.any { it.end == range.start }) radius else 0f
+        val right = minuteX(range.end) + if (ranges.any { it.start == range.end }) radius else 0f
+        drawSlot(colors, Offset(left, radius / 2), Size(right - left, radius))
     }
 
     for (range in ranges) {
@@ -200,6 +212,23 @@ internal fun DrawScope.drawDayScale(
         )
         drawRoundRect(colors.needle, Offset(centre - line, top), needle, CornerRadius(line))
     }
+}
+
+/** Draws the hollow slot that stands for hours in which an outage is only possible: the bare surface inside an outline of 1 dp. */
+internal fun DrawScope.drawSlot(
+    colors: OutagesColors,
+    topLeft: Offset,
+    size: Size,
+) {
+    val line = 1.dp.toPx()
+    drawCapsule(colors.bg, topLeft, size)
+    drawRoundRect(
+        colors.slot,
+        topLeft + Offset(line / 2, line / 2),
+        Size(size.width - line, size.height - line),
+        CornerRadius((size.height - line) / 2),
+        Stroke(line),
+    )
 }
 
 /**

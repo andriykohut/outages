@@ -32,6 +32,10 @@
     <string name="notice_title">Emergency outages since\u00A0%1$s,</string>
     <string name="notice_text">the schedule may not hold</string>
     <string name="notice_since">Emergency outages since\u00A0%1$s</string>
+    <string name="possible_title">Possible outages</string>
+    <string name="possible_hint">If the limits are tightened</string>
+    <string name="possible_none_today">None today</string>
+    <string name="possible_line">Possible outages: %1$s</string>
 
     <string name="no_outages">no outages</string>
     <string name="change_added">added %1$s</string>
@@ -43,6 +47,7 @@
     <string name="bar_span">from %1$s to %2$s</string>
     <string name="bar_and">and</string>
     <string name="bar_none">%1$s no outages</string>
+    <string name="bar_possible">%1$s. Outages possible %2$s</string>
     <string name="today_unknown">Today\'s schedule not received yet</string>
     <string name="tomorrow_unpublished">Tomorrow\'s schedule not published yet</string>
     <string name="day_emergency">Emergency outages: schedule does not apply</string>

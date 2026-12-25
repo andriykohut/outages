@@ -100,7 +100,7 @@ class StoreGraphicsTest {
     @Test
     fun place() =
         shoot("place") {
-            PlaceScreen(card(home, HOME_TODAY, HOME_TOMORROW, at(17, 40)), onBack = {}, onEdit = {})
+            PlaceScreen(card(home, HOME_TODAY, HOME_TOMORROW, at(17, 40)), onBack = {}, onEdit = {}, onShowPossible = {})
         }
 
     @Test

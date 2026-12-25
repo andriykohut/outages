@@ -8,6 +8,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.db.SourceSync
 import party.orlyk.outages.status.PowerStatus
@@ -117,6 +118,47 @@ class PlaceCardFactoryTest {
 
         assertNull(card.noticeTime)
         assertEquals("Графік невідомий", card.lines.headline)
+    }
+
+    private val possible = listOf(TimeRange(120, 360), TimeRange(840, 990))
+
+    private fun card(
+        days: PlaceDays,
+        showPossible: Boolean,
+    ) = factory.card(days, sync = null, now = now, sources = SourceList.BuiltIn, showPossible = showPossible)
+
+    /** The present, 14:05, is inside a possible outage. */
+    @Test
+    fun possibleOutagesAreShownOnlyWhenSwitchedOn() {
+        val days = PlaceDays(home, HOME_TODAY, HOME_TOMORROW, todayPossible = possible, tomorrowPossible = emptyList())
+        val unmarked = card(days.copy(todayPossible = null, tomorrowPossible = null), showPossible = true)
+
+        val off = card(days, showPossible = false)
+        val on = card(days, showPossible = true)
+
+        assertNull(unmarked.possibleSwitch)
+        assertEquals(PossibleSwitch(on = false, "Якщо обмеження посилять"), off.possibleSwitch)
+        assertEquals(unmarked, off.copy(possibleSwitch = null))
+        assertEquals(PossibleSwitch(on = true, "02:00–\u206006:00, 14:00–\u206016:30"), on.possibleSwitch)
+        assertEquals(possible, on.today.possible)
+        assertEquals("02:00–\u206006:00, 14:00–\u206016:30", on.today.possibleText)
+        assertEquals(
+            "Сьогодні без світла з 06:00 до 09:30 і з 16:30 до 20:00. Можливі відключення з 02:00 до 06:00 і з 14:00 до 16:30",
+            on.today.description,
+        )
+        assertEquals(unmarked.tomorrow, on.tomorrow)
+        assertEquals(unmarked.status to unmarked.lines, on.status to on.lines)
+    }
+
+    @Test
+    fun theSwitchSaysWhenTodayHasNoPossibleOutages() {
+        val today = card(PlaceDays(home, HOME_TODAY, null, todayPossible = emptyList()), showPossible = true)
+        val unknown = card(PlaceDays(home, null, HOME_TOMORROW, tomorrowPossible = possible), showPossible = true)
+
+        assertEquals(PossibleSwitch(on = true, "Сьогодні немає"), today.possibleSwitch)
+        assertNull(today.today.possibleText)
+        assertEquals(PossibleSwitch(on = true, "Якщо обмеження посилять"), unknown.possibleSwitch)
+        assertEquals(possible, unknown.tomorrow.possible)
     }
 
     @Test

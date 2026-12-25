@@ -19,7 +19,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /**
  * The user's preferences. Quiet hours span from [quietStart] to [quietEnd] on the device's clock, and cross midnight
- * when [quietEnd] is the earlier time.
+ * when [quietEnd] is the earlier time. With [showPossible] the screens also show the hours in which an outage is only possible.
  */
 data class Settings(
     val quietHoursEnabled: Boolean = true,
@@ -27,6 +27,7 @@ data class Settings(
     val quietEnd: LocalTime = LocalTime(7, 0),
     val morningSummary: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    val showPossible: Boolean = false,
 )
 
 /** The [Settings], kept in a preferences DataStore. A key that was never written reads as its default. */
@@ -50,6 +51,7 @@ class SettingsStore(
             preferences[QUIET_END] = updated.quietEnd.toString()
             preferences[MORNING_SUMMARY] = updated.morningSummary
             preferences[THEME] = updated.theme.name
+            preferences[SHOW_POSSIBLE] = updated.showPossible
         }
     }
 
@@ -61,6 +63,7 @@ class SettingsStore(
             quietEnd = this[QUIET_END]?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: defaults.quietEnd,
             morningSummary = this[MORNING_SUMMARY] ?: defaults.morningSummary,
             theme = ThemeMode.entries.firstOrNull { it.name == this[THEME] } ?: defaults.theme,
+            showPossible = this[SHOW_POSSIBLE] ?: defaults.showPossible,
         )
     }
 
@@ -70,5 +73,6 @@ class SettingsStore(
         val QUIET_END = stringPreferencesKey("quiet_end")
         val MORNING_SUMMARY = booleanPreferencesKey("morning_summary")
         val THEME = stringPreferencesKey("theme")
+        val SHOW_POSSIBLE = booleanPreferencesKey("show_possible")
     }
 }

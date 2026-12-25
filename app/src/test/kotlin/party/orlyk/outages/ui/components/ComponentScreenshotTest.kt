@@ -83,6 +83,18 @@ class ComponentScreenshotTest {
             }
         }
 
+    /** Half an hour, slots that touch an outage on each side, one that ends at midnight, and the needle in a slot. */
+    @Test
+    fun dayBar_possible() =
+        shoot("dayBar_possible", width = BAR) {
+            val ranges = listOf(TimeRange(600, 720), TimeRange(960, 1080))
+            val possible = listOf(TimeRange(180, 210), TimeRange(480, 600), TimeRange(720, 780), TimeRange(1290, 1440))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DayBar(ranges, nowMinute = 520, contentDescription = null, nowLabel = "08:40", possible = possible)
+                DayBar(ranges, nowMinute = null, contentDescription = null, slim = true, possible = possible)
+            }
+        }
+
     @Test
     fun placeCardSurface() =
         shoot("placeCardSurface", width = CONTENT) {

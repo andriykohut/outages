@@ -21,7 +21,7 @@ class SettingsStoreTest {
     @Test
     fun defaults() =
         runTest {
-            assertEquals(Settings(true, LocalTime(23, 0), LocalTime(7, 0), true, ThemeMode.SYSTEM), store().current())
+            assertEquals(Settings(true, LocalTime(23, 0), LocalTime(7, 0), true, ThemeMode.SYSTEM, showPossible = false), store().current())
         }
 
     @Test
@@ -29,9 +29,9 @@ class SettingsStoreTest {
         runTest {
             val store = store()
 
-            store.update { it.copy(quietEnd = LocalTime(8, 30), theme = ThemeMode.DARK) }
+            store.update { it.copy(quietEnd = LocalTime(8, 30), theme = ThemeMode.DARK, showPossible = true) }
 
-            val expected = Settings(true, LocalTime(23, 0), LocalTime(8, 30), true, ThemeMode.DARK)
+            val expected = Settings(true, LocalTime(23, 0), LocalTime(8, 30), true, ThemeMode.DARK, showPossible = true)
             assertEquals(expected, store.current())
             assertEquals(expected, store.settings.first())
         }

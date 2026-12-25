@@ -26,6 +26,9 @@ internal fun clockText(minutes: Int): String = "${(minutes / 60).toString().padS
 fun Resources.rangesText(ranges: List<TimeRange>): String =
     if (ranges.isEmpty()) getString(R.string.no_outages) else ranges.joinToString(", ") { it.format() }
 
+/** The ranges as "02:00–06:00, 08:00–12:00", with a word joiner after each dash that keeps a range on one line. */
+fun possibleText(ranges: List<TimeRange>): String = ranges.joinToString(", ") { it.format().replace("–", "–\u2060") }
+
 /**
  * What moved between [old] and [new], leaving out the ranges both lists share.
  *
@@ -49,22 +52,23 @@ fun Resources.changeText(
 
 /**
  * The spoken description of a day bar, such as "Сьогодні без світла з 06:00 до 09:30 і з 16:30 до 20:00".
- * The spans are joined with ", ", and the last one with the word for "and".
+ * The spans are joined with ", ", and the last one with the word for "and". The hours of [possible], if there are any,
+ * follow as "Можливі відключення з 02:00 до 06:00".
  */
 fun Resources.dayBarDescription(
     day: DayLabel,
     ranges: List<TimeRange>,
+    possible: List<TimeRange> = emptyList(),
 ): String {
     val label = getString(if (day == DayLabel.TODAY) R.string.day_today else R.string.day_tomorrow)
-    if (ranges.isEmpty()) return getString(R.string.bar_none, label)
+    val outages = if (ranges.isEmpty()) getString(R.string.bar_none, label) else getString(R.string.bar_off, label, spokenSpans(ranges))
+    return if (possible.isEmpty()) outages else getString(R.string.bar_possible, outages, spokenSpans(possible))
+}
+
+private fun Resources.spokenSpans(ranges: List<TimeRange>): String {
     val spans = ranges.map { getString(R.string.bar_span, clockText(it.start), clockText(it.end)) }
-    val joined =
-        if (spans.size == 1) {
-            spans.single()
-        } else {
-            "${spans.dropLast(1).joinToString(", ")} ${getString(R.string.bar_and)} ${spans.last()}"
-        }
-    return getString(R.string.bar_off, label, joined)
+    if (spans.size == 1) return spans.single()
+    return "${spans.dropLast(1).joinToString(", ")} ${getString(R.string.bar_and)} ${spans.last()}"
 }
 
 /**

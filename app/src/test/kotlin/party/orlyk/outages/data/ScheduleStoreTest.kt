@@ -313,6 +313,28 @@ class ScheduleStoreTest {
         }
 
     @Test
+    fun aChangeOfOnlyThePossibleHoursIsStoredWithoutAReport() =
+        runTest {
+            store.apply(listOf(home(d, p1, HOME_TODAY)))
+
+            for (possible in listOf(emptyList(), listOf(TimeRange(600, 720)), null)) {
+                assertEquals(emptyList(), store.apply(listOf(home(d, p2, HOME_TODAY).copy(possible = possible))))
+                assertEquals(possible, store.daysFrom(d).single().possible)
+            }
+        }
+
+    @Test
+    fun aVersionAndAPushCarryThePossibleHours() =
+        runTest {
+            val possible = listOf(TimeRange(600, 720))
+            val expected = home(d, p1, HOME_TODAY).copy(possible = possible)
+            val push = pushPayload(PushType.SCHEDULE_CHANGED, d, p1, HOME_TODAY, HOME_TODAY).copy(possible = possible)
+
+            assertEquals(expected, version(d, p1, "3.1" to HOME_TODAY).copy(possible = mapOf("3.1" to possible)).groupSchedules().single())
+            assertEquals(expected, push.groupSchedule())
+        }
+
+    @Test
     fun movedHoursUnderANoticeDoNotStartItAgain() =
         runTest {
             val noticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30)

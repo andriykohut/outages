@@ -144,6 +144,35 @@ class MigrationTest {
             }
         }
 
+    @Test
+    fun version5DaysDoNotSayWhetherAnOutageIsPossible() =
+        runTest {
+            createVersion(5) {
+                it.execSQL(
+                    "INSERT INTO group_days (sourceId, date, groupId, ranges, publishedAt, receivedAt, emergency, emergencyNoticeAt) " +
+                        "VALUES ('mykolaiv', '2026-12-16', '3.1', '[]', '2026-12-16T08:00', 0, 0, '2026-12-16T09:32:30')",
+                )
+            }
+
+            val db = Room.databaseBuilder<OutagesDatabase>(context, file.path).build()
+            try {
+                val expected =
+                    GroupDay(
+                        sourceId = "mykolaiv",
+                        date = LocalDate(2026, 12, 16),
+                        groupId = "3.1",
+                        ranges = emptyList(),
+                        publishedAt = LocalDateTime(2026, 12, 16, 8, 0),
+                        receivedAt = Instant.fromEpochMilliseconds(0),
+                        emergencyNoticeAt = LocalDateTime(2026, 12, 16, 9, 32, 30),
+                        possible = null,
+                    )
+                assertEquals(listOf(expected), db.groupDayDao().from(LocalDate(2026, 12, 16)))
+            } finally {
+                db.close()
+            }
+        }
+
     /** Creates the database of [version] from the schema that Room exported for it, then runs [fill] on it. */
     private fun createVersion(
         version: Int,

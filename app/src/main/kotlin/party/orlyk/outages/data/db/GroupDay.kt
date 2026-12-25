@@ -17,6 +17,9 @@ import kotlin.time.Instant
  *
  * [emergencyNoticeAt] is when the source announced emergency shutdowns that [ranges] leaves out, so that on [date] the
  * hours may not hold; null without such a notice.
+ *
+ * [possible] are the ranges, outside [ranges], in which the source says that an outage is only possible. It is null when the
+ * source does not mark such hours, and empty on a day without any.
  */
 @Entity(tableName = "group_days", primaryKeys = ["sourceId", "date", "groupId"])
 data class GroupDay(
@@ -29,6 +32,7 @@ data class GroupDay(
     @ColumnInfo(defaultValue = "0")
     val emergency: Boolean = false,
     val emergencyNoticeAt: LocalDateTime? = null,
+    val possible: List<TimeRange>? = null,
 )
 
 /** The hours without power, or null when emergency shutdowns leave them unknown. */

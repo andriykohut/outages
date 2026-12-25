@@ -1,5 +1,6 @@
 package party.orlyk.outages.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,12 +12,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +32,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -46,9 +50,13 @@ import party.orlyk.outages.R
 import party.orlyk.outages.status.PowerStatus
 import party.orlyk.outages.status.isKnown
 import party.orlyk.outages.ui.components.DayBar
+import party.orlyk.outages.ui.components.FocusRingIndication
 import party.orlyk.outages.ui.components.PilotLamp
+import party.orlyk.outages.ui.components.ToggleSwitch
+import party.orlyk.outages.ui.components.drawSlot
 import party.orlyk.outages.ui.state.DayView
 import party.orlyk.outages.ui.state.PlaceCard
+import party.orlyk.outages.ui.state.PossibleSwitch
 import party.orlyk.outages.ui.theme.Glyph
 import party.orlyk.outages.ui.theme.OutagesIcons
 import party.orlyk.outages.ui.theme.OutagesTheme
@@ -69,6 +77,7 @@ private val BarRegion = 62.dp
 private val EdgeFadeIn = 12.dp
 
 private val WellShape = RoundedCornerShape(12.dp)
+private val SwitchRowFocus = FocusRingIndication(RoundedCornerShape(12.dp))
 
 /** The part of the caution icon's width that is empty at each side of the triangle. */
 private const val CautionAir = 2.6f / 24
@@ -196,7 +205,7 @@ internal fun TodayBlock(day: DayView) {
         UnknownDay(day.text, Modifier.padding(top = 14.dp))
         return
     }
-    DayBar(ranges, day.nowMinute, day.description, Modifier.padding(top = 12.dp), nowLabel = day.nowLabel)
+    DayBar(ranges, day.nowMinute, day.description, Modifier.padding(top = 12.dp), nowLabel = day.nowLabel, possible = day.possible)
     val label = stringResource(if (ranges.isEmpty()) R.string.day_today else R.string.today_off_label)
     RangesInWords(label, day.text, Modifier.padding(top = 12.dp), fontSize = 14.sp)
 }
@@ -210,13 +219,7 @@ internal fun Notice(time: String) {
     val colors = OutagesTheme.colors
     val type = OutagesTheme.type
     Column(Modifier.padding(top = 14.dp).semantics(mergeDescendants = true) {}) {
-        Spacer(
-            Modifier.fillMaxWidth().height(2.dp).drawBehind {
-                val line = Size(size.width, 1.dp.toPx())
-                drawRect(colors.groove, size = line)
-                drawRect(colors.grooveLip, Offset(0f, line.height), line)
-            },
-        )
+        Groove()
         val title = type.body.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium).tabular()
         CautionRow(iconSize = 18.dp, gap = 10.dp, firstLine = title, Modifier.padding(top = 12.dp)) {
             BasicText(stringResource(R.string.notice_title, time), style = title, color = { colors.ink })
@@ -225,14 +228,24 @@ internal fun Notice(time: String) {
     }
 }
 
+/** An engraved groove across a card. */
+@Composable
+private fun Groove() {
+    val colors = OutagesTheme.colors
+    Spacer(
+        Modifier.fillMaxWidth().height(2.dp).drawBehind {
+            val line = Size(size.width, 1.dp.toPx())
+            drawRect(colors.groove, size = line)
+            drawRect(colors.grooveLip, Offset(0f, line.height), line)
+        },
+    )
+}
+
 /** The [Notice] of a compact card, on one line and without the groove. */
 @Composable
 internal fun CompactNotice(time: String) {
     val ink2 = OutagesTheme.colors.ink2
-    val style =
-        OutagesTheme.type.caption
-            .copy(fontSize = 12.5.sp)
-            .tabular()
+    val style = noteStyle()
     CautionRow(iconSize = 14.dp, gap = 6.dp, firstLine = style, Modifier.padding(top = 8.dp)) {
         BasicText(stringResource(R.string.notice_since, time), style = style, color = { ink2 })
     }
@@ -251,15 +264,96 @@ private fun CautionRow(
     modifier: Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val lineHeight = with(LocalDensity.current) { (firstLine.fontSize * firstLine.lineHeight.value).toDp() }
     val air = iconSize * CautionAir
+    SignRow(
+        sign = { Glyph(OutagesIcons.Caution, OutagesTheme.colors.ink, Modifier.offset(x = -air).size(iconSize)) },
+        gap = gap - air,
+        firstLine,
+        modifier,
+        content,
+    )
+}
+
+/** A [sign] and, [gap] after it, the lines of [content]. The sign is centred on the first of them, as in [CautionRow]. */
+@Composable
+private fun SignRow(
+    sign: @Composable () -> Unit,
+    gap: Dp,
+    firstLine: TextStyle,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val lineHeight = with(LocalDensity.current) { (firstLine.fontSize * firstLine.lineHeight.value).toDp() }
     Row(modifier) {
-        Box(Modifier.height(lineHeight), contentAlignment = Alignment.Center) {
-            Glyph(OutagesIcons.Caution, OutagesTheme.colors.ink, Modifier.offset(x = -air).size(iconSize))
-        }
-        Column(Modifier.padding(start = gap - air), content = content)
+        Box(Modifier.height(lineHeight), contentAlignment = Alignment.Center) { sign() }
+        Column(Modifier.padding(start = gap), content = content)
     }
 }
+
+/** The day bar's slot as a sign in front of the words for it. */
+@Composable
+private fun SlotSign(width: Dp) {
+    val colors = OutagesTheme.colors
+    Canvas(Modifier.size(width, 6.dp)) { drawSlot(colors, Offset.Zero, size) }
+}
+
+/**
+ * The hours in which an outage is only possible, as [text] behind the slot that marks them on the bar. On a [compact] card
+ * the words begin where those of a [CompactNotice] do. Screen readers skip the line, as they do [RangesInWords].
+ */
+@Composable
+internal fun PossibleLine(
+    text: String,
+    compact: Boolean = false,
+) {
+    val ink2 = OutagesTheme.colors.ink2
+    val style = noteStyle()
+    SignRow(
+        sign = { SlotSign(if (compact) 12.dp else 16.dp) },
+        gap = if (compact) 6.5.dp else 10.dp,
+        style,
+        Modifier.padding(top = 8.dp).clearAndSetSemantics {},
+    ) {
+        BasicText(stringResource(R.string.possible_line, text), style = style, color = { ink2 })
+    }
+}
+
+/**
+ * The switch that shows possible outages, under a groove at the end of today's card. It is the legend of the bar's slots too.
+ * A tap anywhere on the row calls [onChange] with the opposite state, and to a screen reader the row is one toggle.
+ */
+@Composable
+internal fun PossibleSwitchRow(
+    switch: PossibleSwitch,
+    onChange: (Boolean) -> Unit,
+) {
+    val colors = OutagesTheme.colors
+    val title = OutagesTheme.type.body.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    Column(Modifier.padding(top = 14.dp)) {
+        Groove()
+        Row(
+            Modifier
+                .toggleable(switch.on, interactionSource = null, indication = SwitchRowFocus, role = Role.Switch, onValueChange = onChange)
+                .heightIn(min = 48.dp)
+                .padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SignRow(sign = { SlotSign(16.dp) }, gap = 10.dp, title, Modifier.weight(1f)) {
+                BasicText(stringResource(R.string.possible_title), style = title, color = { colors.ink })
+                BasicText(switch.note, style = noteStyle(), color = { colors.ink2 })
+            }
+            ToggleSwitch(switch.on, onCheckedChange = null)
+        }
+    }
+}
+
+/** Small print with figures that keep their width. */
+@Composable
+private fun noteStyle(): TextStyle =
+    OutagesTheme.type.caption
+        .copy(fontSize = 12.5.sp)
+        .tabular()
 
 /**
  * A day's ranges as [text] under a small [label]. Screen readers skip it: it stands under a day bar whose

@@ -81,6 +81,25 @@ class ScheduleTextTest {
     }
 
     @Test
+    fun barDescriptionWithPossibleOutages() {
+        val possible = listOf(TimeRange(120, 360), TimeRange(1200, 1440))
+
+        assertEquals(
+            "Сьогодні без світла з 16:00 до 18:00. Можливі відключення з 02:00 до 06:00 і з 20:00 до 24:00",
+            res.dayBarDescription(DayLabel.TODAY, listOf(TimeRange(960, 1080)), possible),
+        )
+        assertEquals(
+            "Tomorrow no outages. Outages possible from 02:00 to 06:00 and from 20:00 to 24:00",
+            english.dayBarDescription(DayLabel.TOMORROW, emptyList(), possible),
+        )
+    }
+
+    @Test
+    fun possibleHoursDoNotBreakInsideARange() {
+        assertEquals("02:00–\u206006:00, 20:00–\u206024:00", possibleText(listOf(TimeRange(120, 360), TimeRange(1200, 1440))))
+    }
+
+    @Test
     fun barDescriptionNone() {
         assertEquals("Сьогодні без відключень", res.dayBarDescription(DayLabel.TODAY, emptyList()))
     }

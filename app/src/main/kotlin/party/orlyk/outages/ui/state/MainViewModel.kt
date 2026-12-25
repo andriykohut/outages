@@ -14,10 +14,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
+import party.orlyk.outages.data.SettingsStore
 import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.text.dateHeader
 import party.orlyk.outages.text.formatTime
@@ -51,18 +53,24 @@ class MainViewModel(
     store: ScheduleStore,
     private val cards: PlaceCardFactory,
     sources: SourceList,
+    private val settings: SettingsStore,
     clock: Clock,
     private val resources: Resources,
 ) : ViewModel() {
     /**
-     * The places in creation order, rebuilt every minute and whenever a place, a schedule, a source's freshness or the
-     * [SourceList] changes. When Kyiv's date changes it moves to the new day by itself: yesterday's tomorrow becomes today, and
-     * the day after is unknown until it is published.
+     * The places in creation order, rebuilt every minute and whenever a place, a schedule, a source's freshness, the
+     * [SourceList] or the choice to show possible outages changes. When Kyiv's date changes it moves to the new day by
+     * itself: yesterday's tomorrow becomes today, and the day after is unknown until it is published.
      */
     val state: StateFlow<MainUiState> =
-        combine(minuteTicksWithDay(clock, places::observePlaceDays), store.observeSync(), sources.observe()) { (now, days), syncs, list ->
+        combine(
+            minuteTicksWithDay(clock, places::observePlaceDays),
+            store.observeSync(),
+            sources.observe(),
+            settings.settings.map { it.showPossible }.distinctUntilChanged(),
+        ) { (now, days), syncs, list, showPossible ->
             val syncBySource = syncs.associateBy { it.sourceId }
-            uiState(now, days.map { cards.card(it, syncBySource[it.place.sourceId], now, list) }, loaded = true)
+            uiState(now, days.map { cards.card(it, syncBySource[it.place.sourceId], now, list, showPossible) }, loaded = true)
         }.stateIn(viewModelScope, WhileScreenVisible, uiState(clock.now(), places = emptyList(), loaded = false))
 
     /** The card of place [placeId]; null once the places are loaded and there is none with that id, such as after a delete. */
@@ -71,6 +79,11 @@ class MainViewModel(
             .filter { it.loaded }
             .map { state -> state.places.firstOrNull { it.placeId == placeId } }
             .distinctUntilChanged()
+
+    /** Shows the hours in which an outage is only possible on every place whose source marks them, or hides them. */
+    fun setShowPossible(on: Boolean) {
+        viewModelScope.launch { settings.update { it.copy(showPossible = on) } }
+    }
 
     private fun uiState(
         now: Instant,

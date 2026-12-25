@@ -22,7 +22,8 @@ import kotlin.time.Instant
 /**
  * The outage [ranges] of group [groupId] of [sourceId] on [date], as the source published them at [publishedAt]. With
  * [emergency], emergency shutdowns replace the schedule of the day and [ranges] is empty. With [emergencyNoticeAt] the
- * source announced at that time emergency shutdowns that [ranges] leaves out, so the hours may not hold.
+ * source announced at that time emergency shutdowns that [ranges] leaves out, so the hours may not hold. [possible] are the
+ * hours in which an outage is only possible, null when the source does not mark them.
  */
 data class GroupSchedule(
     val sourceId: String,
@@ -32,15 +33,27 @@ data class GroupSchedule(
     val ranges: List<TimeRange>,
     val emergency: Boolean = false,
     val emergencyNoticeAt: LocalDateTime? = null,
+    val possible: List<TimeRange>? = null,
 )
 
 /** One [GroupSchedule] per group of this version, those under emergency included. */
 fun ScheduleVersion.groupSchedules(): List<GroupSchedule> =
-    groups.map { (groupId, ranges) -> GroupSchedule(sourceId, groupId, date, publishedAt, ranges, emergencyNoticeAt = emergencyNoticeAt) } +
+    groups.map { (groupId, ranges) ->
+        GroupSchedule(
+            sourceId,
+            groupId,
+            date,
+            publishedAt,
+            ranges,
+            emergencyNoticeAt = emergencyNoticeAt,
+            possible = possible?.get(groupId),
+        )
+    } +
         emergency.map { GroupSchedule(sourceId, it, date, publishedAt, emptyList(), emergency = true) }
 
 /** The schedule this push announces for its group. */
-fun PushPayload.groupSchedule(): GroupSchedule = GroupSchedule(sourceId, group, date, publishedAt, ranges, emergency, emergencyNoticeAt)
+fun PushPayload.groupSchedule(): GroupSchedule =
+    GroupSchedule(sourceId, group, date, publishedAt, ranges, emergency, emergencyNoticeAt, possible)
 
 /** A schedule that [ScheduleStore.apply] stored and that the user may want to hear about. */
 sealed interface AppliedChange {
@@ -81,7 +94,7 @@ class ScheduleStore(
      * - the stored row was published later than the entry: the entry is ignored, so a late or replayed delivery never
      *   brings back older times;
      * - the same ranges, or emergency before and after, and no notice that starts: the row is updated and nothing is
-     *   reported, also when a notice ends;
+     *   reported, also when a notice ends or the hours in which an outage is only possible change;
      * - anything else: the row is replaced and reported as [AppliedChange.Changed].
      *
      * The first row of a day under emergency is not reported when the day before is stored under emergency too.
@@ -130,6 +143,7 @@ class ScheduleStore(
                 receivedAt,
                 schedule.emergency,
                 schedule.emergencyNoticeAt,
+                schedule.possible,
             )
         if (stored == null) {
             val goesOn = schedule.emergency && underEmergencyTheDayBefore(schedule)
