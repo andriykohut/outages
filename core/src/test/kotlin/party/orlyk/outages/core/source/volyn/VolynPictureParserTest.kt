@@ -1,8 +1,11 @@
 package party.orlyk.outages.core.source.volyn
 
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.PixelKind
 import party.orlyk.outages.core.source.SIX_QUEUES
 import party.orlyk.outages.core.source.ScheduleParseException
+import party.orlyk.outages.core.source.png
+import party.orlyk.outages.core.source.readPng
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -18,7 +21,7 @@ internal val sample: ByteArray =
 
 /** The sample as a drawing that can be changed. */
 internal class Drawing {
-    private val pixels = rgbPixels(sample, WIDTH, HEIGHT)
+    private val pixels = readPng(sample, PixelKind.RGB) { _, _ -> true }.pixels
 
     fun paint(
         x: IntRange,

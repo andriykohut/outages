@@ -1,7 +1,9 @@
 package party.orlyk.outages.core.source.volyn
 
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.PixelKind
 import party.orlyk.outages.core.source.ScheduleParseException
+import party.orlyk.outages.core.source.readPng
 import java.util.zip.CRC32
 
 /**
@@ -62,7 +64,7 @@ internal object VolynPictureParser {
         groups: List<String>,
         picture: ByteArray,
     ): Map<String, List<TimeRange>> {
-        val pixels = rgbPixels(picture, WIDTH, HEIGHT)
+        val pixels = readPng(picture, PixelKind.RGB) { width, height -> width == WIDTH && height == HEIGHT }.pixels
         val title = CRC32()
         for (y in TITLE_ROWS) {
             for (x in TITLE_COLUMNS) title.update(pixels, (y * WIDTH + x.first) * PIXEL_BYTES, x.count() * PIXEL_BYTES)
