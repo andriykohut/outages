@@ -1,7 +1,24 @@
-# Keeps the commit-SHA pins in .github/workflows current; the trailing comment on each pin names its version.
+# Keeps the libraries, the Gradle wrapper, the server image's base images and the commit-SHA pins in .github/workflows
+# current; the trailing comment on each pin names its version.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # Kotlin, its compiler plugins and the libraries built with them often work only when they are updated together.
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: docker
+    directory: /server
+    schedule:
+      interval: weekly
+    ignore:
+      # Has to stay the JDK of the Gradle toolchain.
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
