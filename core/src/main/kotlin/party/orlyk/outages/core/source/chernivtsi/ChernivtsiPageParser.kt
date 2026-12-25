@@ -14,10 +14,10 @@ import party.orlyk.outages.core.source.htmlLines
  * Strict parser for the page on which Чернівціобленерго publishes its schedule.
  *
  * The page has the table of one day, with a row for each group and a cell for each half-hour: «З» with power, «В» without,
- * and «МЗ», "possibly with power", in which the operator switches between groups. Its announcements list the hours with
- * power and leave «МЗ» out, so such a half-hour counts as a part of the outage.
+ * and «МЗ», "possibly with power", in which the operator switches between groups and gives power only if its limits allow.
+ * Its announcements list the hours with power and leave «МЗ» out, so such a half-hour counts as a part of the outage.
  *
- * On a day without outages the site hides the table. After the last day with a schedule the page keeps that day's table.
+ * The site can hide the table of a day without outages. After the last day with a schedule the page keeps that day's table.
  */
 internal object ChernivtsiPageParser {
     private const val TABLE_START = "<div id=\"gsv\""
@@ -37,7 +37,8 @@ internal object ChernivtsiPageParser {
             if (hour < 23) "$start:00$start:30" else "$start:0000:00$start:30"
         }
 
-    private const val LONGEST_QUOTE = 40
+    /** The most characters of the page that a message quotes. */
+    private const val LONGEST_QUOTE = 200
 
     /**
      * Returns the schedule in the table of [page], or null if the table is of a day before the one on which the page was
@@ -45,7 +46,7 @@ internal object ChernivtsiPageParser {
      *
      * @throws ScheduleParseException if the page has no such table or time, the table's groups are not exactly those of
      * [info] in order, it does not have the 48 half-hours of a day with a known cell for each, or the site hides a table
-     * that has outages.
+     * that has outages still to come.
      */
     fun parse(
         info: SourceInfo,
@@ -58,16 +59,19 @@ internal object ChernivtsiPageParser {
 
         val names = htmlLines(table.substringAfter("<ul>").substringBefore("</ul>"))
         val date = dottedDate(names.firstOrNull().orEmpty())
-        if (names.drop(1) != info.groups.map { "Група$it" }) fail("unexpected groups: ${names.drop(1).joinToString()}")
+        if (names.drop(1) != info.groups.map { "Група$it" }) fail("unexpected groups: ${quote(names.drop(1).joinToString())}")
         val times = htmlLines(table.substringAfter("</ul>").substringBefore("</p>"))
-        if (times != listOf(TIME_LINE)) fail("unexpected half-hours: ${times.joinToString()}")
+        if (times != listOf(TIME_LINE)) fail("unexpected half-hours: ${quote(times.joinToString())}")
 
         val rows = table.split(ROW_START).drop(1).map { it.substringBefore("</div>") }
         if (rows.size != info.groups.size) fail("${rows.size} rows for ${info.groups.size} groups")
         val hours = info.groups.zip(rows).associate { (group, row) -> group to hours(group, row) }
 
         if (date < openedAt.date) return null
-        if (HIDES_TABLE in page && hours.values.any { it.isNotEmpty() }) fail("$date: the site hides a table with outages")
+        val minute = if (date == openedAt.date) openedAt.hour * 60 + openedAt.minute else 0
+        if (HIDES_TABLE in page && hours.values.flatten().any { it.end > minute }) {
+            fail("$date: the site hides a table with outages still to come")
+        }
         return ScheduleVersion(info.id, date, openedAt, hours)
     }
 
@@ -81,10 +85,12 @@ internal object ChernivtsiPageParser {
         val markup = row.removePrefix(start)
         val cells = CELL.findAll(markup).map { it.value }.toList()
         val unknown = CELL.replace(markup, "").trim()
-        if (unknown.isNotEmpty()) fail("group $group: unknown cell \"${unknown.take(LONGEST_QUOTE)}\"")
+        if (unknown.isNotEmpty()) fail("group $group: unknown cell \"${quote(unknown)}\"")
         if (cells.size != HALF_HOURS) fail("group $group: ${cells.size} cells for $HALF_HOURS half-hours")
         return halfHourRanges(cells.indices.filter { cells[it] != POWER })
     }
+
+    private fun quote(text: String): String = text.take(LONGEST_QUOTE)
 
     private fun fail(reason: String): Nothing = throw ScheduleParseException(reason)
 }

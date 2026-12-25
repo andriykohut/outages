@@ -9,6 +9,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
+import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.Capability
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceInfo
@@ -67,17 +68,28 @@ class ChernivtsiSourceTest {
             assertEquals(listOf("text/html"), requests.map { it.headers[HttpHeaders.Accept] }.distinct())
         }
 
-    /** Until the next day is published, its address gives the current one. */
+    /** Until the next day is published, its address gives the current one, which can have changed since the first request. */
     @Test
-    fun aDayGivenTwiceIsOneVersion() =
+    fun ofADayGivenTwiceTheLaterAnswerCounts() =
         runBlocking {
-            assertEquals(
-                listOf(LocalDate(2026, 12, 21)),
-                source(today)
+            val changed = testPage("21.12.2026 о 21:28", "21.12.2026", hidden = false, rows = SCHEDULE_OF_22_DECEMBER)
+            val version =
+                source(today, changed)
                     .fetchCurrent()
                     .versions
-                    .map { it.date },
-            )
+                    .single()
+
+            assertEquals(LocalDate(2026, 12, 21), version.date)
+            assertEquals(listOf(TimeRange(840, 990)), version.groups["1"])
+        }
+
+    @Test
+    fun tomorrowWithoutOutages() =
+        runBlocking {
+            val current = source(today, testPage("21.12.2026 о 21:27", "22.12.2026", hidden = true)).fetchCurrent()
+
+            assertEquals(listOf(LocalDate(2026, 12, 21), LocalDate(2026, 12, 22)), current.versions.map { it.date })
+            assertEquals(ChernivtsiSource.INFO.groups.associateWith { emptyList() }, current.versions.last().groups)
         }
 
     @Test
