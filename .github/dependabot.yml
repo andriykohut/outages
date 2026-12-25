@@ -22,7 +22,3 @@ updates:
     directory: /server
     schedule:
       interval: weekly
-    ignore:
-      # Has to stay the JDK of the Gradle toolchain.
-      - dependency-name: eclipse-temurin
-        update-types: ["version-update:semver-major"]

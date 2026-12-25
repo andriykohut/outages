@@ -20,7 +20,7 @@ The server identifies itself to every operator with its own User-Agent. It sends
 
 ## Build and test
 
-You need JDK 21. Gradle uses an installed JDK 21 and does not download one.
+You need JDK 25. Gradle uses an installed JDK 25 and does not download one.
 
 ```sh
 ./gradlew check
@@ -32,7 +32,7 @@ Building the app needs the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `local.p
 
 ## Run the server
 
-The server starts polling the operators as soon as it runs. With Gradle (reading Rivneoblenergo needs a JDK of at least 21.0.8, because older ones do not know the root of its certificate):
+The server starts polling the operators as soon as it runs. With Gradle:
 
 ```sh
 DB_PATH=/tmp/outages.db ./gradlew :server:run

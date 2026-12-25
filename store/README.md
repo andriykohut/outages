@@ -18,7 +18,7 @@ The images go to `store/build/`, which git ignores, and the pictures they are ma
 
 ## What must be installed
 
-- What the build needs: JDK 21 and the Android SDK, with `ANDROID_HOME` set.
+- What the build needs: JDK 25 and the Android SDK, with `ANDROID_HOME` set.
 - The SDK's emulator and an AVD named `outages-api37`: a Pixel 7 (1080 × 2400 px) with the Google APIs system image of API 37.2. `STORE_AVD` names another AVD. `emulator.sh` finds its way on this system's screens by their Ukrainian labels and sets the wallpaper in a way that this system accepts, so another system image can need changes there.
 - Google Chrome in `/Applications`, which draws the pages.
 - ImageMagick (`magick`) and `sqlite3`.
