@@ -41,7 +41,19 @@ class SourceListTest {
             val sources = SourceList(store(), api)
 
             assertEquals(
-                listOf("loe", "dtek-kem", "dtek-dnem", "cek", "cherkasy", "rivne", "prykarpattia", "khmelnytskyi", "volyn", "sumy"),
+                listOf(
+                    "loe",
+                    "dtek-kem",
+                    "dtek-dnem",
+                    "cek",
+                    "cherkasy",
+                    "rivne",
+                    "prykarpattia",
+                    "khmelnytskyi",
+                    "volyn",
+                    "sumy",
+                    "mykolaiv",
+                ),
                 SourceList.BuiltIn.map { it.id },
             )
             assertEquals(SourceList.BuiltIn, sources.current())
