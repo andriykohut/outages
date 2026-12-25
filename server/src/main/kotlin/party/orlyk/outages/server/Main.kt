@@ -26,6 +26,7 @@ import party.orlyk.outages.core.source.mykolaiv.MykolaivSource
 import party.orlyk.outages.core.source.prykarpattia.PrykarpattiaSource
 import party.orlyk.outages.core.source.rivne.RivneSource
 import party.orlyk.outages.core.source.sumy.SumySource
+import party.orlyk.outages.core.source.ternopil.TernopilSource
 import party.orlyk.outages.core.source.volyn.VolynSource
 import party.orlyk.outages.core.source.yasno.YasnoClient
 import party.orlyk.outages.core.source.yasno.YasnoSource
@@ -61,8 +62,8 @@ private val OBLENERGO_POLL_INTERVAL = 5.minutes
 
 /**
  * Runs the server until the process is stopped: polls LOE, YASNO's operators and the operators of Cherkasy, Rivne,
- * Ivano-Frankivsk, Kharkiv, Khmelnytskyi, Kirovohrad, Volyn, Sumy, Mykolaiv and Chernivtsi regions in the background, each
- * on its own loop, and serves the HTTP API on the configured port, with settings from the environment (see [Config.fromEnv]).
+ * Ivano-Frankivsk, Kharkiv, Khmelnytskyi, Kirovohrad, Volyn, Sumy, Mykolaiv, Chernivtsi and Ternopil regions in the
+ * background, each on its own loop, and serves the HTTP API on the configured port, with settings from the environment (see [Config.fromEnv]).
  *
  * Exits with status 1 when the configuration is invalid, when a service-account file is present but unusable (the
  * server never falls back to logging pushes silently, because that would hide a broken production setup), or when
@@ -103,6 +104,8 @@ fun main() {
             SumySource(http, config.userAgent, clock),
             MykolaivSource(http, config.userAgent),
             ChernivtsiSource(http, config.userAgent),
+            TernopilSource(http, config.userAgent, clock, TernopilSource.MAIN),
+            TernopilSource(http, config.userAgent, clock, TernopilSource.SOUTH),
         )
 
     fun pollLoop(
