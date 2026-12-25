@@ -153,6 +153,20 @@ class VersionStoreTest {
         }
 
     @Test
+    fun possibleHoursRoundTrip() =
+        withStore { store ->
+            val none = version(at(16, 18)).copy(possible = mapOf("3.1" to emptyList()))
+            val some = none.copy(possible = evening)
+            store.record(version(at(16, 18)), fetchedAt)
+
+            for (v in listOf(none, some)) {
+                assertEquals(true, (store.record(v, fetchedAt) as RecordResult.Inserted).isNewLatest)
+                assertEquals(v, store.latest("loe", today))
+                assertEquals(listOf(v), store.currentDays("loe", today))
+            }
+        }
+
+    @Test
     fun opensADatabaseFromBeforeTheNotice() {
         val v = version(at(16, 18)).copy(emergency = setOf("1.1"))
         DriverManager.getConnection("jdbc:sqlite:${tempDir.resolve("outages.db")}").use { connection ->

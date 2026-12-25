@@ -455,6 +455,25 @@ class PollerTest {
     }
 
     @Test
+    fun aPushHasThePossibleHoursOfItsGroupButTheirChangeAloneIsNotPushed() =
+        runTest {
+            val possible = LoeScheduleParser.GROUPS.associateWith { emptyList<TimeRange>() }
+            val before = scheduleVersion(today, at(16, 8)).copy(possible = possible)
+            val onlyPossible = scheduleVersion(today, at(16, 9)).copy(possible = possible + ("3.1" to listOf(TimeRange(0, 60))))
+            val hours = scheduleVersion(today, at(16, 10), "3.1" to newRanges).copy(possible = onlyPossible.possible)
+            alreadyStored(before)
+
+            source.serve(onlyPossible)
+            poller.pollOnce()
+            assertEquals(emptyList(), push.sent)
+            assertEquals(onlyPossible, store.latest("loe", today))
+
+            source.serve(hours)
+            poller.pollOnce()
+            assertEquals(listOf("loe-3.1" to listOf(TimeRange(0, 60))), push.sent.map { it.first to it.second.possible })
+        }
+
+    @Test
     fun aNoticeIsPushedOnceEachWay() =
         runTest {
             alreadyStored(hoursBefore)

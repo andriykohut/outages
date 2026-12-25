@@ -60,16 +60,18 @@ class VersionStore(
                     fetched_at TEXT NOT NULL,
                     emergency_json TEXT NOT NULL DEFAULT '[]',
                     emergency_notice_at TEXT,
+                    possible_json TEXT,
                     UNIQUE (source, date, published_at, content_hash)
                 )
                 """,
                 )
                 val columns = statement.columnsOf("versions")
-                // An insert that names neither column succeeds, so a server without them can run on the same file.
+                // An insert that names none of these columns succeeds, so a server without them can run on the same file.
                 if ("emergency_json" !in columns) {
                     statement.execute("ALTER TABLE versions ADD COLUMN emergency_json TEXT NOT NULL DEFAULT '[]'")
                 }
                 if ("emergency_notice_at" !in columns) statement.execute("ALTER TABLE versions ADD COLUMN emergency_notice_at TEXT")
+                if ("possible_json" !in columns) statement.execute("ALTER TABLE versions ADD COLUMN possible_json TEXT")
                 statement.execute("CREATE INDEX IF NOT EXISTS versions_by_date ON versions (source, date, published_at)")
                 statement.execute(
                     """
@@ -112,8 +114,9 @@ class VersionStore(
                 .prepareStatement(
                     """
             INSERT INTO versions
-                (source, date, published_at, content_hash, groups_json, fetched_at, emergency_json, emergency_notice_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                (source, date, published_at, content_hash, groups_json, fetched_at, emergency_json, emergency_notice_at,
+                possible_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT DO NOTHING
             """,
                 ).use { statement ->
@@ -125,6 +128,7 @@ class VersionStore(
                     statement.setString(6, fetchedAt.toString())
                     statement.setString(7, ApiJson.json.encodeToString(EMERGENCY_SERIALIZER, version.emergency))
                     statement.setString(8, version.emergencyNoticeAt?.toString())
+                    statement.setString(9, version.possible?.let { ApiJson.json.encodeToString(GROUPS_SERIALIZER, it) })
                     statement.executeUpdate()
                 }
         if (inserted == 0) return RecordResult.Unchanged
@@ -144,7 +148,7 @@ class VersionStore(
         connection
             .prepareStatement(
                 """
-            SELECT source, date, published_at, groups_json, emergency_json, emergency_notice_at FROM versions
+            SELECT source, date, published_at, groups_json, emergency_json, emergency_notice_at, possible_json FROM versions
             WHERE source = ? AND date = ?
             ORDER BY published_at DESC, id DESC
             LIMIT 1
@@ -164,8 +168,8 @@ class VersionStore(
         connection
             .prepareStatement(
                 """
-            SELECT source, date, published_at, groups_json, emergency_json, emergency_notice_at FROM (
-                SELECT source, date, published_at, groups_json, emergency_json, emergency_notice_at,
+            SELECT source, date, published_at, groups_json, emergency_json, emergency_notice_at, possible_json FROM (
+                SELECT source, date, published_at, groups_json, emergency_json, emergency_notice_at, possible_json,
                     ROW_NUMBER() OVER (PARTITION BY date ORDER BY published_at DESC, id DESC) AS row_num
                 FROM versions
                 WHERE source = ? AND date >= ?
@@ -266,7 +270,7 @@ class VersionStore(
 
     /**
      * Reads the remaining rows of a query selecting
-     * `source, date, published_at, groups_json, emergency_json, emergency_notice_at`.
+     * `source, date, published_at, groups_json, emergency_json, emergency_notice_at, possible_json`.
      */
     private fun ResultSet.versions(): List<ScheduleVersion> =
         buildList {
@@ -279,6 +283,7 @@ class VersionStore(
                         groups = ApiJson.json.decodeFromString(GROUPS_SERIALIZER, getString(4)),
                         emergency = ApiJson.json.decodeFromString(EMERGENCY_SERIALIZER, getString(5)),
                         emergencyNoticeAt = getString(6)?.let(LocalDateTime::parse),
+                        possible = getString(7)?.let { ApiJson.json.decodeFromString(GROUPS_SERIALIZER, it) },
                     ),
                 )
             }

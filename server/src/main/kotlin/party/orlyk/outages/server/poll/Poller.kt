@@ -211,6 +211,9 @@ class Poller(
      * - otherwise each group whose ranges differ from the latest version before it, or that has come under emergency,
      *   gets a SCHEDULE_CHANGED push, and so does every group when a notice of emergency shutdowns appears or goes.
      *
+     * A change of nothing but the hours in which an outage is only possible gets no push: they cause no alert, and the app
+     * reads the schedule whenever it is opened.
+     *
      * A server started on an empty database does not announce the archived schedules of a source that has an
      * archive: [backfillIfEmpty] stores them first, so the polls that follow find them already stored. Without
      * an archive, the first poll pushes what the source publishes.
@@ -234,6 +237,7 @@ class Poller(
                         previous = change.old,
                         emergency = change.emergency,
                         emergencyNoticeAt = change.emergencyNoticeAt,
+                        possible = version.possible?.get(change.group),
                     )
                 launch { push.send(topicFor(version.sourceId, change.group), payload) }
             }

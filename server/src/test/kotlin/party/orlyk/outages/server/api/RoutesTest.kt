@@ -18,6 +18,7 @@ import party.orlyk.outages.core.api.HealthResponse
 import party.orlyk.outages.core.api.ScheduleResponse
 import party.orlyk.outages.core.api.SourceErrorKind
 import party.orlyk.outages.core.model.ScheduleVersion
+import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.loe.LoeScheduleParser
@@ -116,6 +117,15 @@ class RoutesTest {
             store.record(scheduleVersion(LocalDate(2026, 12, 16), noticeAt).copy(emergencyNoticeAt = noticeAt), now)
 
             assertContains(client.get("/v1/sources/loe/schedule").bodyAsText(), "\"emergencyNoticeAt\":\"2026-12-16T09:32:30\"")
+        }
+
+    @Test
+    fun scheduleHasThePossibleHours() =
+        withApi {
+            val possible = mapOf("3.1" to listOf(TimeRange(600, 720)))
+            store.record(scheduleVersion(LocalDate(2026, 12, 16), at(15, 20)).copy(possible = possible), now)
+
+            assertContains(client.get("/v1/sources/loe/schedule").bodyAsText(), """"possible":{"3.1":[{"start":600,"end":720}]}""")
         }
 
     @Test
