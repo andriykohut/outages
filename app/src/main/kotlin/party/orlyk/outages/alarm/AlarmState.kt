@@ -13,8 +13,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.toInstant
-import party.orlyk.outages.core.model.Kyiv
+import party.orlyk.outages.core.model.toKyivInstant
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
@@ -117,7 +116,7 @@ class AlarmState(
         return updated
     }
 
-    private fun DismissedCountdown.isOver(now: Instant) = end.toInstant(Kyiv.zone) <= now
+    private fun DismissedCountdown.isOver(now: Instant) = end.toKyivInstant() <= now
 
     private fun DismissedCountdown.encoded() = "$placeId $start $end"
 
@@ -136,7 +135,7 @@ class AlarmState(
     /** The entries that count at [now]: not recorded by a clock that was ahead, and about an outage that has not started. */
     private fun Set<String>.standing(now: Instant): List<HandledHeadsUp> =
         mapNotNull(HandledHeadsUp::decode)
-            .filter { it.at <= now + ConcurrentCallers && it.key.start.toInstant(Kyiv.zone) > now }
+            .filter { it.at <= now + ConcurrentCallers && it.key.start.toKyivInstant() > now }
 
     /** The heads-up [key], handled at the instant [at] by the device's clock. */
     private class HandledHeadsUp(

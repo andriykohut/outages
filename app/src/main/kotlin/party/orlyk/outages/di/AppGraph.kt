@@ -34,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import party.orlyk.outages.BuildConfig
 import party.orlyk.outages.alarm.AlarmScheduler
 import party.orlyk.outages.alarm.AlarmState
@@ -151,7 +152,7 @@ interface AppGraph : ViewModelGraph {
     fun appScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     @Provides
-    fun deviceZone(): DeviceZone = DeviceZone { TimeZone.currentSystemDefault() }
+    fun deviceZone(): DeviceZone = DeviceZone { TimeZoneContext.System.currentTimeZone() }
 
     @Provides
     fun context(application: Application): Context = application

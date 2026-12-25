@@ -8,11 +8,11 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
-import kotlinx.datetime.toInstant
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import party.orlyk.outages.core.model.Kyiv
+import party.orlyk.outages.core.model.toKyivInstant
 import party.orlyk.outages.di.preferencesDataStore
 import party.orlyk.outages.status.Outage
 import kotlin.test.assertEquals
@@ -35,7 +35,7 @@ class AlarmStateTest {
         start: LocalTime = LocalTime(3, 30),
     ): HeadsUp {
         val outage = Outage(LocalDateTime(LocalDate(2026, 12, 17), start), LocalDateTime(2026, 12, 17, 23, 0))
-        return HeadsUp(placeId, outage.start.toInstant(Kyiv.zone) - 30.minutes, outage)
+        return HeadsUp(placeId, outage.start.toKyivInstant() - 30.minutes, outage)
     }
 
     private suspend fun AlarmState.handledHeadsUps(at: Instant = now) = read(at).headsUps

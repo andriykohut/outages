@@ -1,7 +1,9 @@
 package party.orlyk.outages.core.model
 
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -21,7 +23,14 @@ class KyivTest {
     fun todayBeforeKyivMidnight() = assertEquals(LocalDate(2026, 12, 16), Kyiv.today(fixedClock("2026-12-16T21:59:00Z")))
 
     @Test
-    fun resolveZoneSkipsUnknownIds() = assertEquals(TimeZone.of("Europe/Kyiv"), resolveZone(listOf("Not/AZone", "Europe/Kyiv")))
+    fun aTimeThatAClockChangeSkipsOrRepeats() {
+        assertEquals(Instant.parse("2027-03-28T01:30:00Z"), LocalDateTime(2027, 3, 28, 3, 30).toKyivInstant())
+        assertEquals(Instant.parse("2026-10-25T00:30:00Z"), LocalDateTime(2026, 10, 25, 3, 30).toKyivInstant())
+    }
+
+    @Test
+    fun resolveZoneSkipsUnknownIds() =
+        assertEquals(TimeZoneContext.System.get("Europe/Kyiv"), resolveZone(listOf("Not/AZone", "Europe/Kyiv")))
 
     @Test
     fun resolveZonePrefersTheFirstKnownId() = assertEquals(TimeZone.UTC, resolveZone(listOf("UTC", "Europe/Kyiv")))

@@ -17,7 +17,6 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.MainActivity
 import party.orlyk.outages.R
@@ -26,6 +25,7 @@ import party.orlyk.outages.alarm.CountdownEvent
 import party.orlyk.outages.alarm.countdownIntent
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.model.toKyivInstant
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.SettingsStore
 import party.orlyk.outages.data.db.Place
@@ -221,8 +221,8 @@ class Notifier(
     ): Notification {
         val kyivNow = now.toLocalDateTime(Kyiv.zone)
         val text = resources.countdownNotification(label(days.place), countdown, kyivNow.date)
-        val end = countdown.outage.end.toInstant(Kyiv.zone)
-        val start = countdown.outage.start.toInstant(Kyiv.zone)
+        val end = countdown.outage.end.toKyivInstant()
+        val start = countdown.outage.start.toKyivInstant()
         val expiresAt = if (countdown.started) end else start + CountdownOverrun
         val builder =
             NotificationCompat

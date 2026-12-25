@@ -3,6 +3,8 @@ package party.orlyk.outages.notify
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.toInstant
 import org.junit.Test
 import party.orlyk.outages.core.model.Kyiv
@@ -18,7 +20,7 @@ class QuietHoursTest {
         hour: Int,
         minute: Int,
         zone: TimeZone = Kyiv.zone,
-    ): Instant = LocalDateTime(2026, 12, 16, hour, minute).toInstant(zone)
+    ): Instant = LocalDateTime(2026, 12, 16, hour, minute).toInstant(zone, TransitionHandler.USE_OFFSET_BEFORE)
 
     @Test
     fun wrapsMidnight() {
@@ -58,6 +60,6 @@ class QuietHoursTest {
         val evening = Instant.parse("2026-12-16T15:00:00Z")
 
         assertFalse(isQuiet(evening, defaults, Kyiv.zone))
-        assertTrue(isQuiet(evening, defaults, TimeZone.of("Asia/Tokyo")))
+        assertTrue(isQuiet(evening, defaults, TimeZoneContext.System.get("Asia/Tokyo")))
     }
 }

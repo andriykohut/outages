@@ -4,8 +4,8 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
-import kotlinx.datetime.toInstant
 import party.orlyk.outages.core.model.Kyiv
+import party.orlyk.outages.core.model.toKyivInstant
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.status.Outage
 import kotlin.time.Duration.Companion.hours
@@ -51,8 +51,8 @@ object CountdownPlanner {
         dismissed: Set<DismissedCountdown> = emptySet(),
     ): List<Countdown> =
         places.filter { it.place.countdown }.mapNotNull { days ->
-            val outage = AlarmPlanner.outagesOf(now, days).firstOrNull { it.end.toInstant(Kyiv.zone) > now } ?: return@mapNotNull null
-            val start = outage.start.toInstant(Kyiv.zone)
+            val outage = AlarmPlanner.outagesOf(now, days).firstOrNull { it.end.toKyivInstant() > now } ?: return@mapNotNull null
+            val start = outage.start.toKyivInstant()
             val putAway = dismissed.any { it.placeId == days.place.id && it.overlaps(outage) }
             if (now < start - Lead || putAway) null else Countdown(days.place.id, outage, started = now >= start)
         }
@@ -71,7 +71,7 @@ object CountdownPlanner {
         dismissed
             .mapNotNull { old ->
                 val days = places.firstOrNull { it.place.id == old.placeId && it.place.countdown } ?: return@mapNotNull null
-                val outage = AlarmPlanner.outagesOf(now, days).firstOrNull { it.end.toInstant(Kyiv.zone) > now && old.overlaps(it) }
+                val outage = AlarmPlanner.outagesOf(now, days).firstOrNull { it.end.toKyivInstant() > now && old.overlaps(it) }
                 if (outage == null) old else old.copy(start = outage.start, end = outage.end)
             }.toSet()
 
@@ -90,8 +90,8 @@ object CountdownPlanner {
             .filter { it.place.countdown }
             .flatMap { AlarmPlanner.outagesOf(now, it) }
             .flatMap {
-                val start = it.start.toInstant(Kyiv.zone)
-                val end = it.end.toInstant(Kyiv.zone)
+                val start = it.start.toKyivInstant()
+                val end = it.end.toKyivInstant()
                 listOfNotNull(start - Lead, start, end, midnight.takeIf { start - Lead < midnight && midnight < end })
             }.filter { it > now }
             .minOrNull()

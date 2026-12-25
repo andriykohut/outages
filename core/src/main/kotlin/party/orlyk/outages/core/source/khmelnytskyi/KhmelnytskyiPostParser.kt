@@ -6,10 +6,9 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.atTime
 import kotlinx.datetime.minus
-import kotlinx.datetime.toInstant
-import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.model.toKyivInstant
 import party.orlyk.outages.core.source.DAY
 import party.orlyk.outages.core.source.SPAN
 import party.orlyk.outages.core.source.ScheduleParseException
@@ -206,7 +205,7 @@ internal object KhmelnytskyiPostParser {
         versions: List<Version>,
     ): List<LocalDateTime?> {
         val dayBefore = date.minus(1, DateTimeUnit.DAY)
-        val latest = now.toInstant(Kyiv.zone) + LONGEST_LEAD
+        val latest = now.toKyivInstant() + LONGEST_LEAD
         var previous: LocalDateTime? = null
         return versions.map { version ->
             val made = made(date, version.firstLine) ?: return@map null
@@ -217,7 +216,7 @@ internal object KhmelnytskyiPostParser {
                     before != null -> if (made.time < before.time) date else before.date
                     postedOn >= date -> date
                     made.time >= EARLIEST_FIRST_VERSION && version.hasHoursBefore(made.time) -> dayBefore
-                    date.atTime(made.time).toInstant(Kyiv.zone) > latest -> dayBefore
+                    date.atTime(made.time).toKyivInstant() > latest -> dayBefore
                     else -> date
                 }
             if (day != date && day != dayBefore) fail(date, "an update of another day: \"${version.firstLine}\"")

@@ -5,10 +5,10 @@ import dev.zacsweers.metro.ContributesIntoSet
 import dev.zacsweers.metro.Inject
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.model.toKyivInstant
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.ChangeListener
 import party.orlyk.outages.data.GroupSchedule
@@ -102,7 +102,7 @@ class ChangeNotifier(
 private fun Place.savedBefore(
     time: LocalDateTime,
     now: Instant,
-): Boolean = createdAt > now || time.toInstant(Kyiv.zone) > createdAt
+): Boolean = createdAt > now || time.toKyivInstant() > createdAt
 
 /** Whether a time that has yet to come moved: any change to a later day, but for [today] only the part after [nowMinute]. */
 private fun movedUpcomingTime(

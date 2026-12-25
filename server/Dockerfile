@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew :server:nativeCompile --no-daemon -Poutages.serverOnly=true \
         -Dorg.gradle.java.installations.paths=/opt/jdk21
 
-FROM gcr.io/distroless/base-debian12:nonroot
+FROM gcr.io/distroless/base-debian13:nonroot
 COPY --from=build /src/server/build/native/nativeCompile/outages-server /src/server/build/native/nativeCompile/libsqlitejdbc.so /app/
 COPY --from=build --chown=nonroot:nonroot /data /data
 EXPOSE 8080

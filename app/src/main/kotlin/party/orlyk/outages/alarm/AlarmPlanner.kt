@@ -4,12 +4,14 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.core.model.Kyiv
+import party.orlyk.outages.core.model.toKyivInstant
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.Settings
 import party.orlyk.outages.status.MinutesPerDay
@@ -77,8 +79,8 @@ object AlarmPlanner {
     ): List<HeadsUp> =
         places
             .flatMap { days ->
-                outagesOf(now, days).map { HeadsUp(days.place.id, it.start.toInstant(Kyiv.zone) - days.place.headsUpMinutes.minutes, it) }
-            }.filter { it.outage.start.toInstant(Kyiv.zone) > now }
+                outagesOf(now, days).map { HeadsUp(days.place.id, it.start.toKyivInstant() - days.place.headsUpMinutes.minutes, it) }
+            }.filter { it.outage.start.toKyivInstant() > now }
             .sortedWith(compareBy({ it.at }, { it.placeId }))
 
     /**
@@ -103,7 +105,7 @@ object AlarmPlanner {
             .flatMap { days ->
                 val offNow = powerStatus(now, days.today, days.tomorrow) is PowerStatus.Off
                 endsOf(kyivDate(now), days)
-                    .map { PowerBack(days.place.id, it.toInstant(Kyiv.zone), it) }
+                    .map { PowerBack(days.place.id, it.toKyivInstant(), it) }
                     .filter { it.at > handledUntil && (it.at > now || (now - it.at <= PowerBackWindow && !offNow)) }
             }.sortedWith(compareBy({ it.at }, { it.placeId }))
 
@@ -120,11 +122,11 @@ object AlarmPlanner {
     ): Instant? {
         if (!settings.morningSummary) return null
         val today = now.toLocalDateTime(zone).date
-        val todays = LocalDateTime(today, settings.quietEnd).toInstant(zone)
+        val todays = LocalDateTime(today, settings.quietEnd).toInstant(zone, TransitionHandler.USE_OFFSET_BEFORE)
         return when {
             todays > now -> todays
             now - todays < SummaryWindow && lastSummaryDate != today -> todays
-            else -> LocalDateTime(today.plus(1, DateTimeUnit.DAY), settings.quietEnd).toInstant(zone)
+            else -> LocalDateTime(today.plus(1, DateTimeUnit.DAY), settings.quietEnd).toInstant(zone, TransitionHandler.USE_OFFSET_BEFORE)
         }
     }
 
@@ -139,7 +141,7 @@ object AlarmPlanner {
         if (places.isEmpty()) return null
         val midnight = kyivDate(now).plus(1, DateTimeUnit.DAY).atStartOfDayIn(Kyiv.zone)
         val boundaries = places.flatMap { days -> outagesOf(now, days).flatMap { listOf(it.start, it.end) } }
-        return (boundaries.map { it.toInstant(Kyiv.zone) } + midnight).filter { it > now }.min()
+        return (boundaries.map { it.toKyivInstant() } + midnight).filter { it > now }.min()
     }
 
     /**

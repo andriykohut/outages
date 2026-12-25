@@ -24,7 +24,6 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.atTime
 import kotlinx.datetime.minus
-import kotlinx.datetime.toInstant
 import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -37,6 +36,7 @@ import party.orlyk.outages.R
 import party.orlyk.outages.core.api.PushType
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.model.toKyivInstant
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.db.GroupDay
@@ -258,7 +258,7 @@ class StoreGraphicsTest {
         private fun at(
             hour: Int,
             minute: Int,
-        ): Instant = Day.atTime(hour, minute).toInstant(Kyiv.zone)
+        ): Instant = Day.atTime(hour, minute).toKyivInstant()
 
         @BeforeClass
         @JvmStatic
