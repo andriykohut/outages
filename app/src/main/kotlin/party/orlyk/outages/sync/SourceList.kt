@@ -17,6 +17,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.cherkasy.CherkasySource
+import party.orlyk.outages.core.source.chernivtsi.ChernivtsiSource
 import party.orlyk.outages.core.source.khmelnytskyi.KhmelnytskyiSource
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.core.source.mykolaiv.MykolaivSource
@@ -76,6 +77,7 @@ class SourceList(
                     VolynSource.INFO,
                     SumySource.INFO,
                     MykolaivSource.INFO,
+                    ChernivtsiSource.INFO,
                 )
 
         private val Key = stringPreferencesKey("sources")

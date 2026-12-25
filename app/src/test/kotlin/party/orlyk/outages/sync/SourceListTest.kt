@@ -53,6 +53,7 @@ class SourceListTest {
                     "volyn",
                     "sumy",
                     "mykolaiv",
+                    "chernivtsi",
                 ),
                 SourceList.BuiltIn.map { it.id },
             )
