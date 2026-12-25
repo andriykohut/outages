@@ -25,7 +25,37 @@ internal class Picture(
     val width: Int,
     val height: Int,
     val pixels: ByteArray,
-)
+) {
+    private val pixelBytes = pixels.size / (width * height)
+
+    /** Returns the bytes of a pixel's [PixelKind] in order, such as 0xRRGGBB. */
+    fun pixel(
+        x: Int,
+        y: Int,
+    ): Int {
+        val at = (y * width + x) * pixelBytes
+        return (0 until pixelBytes).fold(0) { pixel, i -> (pixel shl 8) or (pixels[at + i].toInt() and 0xFF) }
+    }
+
+    /**
+     * Makes the pixels in [columns] and [rows] zero in all their bytes and returns the colour they had, as [pixel] does.
+     * Returns null if they had more than one.
+     */
+    fun takeColour(
+        columns: IntRange,
+        rows: IntRange,
+    ): Int? {
+        val colours = mutableSetOf<Int>()
+        for (y in rows) {
+            for (x in columns) {
+                colours += pixel(x, y)
+                val at = (y * width + x) * pixelBytes
+                pixels.fill(0, at, at + pixelBytes)
+            }
+        }
+        return colours.singleOrNull()
+    }
+}
 
 /**
  * Returns the picture in the file [png], which has pixels of [kind].

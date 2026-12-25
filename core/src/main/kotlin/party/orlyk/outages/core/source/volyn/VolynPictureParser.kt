@@ -1,11 +1,12 @@
 package party.orlyk.outages.core.source.volyn
 
 import party.orlyk.outages.core.model.TimeRange
-import party.orlyk.outages.core.source.HALF_HOUR
 import party.orlyk.outages.core.source.HALF_HOURS
+import party.orlyk.outages.core.source.Picture
 import party.orlyk.outages.core.source.PixelKind
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.halfHourRanges
+import party.orlyk.outages.core.source.halfHourStart
 import party.orlyk.outages.core.source.readPng
 import java.util.zip.CRC32
 
@@ -65,7 +66,8 @@ internal object VolynPictureParser {
         groups: List<String>,
         picture: ByteArray,
     ): Map<String, List<TimeRange>> {
-        val pixels = readPng(picture, PixelKind.RGB) { width, height -> width == WIDTH && height == HEIGHT }.pixels
+        val table = readPng(picture, PixelKind.RGB) { width, height -> width == WIDTH && height == HEIGHT }
+        val pixels = table.pixels
         val title = CRC32()
         for (y in TITLE_ROWS) {
             for (x in TITLE_COLUMNS) title.update(pixels, (y * WIDTH + x.first) * PIXEL_BYTES, x.count() * PIXEL_BYTES)
@@ -75,10 +77,10 @@ internal object VolynPictureParser {
             groups.withIndex().associate { (row, group) ->
                 val off =
                     (0 until HALF_HOURS).filter { slot ->
-                        when (takeCell(pixels, row, slot)) {
+                        when (takeCell(table, row, slot)) {
                             POWER -> false
                             NO_POWER -> true
-                            else -> throw ScheduleParseException("group $group at ${time(slot)}: the cell has an unknown colour")
+                            else -> throw ScheduleParseException("group $group at ${halfHourStart(slot)}: the cell has an unknown colour")
                         }
                     }
                 group to halfHourRanges(off)
@@ -90,22 +92,12 @@ internal object VolynPictureParser {
 
     /** Makes the cell black and returns the colour it had, or null if it had more than one. */
     private fun takeCell(
-        pixels: ByteArray,
+        picture: Picture,
         row: Int,
         slot: Int,
     ): Int? {
         val left = LEFT + slot % SLOTS_IN_TABLE * COLUMN
         val top = TOPS[slot / SLOTS_IN_TABLE] + row * ROW
-        val colours = mutableSetOf<Int>()
-        for (y in top until top + CELL_HEIGHT) {
-            for (x in left until left + CELL_WIDTH) {
-                val at = (y * WIDTH + x) * PIXEL_BYTES
-                colours += (0 until PIXEL_BYTES).fold(0) { colour, i -> (colour shl 8) or (pixels[at + i].toInt() and 0xFF) }
-                pixels.fill(0, at, at + PIXEL_BYTES)
-            }
-        }
-        return colours.singleOrNull()
+        return picture.takeColour(left until left + CELL_WIDTH, top until top + CELL_HEIGHT)
     }
-
-    private fun time(slot: Int): String = "%02d:%02d".format(slot / 2, slot % 2 * HALF_HOUR)
 }

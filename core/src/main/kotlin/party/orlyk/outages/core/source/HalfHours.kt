@@ -14,3 +14,6 @@ internal fun halfHourRanges(slots: List<Int>): List<TimeRange> {
     val ends = slots.filter { it + 1 !in slots }
     return starts.zip(ends) { first, last -> TimeRange(first * HALF_HOUR, (last + 1) * HALF_HOUR) }
 }
+
+/** Returns the start of the half-hour in [slot], its place in the day from 0 to 47, such as "09:30". */
+internal fun halfHourStart(slot: Int): String = "%02d:%02d".format(slot / 2, slot % 2 * HALF_HOUR)
