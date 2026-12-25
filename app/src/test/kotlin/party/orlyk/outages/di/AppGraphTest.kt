@@ -114,6 +114,7 @@ class AppGraphTest {
         assertNull(readers.reader("new-region"))
         assertNull(readers.reader("kharkiv"))
         assertNull(readers.reader("kirovohrad"))
+        assertNull(readers.reader("chernihiv"))
     }
 
     @Test

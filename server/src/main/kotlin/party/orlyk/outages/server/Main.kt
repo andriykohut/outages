@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory
 import party.orlyk.outages.core.source.ArchiveSource
 import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.cherkasy.CherkasySource
+import party.orlyk.outages.core.source.chernihiv.ChernihivSource
 import party.orlyk.outages.core.source.chernivtsi.ChernivtsiSource
 import party.orlyk.outages.core.source.kharkiv.KharkivSource
 import party.orlyk.outages.core.source.khmelnytskyi.KhmelnytskyiSource
@@ -58,13 +59,13 @@ private const val REQUEST_TIMEOUT_MILLIS = 90_000L
 
 private val YASNO_POLL_INTERVAL = 3.minutes
 
-/** For the Telegram channels of two operators and the other operators' own sites, which are smaller than LOE's and YASNO's APIs. */
+/** For the Telegram channels of three operators and the other operators' own sites, which are smaller than LOE's and YASNO's APIs. */
 private val OBLENERGO_POLL_INTERVAL = 5.minutes
 
 /**
  * Runs the server until the process is stopped: polls LOE, YASNO's operators and the operators of Cherkasy, Rivne,
- * Ivano-Frankivsk, Kharkiv, Khmelnytskyi, Kirovohrad, Volyn, Sumy, Mykolaiv, Chernivtsi, Ternopil and Zakarpattia
- * regions in the background, each on its own loop, and serves the HTTP API on the configured port, with settings from
+ * Ivano-Frankivsk, Kharkiv, Khmelnytskyi, Kirovohrad, Volyn, Sumy, Mykolaiv, Chernivtsi, Ternopil, Zakarpattia
+ * and Chernihiv regions in the background, each on its own loop, and serves the HTTP API on the configured port, with settings from
  * the environment (see [Config.fromEnv]).
  *
  * Exits with status 1 when the configuration is invalid, when a service-account file is present but unusable (the
@@ -109,6 +110,7 @@ fun main() {
             TernopilSource(http, config.userAgent, clock, TernopilSource.MAIN),
             TernopilSource(http, config.userAgent, clock, TernopilSource.SOUTH),
             ZakarpattiaSource(http, config.userAgent, clock),
+            ChernihivSource(http, config.userAgent, clock),
         )
 
     fun pollLoop(
