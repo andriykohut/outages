@@ -68,7 +68,6 @@ class ChernivtsiPageParserTest {
         assertNull(parse(testPage(opened = "23.12.2026 о 00:03", date = "22.12.2026", hidden = false, rows = SCHEDULE_OF_22_DECEMBER)))
     }
 
-    /** The site hides the table of a day without outages. */
     @Test
     fun aHiddenTableIsADayWithoutOutages() {
         val version = assertNotNull(parse(testPage(opened = "23.12.2026 о 10:31")))
@@ -77,18 +76,26 @@ class ChernivtsiPageParserTest {
         assertEquals(ChernivtsiSource.INFO.groups.associateWith { emptyList() }, version.groups)
     }
 
+    /** The site can hide a day's table once the rest of the day is without outages. */
     @Test
-    fun aHiddenTableWithOutagesIsRejected() {
+    fun aHiddenTableMayHaveOutagesThatAreOver() {
+        fun hidden(time: String) = testPage("22.12.2026 о $time", "22.12.2026", hidden = true, rows = SCHEDULE_OF_22_DECEMBER)
+
+        assertEquals(listOf(TimeRange(480, 630), TimeRange(1080, 1230)), parse(hidden("20:30"))?.groups?.get("10"))
+        assertRejected(hidden("20:29"), "hides")
+    }
+
+    @Test
+    fun aHiddenTableWithOutagesToComeIsRejected() {
         assertRejected(testPage("22.12.2026 о 07:00", "22.12.2026", hidden = true, rows = SCHEDULE_OF_22_DECEMBER), "hides")
+        assertRejected(testPage("21.12.2026 о 23:00", "22.12.2026", hidden = true, rows = SCHEDULE_OF_22_DECEMBER), "hides")
         assertNull(parse(testPage("25.12.2026 о 14:01", "22.12.2026", hidden = true, rows = SCHEDULE_OF_22_DECEMBER)))
     }
 
-    /** With this element the site hides only the link to today, which has no outages; the table is tomorrow's. */
+    /** The site's style sheet has this element too. It hides the link to today and leaves the table. */
     @Test
-    fun aTableForTomorrowAfterADayWithoutOutages() {
-        val afterQuietDay = page.replacing("<div id=\"gsv_t\"", "<div id=\"gsv_24h_v2\"></div><div id=\"gsv_t\"")
-
-        assertEquals(parse(page), parse(afterQuietDay))
+    fun aTableForTomorrowWithoutTheLinkToToday() {
+        assertEquals(parse(page), parse(page.replacing("<div id=\"gsv_t\"", "<div id=\"gsv_24h_v2\"></div><div id=\"gsv_t\"")))
     }
 
     @Test
@@ -111,6 +118,15 @@ class ChernivtsiPageParserTest {
         assertRejected(page.replacing("<u><b>03<em>:00</em></b><u>03<em>:30</em></u></u>", ""), "half-hours")
     }
 
+    /** The message goes to the log and the database. */
+    @Test
+    fun theMessageDoesNotHaveTheWholePage() {
+        for (broken in listOf(page.replacing("</ul>", ""), page.replacing("</p>", ""), page.replacing("</div>", ""))) {
+            val message = assertFailsWith<ScheduleParseException> { parse(broken) }.message.orEmpty()
+            assertTrue(message.length < 300, "message was: $message")
+        }
+    }
+
     @Test
     fun anUnknownRowOrCellIsRejected() {
         assertRejected(page.replacing("<div id=\"inf12\" data-id=\"12\">", "<div id=\"inf13\" data-id=\"13\">"), "group 12")
@@ -118,13 +134,5 @@ class ChernivtsiPageParserTest {
         assertRejected(page.replacing(POWER.repeat(48), POWER.repeat(47)), "group 7: 47 cells")
         assertRejected(page.replacing(POWER.repeat(48), POWER.repeat(47) + "<u>в</u>"), "group 7: unknown cell \"<u>в</u>\"")
         assertRejected(page.replacing(POWER.repeat(48), POWER.repeat(47) + "<i>мв</i>"), "group 7: unknown cell \"<i>мв</i>\"")
-    }
-
-    private fun String.replacing(
-        old: String,
-        new: String,
-    ): String {
-        check(old in this) { "\"$old\" is not in the page" }
-        return replace(old, new)
     }
 }

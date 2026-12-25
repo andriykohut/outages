@@ -12,8 +12,8 @@ import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.getBounded
 
 /**
- * The schedules on the website of Чернівціобленерго: a page for today and one for tomorrow, which has today's table until
- * tomorrow's is published.
+ * The schedules on the website of Чернівціобленерго: a page for the current day and one for the next, which has the same
+ * table until the next day's is published. Each table is filed under the date that it names.
  *
  * One fetch is two requests, one at a time, and a failed one fails the fetch. A page that does not parse does not hold back
  * the other. Every page is read through a 1 MiB cap.
