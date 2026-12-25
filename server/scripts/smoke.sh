@@ -34,6 +34,7 @@ container=$(docker run --detach --memory=128m --mount type=volume,dst=/data \
   --add-host=hoe.com.ua:127.0.0.1 --add-host=api-voe-poweron.inneti.net:127.0.0.1 \
   --add-host=www.soe.com.ua:127.0.0.1 --add-host=off.energy.mk.ua:127.0.0.1 \
   --add-host=oblenergo.cv.ua:127.0.0.1 --add-host=api-poweron.toe.com.ua:127.0.0.1 \
+  --add-host=api-outage-zakarpat-energy.inneti.net:127.0.0.1 \
   --publish 127.0.0.1::8080 "$image")
 
 base="http://$(docker port "$container" 8080/tcp | head -n 1)"
@@ -45,7 +46,7 @@ until [ "$(curl --silent --max-time 2 --output "$body" --write-out '%{http_code}
   fi
   sleep 0.5
 done
-ids="loe dtek-kem dtek-dnem cek cherkasy rivne prykarpattia kharkiv khmelnytskyi kirovohrad volyn sumy mykolaiv chernivtsi ternopil ternopil-south"
+ids="loe dtek-kem dtek-dnem cek cherkasy rivne prykarpattia kharkiv khmelnytskyi kirovohrad volyn sumy mykolaiv chernivtsi ternopil ternopil-south zakarpattia"
 for id in $ids; do
   if ! grep -q "\"$id\"" "$body"; then
     echo "FAIL: /v1/sources does not list $id: $(cat "$body")" >&2
