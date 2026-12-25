@@ -184,6 +184,7 @@ class PlaceFlowViewModelTest {
                     "sumy",
                     "khmelnytskyi",
                     "cherkasy",
+                    "chernivtsi",
                 ),
                 viewModel.state.value.regions
                     .map { it.sourceId },
@@ -209,6 +210,7 @@ class PlaceFlowViewModelTest {
                     "sumy",
                     "khmelnytskyi",
                     "cherkasy",
+                    "chernivtsi",
                 ),
                 state.regions.map { it.sourceId },
             )
