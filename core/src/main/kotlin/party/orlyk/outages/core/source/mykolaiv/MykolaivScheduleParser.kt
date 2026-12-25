@@ -140,8 +140,9 @@ internal object MykolaivScheduleParser {
      * The operator puts a half-hour of switching on both sides of an outage and counts it as a part of the outage. So an
      * outage of an hour is two such half-hours alone, and one alone at midnight belongs to an outage of the day before or
      * after. The operator's announcements say that the same colour also marks hours in which the power can go off if the
-     * limits are raised, so a longer run, or what is left of it next to an outage, is a possible outage. The hours of an
-     * outage that was called off get this colour too, and are possible ones for the same reason.
+     * limits are raised, so a longer run, or what is left of it next to an outage, is a possible outage. In the grids until
+     * 17 December 2026 the hours of an outage that was called off have this colour too, and are possible ones for the same
+     * reason; later grids mark them as [HalfHour.POSSIBLE_OUTAGE].
      *
      * The operator saves a day cell by cell, first the outages and then the switching around them. A row that has the one
      * without the other was read too early and would give wrong hours.
