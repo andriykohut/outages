@@ -22,7 +22,7 @@ import party.orlyk.outages.core.source.withNotice
  * Strict parser for the public page of the Telegram channel in which Харківобленерго publishes its schedules.
  *
  * A schedule is one message for one day: an announcement that names the day, and a line for each group, such as
- * "1.1 07:00-10:30; 17:30-21:00". An update is another such message.
+ * "1.1 07:00-10:30; 17:30-21:00", or "2.1 не вимикається" for a group without outages. An update is another such message.
  *
  * Emergency shutdowns are announced, and sometimes called off, in messages of their own, which leave the hours as they
  * are. The channel also has messages that only explain such shutdowns, so an announcement counts only in a known wording.
@@ -46,7 +46,7 @@ internal object KharkivChannelParser {
     /** A range of hours. The operator types it with any dash, and once wrote "17:00:20:30". */
     private const val HOURS = """(\d{1,2}:\d{2}) ?[-–—:] ?(\d{1,2}:\d{2})"""
     private val SPAN = Regex(HOURS)
-    private val GROUP_LINE = Regex("""(\d\.\d) ($HOURS(?:; ?$HOURS)*);?""")
+    private val GROUP_LINE = Regex("""(\d\.\d) (?:($HOURS(?:; ?$HOURS)*);?|не вимикається)""")
     private val GROUP_START = Regex("""^\d\.\d(?!\d)""")
 
     /** A sentence that says that the schedules are not in force, such as "графіки погодинних відключень скасовано". */

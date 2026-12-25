@@ -306,6 +306,17 @@ class KharkivChannelParserTest {
     }
 
     @Test
+    fun aGroupThatIsNotSwitchedOffHasNoOutages() {
+        val groups = lines().replace("2.1 13:00-16:30", "2.1 не вимикається").replace("6.2 13:00-16:30", "6.2 не вимикається ")
+        val result = parse(page(evening to schedule(groups = groups)))
+
+        assertEquals(emptyList(), result.parseFailures)
+        val version = result.versions.single()
+        assertEquals(SIX_QUEUES.toSet(), version.groups.keys)
+        assertEquals(setOf("2.1", "6.2"), version.groups.filterValues { it.isEmpty() }.keys)
+    }
+
+    @Test
     fun aScheduleThatStartsLaterInTheDay() {
         val result = parse(page(evening to schedule(from = "08:00")))
 
