@@ -13,7 +13,7 @@ internal val SIX_QUEUES: List<String> = (1..6).flatMap { listOf("$it.1", "$it.2"
 /** A range of hours in an operator's text, such as "08:00 - 10:00"; its groups are the start and the end. */
 internal val SPAN = Regex("""(\d{1,2}:\d{2}) ?[-–] ?(\d{1,2}:\d{2})""")
 
-private val MONTHS =
+internal val MONTHS: List<String> =
     listOf(
         "січня",
         "лютого",
@@ -38,7 +38,7 @@ internal val DAY = Regex("""(?<!\d)(\d{1,2}) (${MONTHS.joinToString("|")})""", R
 /** The latest day a post can be for, in days after its publication. */
 internal const val MAX_DAYS_AHEAD = 2
 
-private const val MINUTES_PER_DAY = 1440
+internal const val MINUTES_PER_DAY = 1440
 private const val LAST_MINUTE = MINUTES_PER_DAY - 1
 
 private val COMMENT = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
@@ -129,7 +129,13 @@ internal fun outageHours(
     return ranges
 }
 
-private fun minuteOfDay(
+/**
+ * Returns the minute of the day of the time in [text], such as "09:30", where "24:00" is 1440.
+ *
+ * @param where names the place in the document for the exception's message.
+ * @throws ScheduleParseException if it is not a time.
+ */
+internal fun minuteOfDay(
     text: String,
     where: String,
 ): Int {

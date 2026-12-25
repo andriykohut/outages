@@ -7,12 +7,17 @@ import kotlin.time.Instant
 
 private val TEXT = Regex("""js-message_text"[^>]*>(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
 private val TIME = Regex("""<time datetime="([^"]+)" class="time"""")
+private val PHOTO = Regex("""tgme_widget_message_photo_wrap[^>]*background-image:url\('([^']+)'\)""")
 
-/** A message on the public page of a Telegram channel: its [html], and the [lines] of its text. */
+/** A message on the public page of a Telegram channel: its number, [id], its [html], and the [lines] of its text. */
 internal class ChannelMessage(
+    val id: Int,
     private val html: String,
     val lines: List<String>,
 ) {
+    /** The links of the message's photos. */
+    val photos: List<String> get() = PHOTO.findAll(html).map { it.groupValues[1] }.toList()
+
     /**
      * Returns when the message was published, in Kyiv wall-clock time.
      *
@@ -37,11 +42,13 @@ internal fun channelMessages(
     channel: String,
     page: String,
 ): List<ChannelMessage> {
-    val starts = Regex("""data-post="$channel/\d+"""").findAll(page).map { it.range.first }.toList()
+    val starts = Regex("""data-post="$channel/(\d{1,9})"""").findAll(page).toList()
     val messages =
         starts
-            .zip(starts.drop(1) + page.length) { start, end -> page.substring(start, end) }
-            .mapNotNull { html -> TEXT.find(html)?.let { ChannelMessage(html, lines(it.groupValues[1])) } }
+            .zip(starts.drop(1).map { it.range.first } + page.length) { start, end ->
+                val html = page.substring(start.range.first, end)
+                TEXT.find(html)?.let { ChannelMessage(start.groupValues[1].toInt(), html, lines(it.groupValues[1])) }
+            }.filterNotNull()
     if (messages.isEmpty()) throw ScheduleParseException("no messages with text on the page")
     return messages
 }

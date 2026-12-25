@@ -20,7 +20,10 @@ internal enum class PixelKind(
     RGBA(6, 4),
 }
 
-/** The [pixels] of a picture, from left to right and from top to bottom, each as the bytes of its [PixelKind]. */
+/**
+ * The [pixels] of a picture, from left to right and from top to bottom, each as the bytes of its [PixelKind], or as one byte
+ * that tells how bright it is.
+ */
 internal class Picture(
     val width: Int,
     val height: Int,
@@ -28,7 +31,7 @@ internal class Picture(
 ) {
     private val pixelBytes = pixels.size / (width * height)
 
-    /** Returns the bytes of a pixel's [PixelKind] in order, such as 0xRRGGBB. */
+    /** Returns the bytes of a pixel in order, such as 0xRRGGBB, or how bright it is. */
     fun pixel(
         x: Int,
         y: Int,
