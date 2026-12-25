@@ -15,7 +15,7 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * Requests [url] as [accept] with [userAgent] and returns the text of a 2xx answer, read through a cap
  * of [maxBytes], which counts decoded bytes when this client decodes compressed responses.
- * [provider] names the source in exception messages.
+ * [provider] names the source in exception messages, and [headers] are sent in addition to these two.
  *
  * @param notFound the exception for a 404, given its message; by default a 404 is like any other
  * error status.
@@ -31,7 +31,8 @@ internal suspend fun HttpClient.getBounded(
     maxBytes: Long,
     notFound: (String) -> SourceFetchException = ::SourceFetchException,
     accept: ContentType = ContentType.Application.Json,
-): String = getBoundedBytes(provider, url, userAgent, maxBytes, notFound, accept).decodeToString()
+    headers: Map<String, String> = emptyMap(),
+): String = getBoundedBytes(provider, url, userAgent, maxBytes, notFound, accept, headers).decodeToString()
 
 /** Like [getBounded], for an answer that is not text. */
 internal suspend fun HttpClient.getBoundedBytes(
@@ -41,11 +42,13 @@ internal suspend fun HttpClient.getBoundedBytes(
     maxBytes: Long,
     notFound: (String) -> SourceFetchException = ::SourceFetchException,
     accept: ContentType,
+    headers: Map<String, String> = emptyMap(),
 ): ByteArray {
     try {
         return prepareGet(url) {
             header(HttpHeaders.UserAgent, userAgent)
             accept(accept)
+            headers.forEach { (name, value) -> header(name, value) }
         }.execute { response ->
             val status = response.status
             val answered = "$provider answered HTTP ${status.value} for $url"
