@@ -27,6 +27,7 @@ import party.orlyk.outages.core.source.sumy.SumySource
 import party.orlyk.outages.core.source.ternopil.TernopilSource
 import party.orlyk.outages.core.source.volyn.VolynSource
 import party.orlyk.outages.core.source.yasno.YasnoSource
+import party.orlyk.outages.core.source.zakarpattia.ZakarpattiaSource
 
 /**
  * The outage-schedule sources the app offers: the server's list, so that a region added there appears without an app
@@ -81,6 +82,7 @@ class SourceList(
                     ChernivtsiSource.INFO,
                     TernopilSource.MAIN.info,
                     TernopilSource.SOUTH.info,
+                    ZakarpattiaSource.INFO,
                 )
 
         private val Key = stringPreferencesKey("sources")

@@ -50,6 +50,7 @@ import party.orlyk.outages.core.source.ternopil.TernopilSource
 import party.orlyk.outages.core.source.volyn.VolynSource
 import party.orlyk.outages.core.source.yasno.YasnoClient
 import party.orlyk.outages.core.source.yasno.YasnoSource
+import party.orlyk.outages.core.source.zakarpattia.ZakarpattiaSource
 import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.data.ChangeListener
 import party.orlyk.outages.data.PlaceRepository
@@ -215,6 +216,7 @@ interface AppGraph : ViewModelGraph {
                 ChernivtsiSource(http, userAgent),
                 TernopilSource(http, userAgent, clock, TernopilSource.MAIN),
                 TernopilSource(http, userAgent, clock, TernopilSource.SOUTH),
+                ZakarpattiaSource(http, userAgent, clock),
             )
         val readers = (listOf(loe) + YasnoSource.OPERATORS.map { YasnoSource(yasno, it) } + oblenergos).associateBy { it.info.id }
         return FallbackReaders { readers[it] }
