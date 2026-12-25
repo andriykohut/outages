@@ -54,10 +54,11 @@ class KharkivChannelParserTest {
     private fun schedule(
         day: String = "четвер, 24 грудня",
         groups: String = lines(),
-        from: String = "00:00",
+        hours: String = "з 00:00 до 24:00",
+        verb: String = "будуть діяти",
     ): String =
         "<i class=\"emoji\"><b>‼️</b></i> За вказівкою НЕК &quot;Укренерго&quot; у зв&#39;язку зі складною ситуацією, у $day, " +
-            "з $from до 24:00 у Харківській області будуть діяти графіки погодинних відключень (ГПВ). <br/><br/>" +
+            "$hours у Харківській області $verb графіки погодинних відключень (ГПВ). <br/><br/>" +
             "Години відсутності електропостачання по чергам/підчергам:<br/><br/>$groups<br/><br/>" +
             "ДЛЯ ПРОМИСЛОВОСТІ ТА БІЗНЕСУ з 00:00 до 24:00 діятимуть графіки обмеження потужності (ГОП)."
 
@@ -317,10 +318,53 @@ class KharkivChannelParserTest {
     }
 
     @Test
-    fun aScheduleThatStartsLaterInTheDay() {
-        val result = parse(page(evening to schedule(from = "08:00")))
+    fun everyKnownHeadlineIsRead() {
+        for (verb in listOf("будуть діяти", "діють", "діятимуть")) {
+            for (hours in listOf("з 00:00 до 24:00", "з 00:00 до 23:59", "з 08:00 до 22:00", "з 06:00 до 10:00 та з 16:00 до 22:00")) {
+                val result = parse(page(evening to schedule(hours = hours, verb = verb)))
 
-        assertEquals(listOf(TimeRange(780, 990)), result.versions.single().groups["1.1"])
+                assertEquals(emptyList(), result.parseFailures, "$hours $verb")
+                assertEquals(listOf(TimeRange(780, 990)), result.versions.single().groups["1.1"], "$hours $verb")
+            }
+        }
+    }
+
+    @Test
+    fun aHeadlineThatSaysTodayIsReadOnlyIfItIsOfThatDay() {
+        val text = schedule().replace("у четвер", "сьогодні")
+
+        val result = parse(page("2026-12-24T05:33:26+00:00" to text))
+        assertEquals(emptyList(), result.parseFailures)
+        assertEquals(today, result.versions.single().date)
+
+        assertRejected(text, "сьогодні")
+    }
+
+    @Test
+    fun aShortListThatFillsItsHoursLeavesTheOtherGroupsWithoutOutages() {
+        val groups =
+            "1.1 19:00-22:00<br/>1.2 19:00-22:00<br/>2.2 08:30-10:00<br/>6.1 06:00-08:30; 16:00-19:00<br/>6.2 16:00-19:00"
+        val result = parse(page(evening to schedule(groups = groups, hours = "з 06:00 до 10:00 та з 16:00 до 22:00")))
+
+        assertEquals(emptyList(), result.parseFailures)
+        val version = result.versions.single()
+        assertEquals(SIX_QUEUES.toSet(), version.groups.keys)
+        assertEquals(setOf("1.1", "1.2", "2.2", "6.1", "6.2"), version.groups.filterValues { it.isNotEmpty() }.keys)
+        assertEquals(listOf(TimeRange(360, 510), TimeRange(960, 1140)), version.groups["6.1"])
+    }
+
+    @Test
+    fun rejectsAShortListThatMayLackAGroup() {
+        fun assertLacksGroups(
+            hours: String,
+            vararg lines: String,
+        ) = assertRejected(schedule(groups = lines.joinToString("<br/>"), hours = hours), "missing groups")
+
+        assertLacksGroups("з 17:00 до 22:00", "3.2 17:00-18:30", "5.2 19:00-22:00")
+        assertLacksGroups("з 17:00 до 22:00", "3.2 17:00-18:30", "5.2 18:30-22:30")
+        assertLacksGroups("з 00:00 до 24:00", "3.2 00:00-12:00", "5.2 12:00-24:00")
+        assertLacksGroups("з 17:00 до 22:00", *SIX_QUEUES.take(7).map { "$it 17:00-22:00" }.toTypedArray())
+        assertLacksGroups("з 17:00 до 22:00")
     }
 
     @Test

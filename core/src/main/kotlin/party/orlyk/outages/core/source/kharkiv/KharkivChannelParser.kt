@@ -11,6 +11,7 @@ import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.DAY
 import party.orlyk.outages.core.source.EmergencyAnnouncement
 import party.orlyk.outages.core.source.MAX_DAYS_AHEAD
+import party.orlyk.outages.core.source.MINUTES_PER_DAY
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.channelMessages
@@ -24,17 +25,22 @@ import party.orlyk.outages.core.source.withNotice
  * A schedule is one message for one day: an announcement that names the day, and a line for each group, such as
  * "1.1 07:00-10:30; 17:30-21:00", or "2.1 не вимикається" for a group without outages. An update is another such message.
  *
+ * When the schedules are in force for a part of the day, the operator often lists only the groups that have outages.
+ *
  * Emergency shutdowns are announced, and sometimes called off, in messages of their own, which leave the hours as they
  * are. The channel also has messages that only explain such shutdowns, so an announcement counts only in a known wording.
  */
 internal object KharkivChannelParser {
     /** The weekdays from Monday on, as in "у четвер, 24 грудня". Friday has any of three apostrophes. */
     private val WEEKDAYS = listOf("понеділок", "вівторок", "середу", "четвер", "п['’ʼ]ятницю", "суботу", "неділю")
+
+    /** The hours in which the schedules are in force. */
+    private const val IN_FORCE = """з (\d{1,2}:\d{2}) до (\d{1,2}:\d{2})"""
+    private val IN_FORCE_SPAN = Regex(IN_FORCE)
     private val FIRST =
         Regex(
-            """[ув] (${WEEKDAYS.joinToString(
-                "|",
-            )}), ${DAY.pattern}, з \d{1,2}:\d{2} до 24:00 .*будуть діяти графіки погодинних відключень""",
+            "(?:[ув] (${WEEKDAYS.joinToString("|")})|сьогодні), ${DAY.pattern}, $IN_FORCE(?: та $IN_FORCE)* " +
+                ".*(?:будуть діяти|діють|діятимуть) графіки погодинних відключень",
             RegexOption.IGNORE_CASE,
         )
     private val UPDATE =
@@ -100,6 +106,8 @@ internal object KharkivChannelParser {
      * or the weekday is not that of the date. So is a message in another form that has a group or a range of hours or calls
      * schedules off, unless a schedule for [today] is newer.
      *
+     * Only a list that [isShortList] accepts can lack groups; they have no outages.
+     *
      * @throws ScheduleParseException if the page has no messages with text, or a schedule or an announcement has no
      * publication time.
      */
@@ -164,8 +172,13 @@ internal object KharkivChannelParser {
         schedule: Schedule,
     ): ScheduleVersion {
         val groups = mutableMapOf<String, List<TimeRange>>()
+        var inForce = emptyList<TimeRange>()
         for (line in schedule.lines) {
-            FIRST.find(line)?.let { checkWeekday(date, it.groupValues[1]) }
+            FIRST.find(line)?.let { headline ->
+                checkDay(date, schedule.publishedAt.date, headline.groupValues[1])
+                val spans = IN_FORCE_SPAN.findAll(headline.value).map { it.groupValues[1] to it.groupValues[2] }
+                inForce = outageHours(spans.toList(), "$date, the hours in force")
+            }
             val match = GROUP_LINE.matchEntire(line)
             if (match == null) {
                 if (GROUP_START in line || SPAN in line) fail(date, "unrecognised line \"$line\"")
@@ -177,14 +190,35 @@ internal object KharkivChannelParser {
             if (groups.put(group, outageHours(spans.toList(), "$date, group $group")) != null) fail(date, "group $group is listed twice")
         }
         val missing = info.groups - groups.keys
-        if (missing.isNotEmpty()) fail(date, "missing groups: ${missing.joinToString()}")
-        return ScheduleVersion(info.id, date, schedule.publishedAt, groups)
+        if (missing.isNotEmpty() && !isShortList(info, groups, inForce)) fail(date, "missing groups: ${missing.joinToString()}")
+        return ScheduleVersion(info.id, date, schedule.publishedAt, info.groups.associateWith { groups[it].orEmpty() })
     }
 
-    private fun checkWeekday(
+    /**
+     * Whether [groups] are all the groups with outages, and not a list that lacks one by mistake: they are at most half
+     * of the operator's groups, and their outages fill the hours [inForce], a part of the day, without a gap or an excess.
+     */
+    private fun isShortList(
+        info: SourceInfo,
+        groups: Map<String, List<TimeRange>>,
+        inForce: List<TimeRange>,
+    ): Boolean {
+        val minutes = minutes(inForce)
+        return groups.size <= info.groups.size / 2 && minutes.size < MINUTES_PER_DAY && minutes == minutes(groups.values.flatten())
+    }
+
+    private fun minutes(ranges: List<TimeRange>): Set<Int> = ranges.flatMapTo(mutableSetOf()) { it.start until it.end }
+
+    /** Checks the [weekday] in a headline, which is empty if the headline says "сьогодні". */
+    private fun checkDay(
         date: LocalDate,
+        publishedOn: LocalDate,
         weekday: String,
     ) {
+        if (weekday.isEmpty()) {
+            if (date != publishedOn) fail(date, "the text of $publishedOn says \"сьогодні\"")
+            return
+        }
         val expected = Regex(WEEKDAYS[date.dayOfWeek.ordinal], RegexOption.IGNORE_CASE)
         if (!expected.matches(weekday)) fail(date, "the text says \"$weekday\"")
     }
