@@ -7,6 +7,7 @@ import kotlinx.datetime.plus
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.MINUTES_PER_DAY
 import party.orlyk.outages.core.source.ScheduleParseException
+import party.orlyk.outages.core.source.ranges
 import java.util.BitSet
 
 /**
@@ -96,18 +97,3 @@ internal class OutageTimeline(
         const val MAX_MOVE = 6 * 60
     }
 }
-
-/** The parts of these ranges that are in none of [others]. */
-internal fun List<TimeRange>.without(others: List<TimeRange>): List<TimeRange> {
-    val minutes = BitSet()
-    forEach { minutes.set(it.start, it.end) }
-    others.forEach { minutes.clear(it.start, it.end) }
-    return ranges(minutes)
-}
-
-/** The minutes that are set in [minutes], those without a gap between them as one range. */
-private fun ranges(minutes: BitSet): List<TimeRange> =
-    generateSequence(minutes.nextSetBit(0)) { start -> minutes.nextSetBit(minutes.nextClearBit(start)) }
-        .takeWhile { it >= 0 }
-        .map { TimeRange(it, minutes.nextClearBit(it)) }
-        .toList()

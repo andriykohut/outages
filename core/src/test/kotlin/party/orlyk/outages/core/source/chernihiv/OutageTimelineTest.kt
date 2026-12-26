@@ -134,10 +134,4 @@ class OutageTimelineTest {
         assertEquals("20:00–24:00", timeline.text(today))
         assertEquals("05:00–07:00", timeline.text(tomorrow))
     }
-
-    @Test
-    fun rangesWithoutOthers() {
-        val ranges = listOf(range("08:00", "12:00"), range("14:00", "16:00"))
-        assertEquals("08:00–09:00, 10:00–12:00", ranges.without(listOf(range("09:00", "10:00"), range("14:00", "24:00"))).formatRanges())
-    }
 }
