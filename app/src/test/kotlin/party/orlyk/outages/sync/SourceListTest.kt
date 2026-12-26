@@ -57,6 +57,7 @@ class SourceListTest {
                     "ternopil",
                     "ternopil-south",
                     "zakarpattia",
+                    "poltava",
                 ),
                 SourceList.BuiltIn.map { it.id },
             )

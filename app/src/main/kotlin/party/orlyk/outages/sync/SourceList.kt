@@ -21,6 +21,7 @@ import party.orlyk.outages.core.source.chernivtsi.ChernivtsiSource
 import party.orlyk.outages.core.source.khmelnytskyi.KhmelnytskyiSource
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.core.source.mykolaiv.MykolaivSource
+import party.orlyk.outages.core.source.poltava.PoltavaSource
 import party.orlyk.outages.core.source.prykarpattia.PrykarpattiaSource
 import party.orlyk.outages.core.source.rivne.RivneSource
 import party.orlyk.outages.core.source.sumy.SumySource
@@ -83,6 +84,7 @@ class SourceList(
                     TernopilSource.MAIN.info,
                     TernopilSource.SOUTH.info,
                     ZakarpattiaSource.INFO,
+                    PoltavaSource.INFO,
                 )
 
         private val Key = stringPreferencesKey("sources")
