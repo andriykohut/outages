@@ -20,6 +20,7 @@ class ConfigTest {
                 dtekFilesUrl = null,
                 poltavaUrl = "https://www.poe.pl.ua",
                 zaporizhzhiaUrl = "https://www.zoe.com.ua",
+                zhytomyrFileUrl = null,
             ),
             config,
         )
@@ -38,6 +39,7 @@ class ConfigTest {
                     "DTEK_FILES_URL" to "http://files.test/dtek",
                     "POLTAVA_URL" to "https://poltava.test:8443",
                     "ZAPORIZHZHIA_URL" to "https://zaporizhzhia.test:8443",
+                    "ZHYTOMYR_FILE_URL" to "http://files.test/zhytomyr.json",
                 ),
             )
 
@@ -51,6 +53,7 @@ class ConfigTest {
                 dtekFilesUrl = "http://files.test/dtek",
                 poltavaUrl = "https://poltava.test:8443",
                 zaporizhzhiaUrl = "https://zaporizhzhia.test:8443",
+                zhytomyrFileUrl = "http://files.test/zhytomyr.json",
             ),
             config,
         )
@@ -58,7 +61,16 @@ class ConfigTest {
 
     @Test
     fun blankVariablesTakeTheirDefaults() {
-        val names = listOf("PORT", "DB_PATH", "POLL_INTERVAL_SECONDS", "DTEK_FILES_URL", "POLTAVA_URL", "ZAPORIZHZHIA_URL")
+        val names =
+            listOf(
+                "PORT",
+                "DB_PATH",
+                "POLL_INTERVAL_SECONDS",
+                "DTEK_FILES_URL",
+                "POLTAVA_URL",
+                "ZAPORIZHZHIA_URL",
+                "ZHYTOMYR_FILE_URL",
+            )
         val config = Config.fromEnv(names.associateWith { " " })
 
         assertEquals(8080, config.port)
@@ -67,6 +79,7 @@ class ConfigTest {
         assertEquals(null, config.dtekFilesUrl)
         assertEquals("https://www.poe.pl.ua", config.poltavaUrl)
         assertEquals("https://www.zoe.com.ua", config.zaporizhzhiaUrl)
+        assertEquals(null, config.zhytomyrFileUrl)
     }
 
     @Test

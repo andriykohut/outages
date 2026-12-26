@@ -117,6 +117,7 @@ class AppGraphTest {
         assertNull(readers.reader("chernihiv"))
         assertNull(readers.reader("dtek-oem"))
         assertNull(readers.reader("dtek-krem"))
+        assertNull(readers.reader("zhytomyr"))
     }
 
     @Test

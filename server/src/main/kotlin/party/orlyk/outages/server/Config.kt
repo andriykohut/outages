@@ -15,6 +15,7 @@ data class Config(
     val dtekFilesUrl: String?,
     val poltavaUrl: String,
     val zaporizhzhiaUrl: String,
+    val zhytomyrFileUrl: String?,
 ) {
     companion object {
         /**
@@ -31,7 +32,10 @@ data class Config(
          *   Odesa region and Kyiv oblast;
          * - `POLTAVA_URL` (`https://www.poe.pl.ua`) and `ZAPORIZHZHIA_URL` (`https://www.zoe.com.ua`), the addresses at
          *   which this server reaches the sites of Полтаваобленерго and Запоріжжяобленерго, which can be reached only from
-         *   Ukraine.
+         *   Ukraine;
+         * - `ZHYTOMYR_FILE_URL` (none), the address of the file that
+         *   [ZhytomyrSource][party.orlyk.outages.core.source.zhytomyr.ZhytomyrSource] reads. Without it the server does not
+         *   offer Zhytomyr region.
          *
          * @throws IllegalArgumentException if `PORT` is not a whole number from 1 to 65535 or
          * `POLL_INTERVAL_SECONDS` is not a whole number of at least 60. The message names the variable.
@@ -41,6 +45,8 @@ data class Config(
                 name: String,
                 default: String,
             ) = env[name]?.takeIf { it.isNotBlank() } ?: default
+
+            fun optional(name: String) = env[name]?.trim()?.takeIf { it.isNotEmpty() }
 
             fun number(
                 name: String,
@@ -58,9 +64,10 @@ data class Config(
                 fcmServiceAccountPath = text("FCM_SERVICE_ACCOUNT", "/run/secrets/fcm-service-account.json"),
                 pollInterval = number("POLL_INTERVAL_SECONDS", 120, 60..Int.MAX_VALUE).seconds,
                 userAgent = text("USER_AGENT", "outages-server/0.1 (+https://github.com/andriykohut/outages)"),
-                dtekFilesUrl = env["DTEK_FILES_URL"]?.trim()?.takeIf { it.isNotEmpty() },
+                dtekFilesUrl = optional("DTEK_FILES_URL"),
                 poltavaUrl = text("POLTAVA_URL", PoltavaSource.SITE_URL).trim(),
                 zaporizhzhiaUrl = text("ZAPORIZHZHIA_URL", ZaporizhzhiaSource.SITE_URL).trim(),
+                zhytomyrFileUrl = optional("ZHYTOMYR_FILE_URL"),
             )
         }
     }
