@@ -18,6 +18,7 @@ class ConfigTest {
                 pollInterval = 120.seconds,
                 userAgent = "outages-server/0.1 (+https://github.com/andriykohut/outages)",
                 dtekFilesUrl = null,
+                poltavaUrl = "https://www.poe.pl.ua",
             ),
             config,
         )
@@ -34,6 +35,7 @@ class ConfigTest {
                     "POLL_INTERVAL_SECONDS" to "60",
                     "USER_AGENT" to "outages-server/9",
                     "DTEK_FILES_URL" to "http://files.test/dtek",
+                    "POLTAVA_URL" to "https://poltava.test:8443",
                 ),
             )
 
@@ -45,6 +47,7 @@ class ConfigTest {
                 pollInterval = 60.seconds,
                 userAgent = "outages-server/9",
                 dtekFilesUrl = "http://files.test/dtek",
+                poltavaUrl = "https://poltava.test:8443",
             ),
             config,
         )
@@ -52,12 +55,14 @@ class ConfigTest {
 
     @Test
     fun blankVariablesTakeTheirDefaults() {
-        val config = Config.fromEnv(mapOf("PORT" to "", "DB_PATH" to " ", "POLL_INTERVAL_SECONDS" to "", "DTEK_FILES_URL" to " "))
+        val names = listOf("PORT", "DB_PATH", "POLL_INTERVAL_SECONDS", "DTEK_FILES_URL", "POLTAVA_URL")
+        val config = Config.fromEnv(names.associateWith { " " })
 
         assertEquals(8080, config.port)
         assertEquals("/data/outages.db", config.dbPath)
         assertEquals(120.seconds, config.pollInterval)
         assertEquals(null, config.dtekFilesUrl)
+        assertEquals("https://www.poe.pl.ua", config.poltavaUrl)
     }
 
     @Test

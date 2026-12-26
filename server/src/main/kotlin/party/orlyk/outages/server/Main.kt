@@ -25,6 +25,7 @@ import party.orlyk.outages.core.source.kirovohrad.KirovohradSource
 import party.orlyk.outages.core.source.loe.LoeClient
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.core.source.mykolaiv.MykolaivSource
+import party.orlyk.outages.core.source.poltava.PoltavaSource
 import party.orlyk.outages.core.source.prykarpattia.PrykarpattiaSource
 import party.orlyk.outages.core.source.rivne.RivneSource
 import party.orlyk.outages.core.source.sumy.SumySource
@@ -68,8 +69,8 @@ private val OBLENERGO_POLL_INTERVAL = 5.minutes
 
 /**
  * Runs the server until the process is stopped: polls LOE, YASNO's operators and the operators of Cherkasy, Rivne,
- * Ivano-Frankivsk, Kharkiv, Khmelnytskyi, Kirovohrad, Volyn, Sumy, Mykolaiv, Chernivtsi, Ternopil, Zakarpattia
- * and Chernihiv regions in the background, each on its own loop, and serves the HTTP API on the configured port, with settings from
+ * Ivano-Frankivsk, Kharkiv, Khmelnytskyi, Kirovohrad, Volyn, Sumy, Mykolaiv, Chernivtsi, Ternopil, Zakarpattia,
+ * Chernihiv and Poltava regions in the background, each on its own loop, and serves the HTTP API on the configured port, with settings from
  * the environment (see [Config.fromEnv]). Odesa region and Kyiv oblast are among them when [Config.dtekFilesUrl] is set.
  *
  * Exits with status 1 when the configuration is invalid, when a service-account file is present but unusable (the
@@ -115,6 +116,7 @@ fun main() {
             TernopilSource(http, config.userAgent, clock, TernopilSource.SOUTH),
             ZakarpattiaSource(http, config.userAgent, clock),
             ChernihivSource(http, config.userAgent, clock),
+            PoltavaSource(http, config.userAgent, clock, config.poltavaUrl, readsChannel = true),
         )
     val dtek =
         config.dtekFilesUrl
