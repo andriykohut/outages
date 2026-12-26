@@ -216,6 +216,7 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
                         onQuietEnd = settings::setQuietEnd,
                         onSummary = settings::setSummary,
                         onTheme = settings::setTheme,
+                        onLanguage = settings::setLanguage,
                         onNotificationCategories = { context.openNotificationSettings() },
                         onAllowExactAlarms = { context.openExactAlarmSettings() },
                         onAllowNotifications = {

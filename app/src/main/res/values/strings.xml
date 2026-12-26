@@ -153,6 +153,11 @@
     <string name="theme_light">Світла</string>
     <string name="theme_dark">Темна</string>
     <string name="theme_note">Світла й темна перемикаються разом із системою. Кольорів шпалер застосунок не переймає.</string>
+    <string name="language_label">Мова</string>
+    <string name="language_system">Як у системі</string>
+    <!-- Each language by its own name, so that whoever reads only that one finds it. -->
+    <string name="language_ukrainian" translatable="false">Українська</string>
+    <string name="language_english" translatable="false">English</string>
     <string name="notification_categories_title">Категорії сповіщень</string>
     <string name="notification_categories_description">Звук і вигляд кожного типу — в Android</string>
     <string name="about_label">Про застосунок</string>

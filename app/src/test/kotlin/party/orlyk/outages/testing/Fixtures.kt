@@ -3,6 +3,7 @@
 package party.orlyk.outages.testing
 
 import android.app.AlarmManager
+import android.app.Application
 import android.content.Context
 import android.content.Intent
 import androidx.room3.Room
@@ -25,6 +26,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlarmManager.ScheduledAlarm
 import party.orlyk.outages.OutagesApp
@@ -50,6 +52,12 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+
+/** Makes the app's resources resolve in [language] and tells the app, as the system does when its language changes. */
+fun Application.changeLanguage(language: String) {
+    RuntimeEnvironment.setQualifiers("+$language")
+    onConfigurationChanged(resources.configuration)
+}
 
 /** Group 3.1 on the mockups' day, 16 December 2026: without power 06:00–09:30 and 16:30–20:00. */
 val HOME_TODAY = listOf(TimeRange(360, 570), TimeRange(990, 1200))

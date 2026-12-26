@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.datetime.LocalTime
 import party.orlyk.outages.R
+import party.orlyk.outages.data.AppLanguage
 import party.orlyk.outages.data.ThemeMode
 import party.orlyk.outages.ui.components.AppBar
 import party.orlyk.outages.ui.components.FocusRingIndication
@@ -48,8 +49,9 @@ private enum class QuietEnd { START, END }
 private val LinkFocus = FocusRingIndication(RoundedCornerShape(12.dp))
 
 /**
- * The settings: quiet hours, the morning summary, the theme, and what the app is. A permission the alerts need and
- * the system has not given stands first, as a row that asks for it; the rows are absent while both are given.
+ * The settings: quiet hours, the morning summary, the theme, the language, and what the app is. A permission the alerts
+ * need and the system has not given stands first, as a row that asks for it; the rows are absent while both are given.
+ * The language is absent where the app can only follow the phone.
  */
 @Composable
 fun SettingsScreen(
@@ -60,6 +62,7 @@ fun SettingsScreen(
     onQuietEnd: (LocalTime) -> Unit,
     onSummary: (Boolean) -> Unit,
     onTheme: (ThemeMode) -> Unit,
+    onLanguage: (AppLanguage) -> Unit,
     onNotificationCategories: () -> Unit,
     onAllowExactAlarms: () -> Unit,
     onAllowNotifications: () -> Unit,
@@ -106,6 +109,19 @@ fun SettingsScreen(
             Modifier.padding(top = 10.dp).fillMaxWidth(),
         )
         Note(stringResource(R.string.theme_note))
+        if (state.language != null) {
+            SectionLabel(stringResource(R.string.language_label))
+            SegmentedTabs(
+                listOf(
+                    stringResource(R.string.language_system),
+                    stringResource(R.string.language_ukrainian),
+                    stringResource(R.string.language_english),
+                ),
+                selected = state.language.ordinal,
+                onSelect = { onLanguage(AppLanguage.entries[it]) },
+                Modifier.padding(top = 10.dp).fillMaxWidth(),
+            )
+        }
         InsetRow(
             stringResource(R.string.notification_categories_title),
             stringResource(R.string.notification_categories_description),

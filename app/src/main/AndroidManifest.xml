@@ -50,8 +50,9 @@
 
         <!--
             Plans the alarms again after a reboot or an update, which clear them, after a change of the time or the time
-            zone, which moves the morning summary, and after the grant of the exact alarm permission. The system sends
-            these broadcasts as itself, which a receiver that is not exported still accepts.
+            zone, which moves the morning summary, and after the grant of the exact alarm permission. After a change of the
+            language, the phone's or only the app's, it translates the notification channels and the pinned countdowns. The
+            system sends these broadcasts as itself, which a receiver that is not exported still accepts.
         -->
         <receiver
             android:name=".alarm.RescheduleReceiver"
@@ -61,6 +62,7 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>

@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 import party.orlyk.outages.R
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.data.ChangeDispatcher
+import party.orlyk.outages.data.LanguageStore
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
 import party.orlyk.outages.data.db.GroupDay
@@ -107,6 +108,7 @@ class PlaceFlowViewModel(
     private val refresh: RefreshScheduler,
     private val cards: PlaceCardFactory,
     sources: SourceList,
+    languages: LanguageStore,
     private val resources: Resources,
     clock: Clock,
 ) : ViewModel() {
@@ -122,7 +124,9 @@ class PlaceFlowViewModel(
             loadingDraft,
             minuteTicksWithDay(clock, store::observeFrom),
             sources.observe(),
-        ) { draft, isLoading, (now, days), list ->
+            // The state holds texts, which are made again in a new language.
+            languages.language,
+        ) { draft, isLoading, (now, days), list, _ ->
             flowState(draft, isLoading, days, now, list)
         }.stateIn(viewModelScope, WhileScreenVisible, flowState(null, true, emptyList(), clock.now(), SourceList.BuiltIn))
 

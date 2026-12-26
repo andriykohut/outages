@@ -43,6 +43,7 @@ import party.orlyk.outages.testing.TestOutagesApp
 import party.orlyk.outages.testing.WORK_TODAY
 import party.orlyk.outages.testing.alarmOf
 import party.orlyk.outages.testing.awaitAppScopeWork
+import party.orlyk.outages.testing.changeLanguage
 import party.orlyk.outages.testing.intent
 import party.orlyk.outages.testing.requestCode
 import party.orlyk.outages.testing.scheduledAlarms
@@ -808,6 +809,21 @@ class AlarmReceiverTest {
     }
 
     @Test
+    fun changeOfTheLanguageTranslatesThePinnedCountdownAndTheCategories() {
+        Channels.create(app)
+        seed(Triple("Дім", "3.1", 30))
+        setCountdown(true, "Дім")
+        rescheduleAt("2026-12-16T13:40:00Z")
+        assertEquals(listOf("Світло вимкнуть о 16:30"), countdowns.map(::title))
+
+        app.changeLanguage("en")
+        deliver(Intent(Intent.ACTION_LOCALE_CHANGED))
+
+        assertEquals(listOf("Power off at 16:30"), countdowns.map(::title))
+        assertEquals("Outage countdown", notifications.getNotificationChannel(Channels.COUNTDOWN).name)
+    }
+
+    @Test
     fun switchingTheCountdownOffAndOnBringsAHiddenOneBack() {
         seed(Triple("Дім", "3.1", 30))
         setCountdown(true, "Дім")
@@ -857,13 +873,14 @@ class AlarmReceiverTest {
     }
 
     @Test
-    fun everyBroadcastThatClearsAlarmsReachesTheRescheduleReceiver() {
+    fun everyBroadcastThatOutdatesAPlanReachesTheRescheduleReceiver() {
         val actions =
             listOf(
                 Intent.ACTION_BOOT_COMPLETED,
                 Intent.ACTION_MY_PACKAGE_REPLACED,
                 Intent.ACTION_TIME_CHANGED,
                 Intent.ACTION_TIMEZONE_CHANGED,
+                Intent.ACTION_LOCALE_CHANGED,
                 ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
             )
 

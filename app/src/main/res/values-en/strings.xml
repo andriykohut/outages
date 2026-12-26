@@ -153,6 +153,8 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_note">Light and dark follow the system. The app does not take colours from your wallpaper.</string>
+    <string name="language_label">Language</string>
+    <string name="language_system">System</string>
     <string name="notification_categories_title">Notification categories</string>
     <string name="notification_categories_description">The sound and look of each type are set in Android</string>
     <string name="about_label">About</string>

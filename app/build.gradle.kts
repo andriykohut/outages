@@ -76,6 +76,18 @@ android {
         }
     }
 
+    // Android's settings offer the languages that the app has texts in.
+    androidResources {
+        generateLocaleConfig = true
+    }
+
+    // Google Play would install only the phone's languages, and the user can choose another one for the app.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
