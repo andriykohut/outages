@@ -17,6 +17,7 @@ class ConfigTest {
                 fcmServiceAccountPath = "/run/secrets/fcm-service-account.json",
                 pollInterval = 120.seconds,
                 userAgent = "outages-server/0.1 (+https://github.com/andriykohut/outages)",
+                dtekFilesUrl = null,
             ),
             config,
         )
@@ -32,6 +33,7 @@ class ConfigTest {
                     "FCM_SERVICE_ACCOUNT" to "/tmp/sa.json",
                     "POLL_INTERVAL_SECONDS" to "60",
                     "USER_AGENT" to "outages-server/9",
+                    "DTEK_FILES_URL" to "http://files.test/dtek",
                 ),
             )
 
@@ -42,6 +44,7 @@ class ConfigTest {
                 fcmServiceAccountPath = "/tmp/sa.json",
                 pollInterval = 60.seconds,
                 userAgent = "outages-server/9",
+                dtekFilesUrl = "http://files.test/dtek",
             ),
             config,
         )
@@ -49,11 +52,12 @@ class ConfigTest {
 
     @Test
     fun blankVariablesTakeTheirDefaults() {
-        val config = Config.fromEnv(mapOf("PORT" to "", "DB_PATH" to " ", "POLL_INTERVAL_SECONDS" to ""))
+        val config = Config.fromEnv(mapOf("PORT" to "", "DB_PATH" to " ", "POLL_INTERVAL_SECONDS" to "", "DTEK_FILES_URL" to " "))
 
         assertEquals(8080, config.port)
         assertEquals("/data/outages.db", config.dbPath)
         assertEquals(120.seconds, config.pollInterval)
+        assertEquals(null, config.dtekFilesUrl)
     }
 
     @Test

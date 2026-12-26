@@ -18,6 +18,7 @@ import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.cherkasy.CherkasySource
 import party.orlyk.outages.core.source.chernihiv.ChernihivSource
 import party.orlyk.outages.core.source.chernivtsi.ChernivtsiSource
+import party.orlyk.outages.core.source.dtek.DtekSource
 import party.orlyk.outages.core.source.kharkiv.KharkivSource
 import party.orlyk.outages.core.source.khmelnytskyi.KhmelnytskyiSource
 import party.orlyk.outages.core.source.kirovohrad.KirovohradSource
@@ -59,14 +60,17 @@ private const val REQUEST_TIMEOUT_MILLIS = 90_000L
 
 private val YASNO_POLL_INTERVAL = 3.minutes
 
-/** For the Telegram channels of three operators and the other operators' own sites, which are smaller than LOE's and YASNO's APIs. */
+/**
+ * For the Telegram channels of three operators, the other operators' own sites, which are smaller than LOE's and YASNO's APIs, and
+ * the files of DTEK's pages with DTEK's own Telegram channel.
+ */
 private val OBLENERGO_POLL_INTERVAL = 5.minutes
 
 /**
  * Runs the server until the process is stopped: polls LOE, YASNO's operators and the operators of Cherkasy, Rivne,
  * Ivano-Frankivsk, Kharkiv, Khmelnytskyi, Kirovohrad, Volyn, Sumy, Mykolaiv, Chernivtsi, Ternopil, Zakarpattia
  * and Chernihiv regions in the background, each on its own loop, and serves the HTTP API on the configured port, with settings from
- * the environment (see [Config.fromEnv]).
+ * the environment (see [Config.fromEnv]). Odesa region and Kyiv oblast are among them when [Config.dtekFilesUrl] is set.
  *
  * Exits with status 1 when the configuration is invalid, when a service-account file is present but unusable (the
  * server never falls back to logging pushes silently, because that would hide a broken production setup), or when
@@ -112,6 +116,10 @@ fun main() {
             ZakarpattiaSource(http, config.userAgent, clock),
             ChernihivSource(http, config.userAgent, clock),
         )
+    val dtek =
+        config.dtekFilesUrl
+            ?.let { url -> DtekSource.NETWORKS.map { DtekSource(http, config.userAgent, clock, url, it) } }
+            .orEmpty()
 
     fun pollLoop(
         source: ScheduleSource,
@@ -122,7 +130,7 @@ fun main() {
     val loops =
         listOf(pollLoop(loe, loe, config.pollInterval)) +
             yasno.map { pollLoop(it, null, YASNO_POLL_INTERVAL) } +
-            oblenergos.map { pollLoop(it, null, OBLENERGO_POLL_INTERVAL) }
+            (oblenergos + dtek).map { pollLoop(it, null, OBLENERGO_POLL_INTERVAL) }
     // The store is blocking JDBC, so the loops run on the IO dispatcher.
     val polling = SupervisorJob()
     val pollScope = CoroutineScope(polling + Dispatchers.IO)
@@ -130,7 +138,7 @@ fun main() {
 
     val server =
         embeddedServer(ServerCIO, port = config.port, host = "0.0.0.0") {
-            module(store, listOf(loe) + yasno + oblenergos, push.mode, clock)
+            module(store, listOf(loe) + yasno + oblenergos + dtek, push.mode, clock)
         }
     server.monitor.subscribe(ApplicationStopped) {
         log.info("Shutting down")

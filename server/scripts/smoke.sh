@@ -26,7 +26,7 @@ cleanup() {
 trap cleanup EXIT
 
 # The hosts of the operators resolve to the container itself, so the test neither depends on them nor sends them any
-# requests.
+# requests. The files of DTEK's pages are looked for there too, which makes the server offer their two regions.
 container=$(docker run --detach --memory=128m --mount type=volume,dst=/data \
   --add-host=api.loe.lviv.ua:127.0.0.1 --add-host=app.yasno.ua:127.0.0.1 \
   --add-host=www.cherkasyoblenergo.com:127.0.0.1 --add-host=www.roe.vsei.ua:127.0.0.1 \
@@ -35,6 +35,7 @@ container=$(docker run --detach --memory=128m --mount type=volume,dst=/data \
   --add-host=www.soe.com.ua:127.0.0.1 --add-host=off.energy.mk.ua:127.0.0.1 \
   --add-host=oblenergo.cv.ua:127.0.0.1 --add-host=api-poweron.toe.com.ua:127.0.0.1 \
   --add-host=api-outage-zakarpat-energy.inneti.net:127.0.0.1 \
+  --env DTEK_FILES_URL=http://127.0.0.1:1 \
   --publish 127.0.0.1::8080 "$image")
 
 base="http://$(docker port "$container" 8080/tcp | head -n 1)"
@@ -46,7 +47,7 @@ until [ "$(curl --silent --max-time 2 --output "$body" --write-out '%{http_code}
   fi
   sleep 0.5
 done
-ids="loe dtek-kem dtek-dnem cek cherkasy rivne prykarpattia kharkiv khmelnytskyi kirovohrad volyn sumy mykolaiv chernivtsi ternopil ternopil-south zakarpattia chernihiv"
+ids="loe dtek-kem dtek-dnem cek cherkasy rivne prykarpattia kharkiv khmelnytskyi kirovohrad volyn sumy mykolaiv chernivtsi ternopil ternopil-south zakarpattia chernihiv dtek-oem dtek-krem"
 for id in $ids; do
   if ! grep -q "\"$id\"" "$body"; then
     echo "FAIL: /v1/sources does not list $id: $(cat "$body")" >&2
