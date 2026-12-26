@@ -1,6 +1,7 @@
 package party.orlyk.outages.server
 
 import party.orlyk.outages.core.source.poltava.PoltavaSource
+import party.orlyk.outages.core.source.zaporizhzhia.ZaporizhzhiaSource
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -13,6 +14,7 @@ data class Config(
     val userAgent: String,
     val dtekFilesUrl: String?,
     val poltavaUrl: String,
+    val zaporizhzhiaUrl: String,
 ) {
     companion object {
         /**
@@ -27,8 +29,9 @@ data class Config(
          * - `DTEK_FILES_URL` (none), the address of the folder with the files that
          *   [DtekSource][party.orlyk.outages.core.source.dtek.DtekSource] reads. Without it the server does not offer
          *   Odesa region and Kyiv oblast;
-         * - `POLTAVA_URL` (`https://www.poe.pl.ua`), the address at which this server reaches the site of
-         *   Полтаваобленерго, which can be reached only from Ukraine.
+         * - `POLTAVA_URL` (`https://www.poe.pl.ua`) and `ZAPORIZHZHIA_URL` (`https://www.zoe.com.ua`), the addresses at
+         *   which this server reaches the sites of Полтаваобленерго and Запоріжжяобленерго, which can be reached only from
+         *   Ukraine.
          *
          * @throws IllegalArgumentException if `PORT` is not a whole number from 1 to 65535 or
          * `POLL_INTERVAL_SECONDS` is not a whole number of at least 60. The message names the variable.
@@ -57,6 +60,7 @@ data class Config(
                 userAgent = text("USER_AGENT", "outages-server/0.1 (+https://github.com/andriykohut/outages)"),
                 dtekFilesUrl = env["DTEK_FILES_URL"]?.trim()?.takeIf { it.isNotEmpty() },
                 poltavaUrl = text("POLTAVA_URL", PoltavaSource.SITE_URL).trim(),
+                zaporizhzhiaUrl = text("ZAPORIZHZHIA_URL", ZaporizhzhiaSource.SITE_URL).trim(),
             )
         }
     }

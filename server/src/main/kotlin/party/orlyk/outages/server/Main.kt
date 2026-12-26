@@ -34,6 +34,7 @@ import party.orlyk.outages.core.source.volyn.VolynSource
 import party.orlyk.outages.core.source.yasno.YasnoClient
 import party.orlyk.outages.core.source.yasno.YasnoSource
 import party.orlyk.outages.core.source.zakarpattia.ZakarpattiaSource
+import party.orlyk.outages.core.source.zaporizhzhia.ZaporizhzhiaSource
 import party.orlyk.outages.server.api.module
 import party.orlyk.outages.server.poll.PollLoop
 import party.orlyk.outages.server.poll.Poller
@@ -70,8 +71,9 @@ private val OBLENERGO_POLL_INTERVAL = 5.minutes
 /**
  * Runs the server until the process is stopped: polls LOE, YASNO's operators and the operators of Cherkasy, Rivne,
  * Ivano-Frankivsk, Kharkiv, Khmelnytskyi, Kirovohrad, Volyn, Sumy, Mykolaiv, Chernivtsi, Ternopil, Zakarpattia,
- * Chernihiv and Poltava regions in the background, each on its own loop, and serves the HTTP API on the configured port, with settings from
- * the environment (see [Config.fromEnv]). Odesa region and Kyiv oblast are among them when [Config.dtekFilesUrl] is set.
+ * Chernihiv, Poltava and Zaporizhzhia regions in the background, each on its own loop, and serves the HTTP API on the
+ * configured port, with settings from the environment (see [Config.fromEnv]). Odesa region and Kyiv oblast are among them
+ * when [Config.dtekFilesUrl] is set.
  *
  * Exits with status 1 when the configuration is invalid, when a service-account file is present but unusable (the
  * server never falls back to logging pushes silently, because that would hide a broken production setup), or when
@@ -87,7 +89,11 @@ fun main() {
         }
     val clock = Clock.System
 
-    val http = HttpClient(ClientCIO) { configureOutboundClient() }
+    val http =
+        HttpClient(ClientCIO) {
+            engine { https { trustManager = outboundTrustManager() } }
+            configureOutboundClient()
+        }
     val push =
         try {
             createPushSender(config, http, clock)
@@ -117,6 +123,7 @@ fun main() {
             ZakarpattiaSource(http, config.userAgent, clock),
             ChernihivSource(http, config.userAgent, clock),
             PoltavaSource(http, config.userAgent, clock, config.poltavaUrl, readsChannel = true),
+            ZaporizhzhiaSource(http, config.userAgent, clock, config.zaporizhzhiaUrl),
         )
     val dtek =
         config.dtekFilesUrl
