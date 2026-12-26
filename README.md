@@ -43,11 +43,11 @@
 | Закарпатська | Закарпаттяобленерго | 1.1–6.2 | [zakarpat.energy](https://zakarpat.energy/customers/break-in-electricity-supply/schedule/) |
 | Івано-Франківська | Прикарпаттяобленерго | 1.1–6.2 | [svitlo.oe.if.ua](https://svitlo.oe.if.ua) |
 | Київ (місто) | ДТЕК Київські електромережі | 1.1–60.1 | [YASNO](https://static.yasno.ua/kyiv/outages) |
-| Київська | ДТЕК Київські регіональні електромережі | 1.1–6.2 | [dtek-krem.com.ua](https://www.dtek-krem.com.ua/ua/shutdowns) |
+| Київська | ДТЕК Київські регіональні електромережі | 1.1–6.2 | [dtek-krem.com.ua](https://www.dtek-krem.com.ua/ua/shutdowns), [канал у Telegram](https://t.me/dtek_ua) |
 | Кіровоградська | Кіровоградобленерго | 1.1–6.2 | [канал у Telegram](https://t.me/SvitloKropyvnytskyiMisto) |
 | Львівська | Львівобленерго | 1.1–6.2 | [poweron.loe.lviv.ua](https://poweron.loe.lviv.ua) |
 | Миколаївська | Миколаївобленерго | 1.1–6.2 | [off.energy.mk.ua](https://off.energy.mk.ua) |
-| Одеська | ДТЕК Одеські електромережі | 1.1–6.2 | [dtek-oem.com.ua](https://www.dtek-oem.com.ua/ua/shutdowns) |
+| Одеська | ДТЕК Одеські електромережі | 1.1–6.2 | [dtek-oem.com.ua](https://www.dtek-oem.com.ua/ua/shutdowns), [канал у Telegram](https://t.me/dtek_ua) |
 | Рівненська | Рівнеобленерго | 1.1–6.2 | [roe.vsei.ua](https://www.roe.vsei.ua/disconnections) |
 | Сумська | Сумиобленерго | 1.1–6.2 | [soe.com.ua](https://www.soe.com.ua/consumers/shutdowns) |
 | Тернопільська | Тернопільобленерго | 1.1–6.2 | [poweron.toe.com.ua](https://poweron.toe.com.ua) |

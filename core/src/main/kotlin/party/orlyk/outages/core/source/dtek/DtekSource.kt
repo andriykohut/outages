@@ -1,6 +1,7 @@
 package party.orlyk.outages.core.source.dtek
 
 import io.ktor.client.HttpClient
+import io.ktor.http.ContentType
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.SerializationException
@@ -15,29 +16,40 @@ import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.getBounded
+import party.orlyk.outages.core.source.withNotice
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 
-/** A distribution network of ДТЕК and the name of the [file] with what its shutdowns page says. */
+/**
+ * A distribution network of ДТЕК: the name of the [file] with what its shutdowns page says, and the [names] by which the
+ * headlines of ДТЕК's channel call its region.
+ */
 class DtekNetwork(
     val info: SourceInfo,
     val file: String,
+    val names: Regex,
 )
 
 /**
  * The schedules of one [network] of ДТЕК, from a file in the folder [filesUrl].
  *
  * This class never asks ДТЕК's site. A program outside this repository reads the site's shutdowns page and renews the file
- * after every good reading, also when nothing changed; [DtekFileParser] describes the file. One fetch is one request, read
- * through a cap of 1 MiB. A file that is older than 20 minutes by [clock], or whose page is not of the day on which it was
- * read, is a [SourceFetchException], because its hours can be out of date.
+ * after every good reading, also when nothing changed; [DtekFileParser] describes the file. One fetch is a request for the
+ * file and one for the page of ДТЕК's Telegram channel, each read through a cap of 1 MiB. A file that is older than
+ * 20 minutes by [clock], or whose page is not of the day on which it was read, is a [SourceFetchException], because its
+ * hours can be out of date.
  *
  * The page keeps its hours during emergency shutdowns, and only the banner above them tells of these. Shutdowns in the
  * whole network put every group in [emergency][party.orlyk.outages.core.model.ScheduleVersion.emergency], on today and
  * on every published day. Those in some places, or in words that are not known, are today's
- * [emergencyNoticeAt][party.orlyk.outages.core.model.ScheduleVersion.emergencyNoticeAt], if today has hours. The page does not
- * say when they began, so the notice has the time of the day's first reading since which every file had it. It is kept in memory: after a
- * restart it is the time of the next file.
+ * [emergencyNoticeAt][party.orlyk.outages.core.model.ScheduleVersion.emergencyNoticeAt], if today has hours. The page
+ * does not say when they began, so the notice has the time of the day's first reading since which every file had it. It is
+ * kept in memory: after a restart it is the time of the next file.
+ *
+ * The banner does not show all emergency shutdowns, so those that ДТЕК announces in its channel are such a notice too, with
+ * the time of the message, even if they are in the whole region; [DtekChannelParser] tells which count. With both, the
+ * notice has the earlier time. When the channel cannot be read, there are no hours either, because they could be ones that
+ * do not apply.
  */
 class DtekSource(
     private val http: HttpClient,
@@ -67,12 +79,25 @@ class DtekSource(
         if (file.today != readAt.date) {
             throw SourceFetchException("$PROVIDER: ${network.file} of $readAt has the page of ${file.today}")
         }
+        val announcements =
+            try {
+                DtekChannelParser.parse(network.names, file.today, channelPage())
+            } catch (e: ScheduleParseException) {
+                return CurrentResult(emptyList(), listOf(e))
+            }
         noticeAt = if (file.notice) noticeAt?.takeIf { it.date == readAt.date } ?: readAt else null
         return CurrentResult(
-            file.versions.map { if (it.date == file.today && it.groups.isNotEmpty()) it.copy(emergencyNoticeAt = noticeAt) else it },
+            file.versions.map { version ->
+                if (version.date != file.today || version.groups.isEmpty()) return@map version
+                val announced = version.withNotice(announcements)
+                announced.copy(emergencyNoticeAt = listOfNotNull(announced.emergencyNoticeAt, noticeAt).minOrNull())
+            },
             emptyList(),
         )
     }
+
+    private suspend fun channelPage(): String =
+        http.getBounded(CHANNEL_PROVIDER, CHANNEL_URL, userAgent, MAX_BYTES, accept = ContentType.Text.Html)
 
     private fun document(
         body: String,
@@ -87,11 +112,20 @@ class DtekSource(
     companion object {
         val NETWORKS: List<DtekNetwork> =
             listOf(
-                network("dtek-oem", "ДТЕК Одеські електромережі", "Одеська область", "odesa.json"),
-                network("dtek-krem", "ДТЕК Київські регіональні електромережі", "Київська область", "kyiv-region.json"),
+                network("dtek-oem", "ДТЕК Одеські електромережі", "Одеська область", "odesa.json", "Оде(?:щин|с)"),
+                network(
+                    "dtek-krem",
+                    "ДТЕК Київські регіональні електромережі",
+                    "Київська область",
+                    "kyiv-region.json",
+                    // "Київ" alone is the city, which is another network.
+                    """Київщин|Київськ\p{L}+(?:(?:,| та| і| й) \p{L}+)* област""",
+                ),
             )
 
         private const val PROVIDER = "The files of DTEK's pages"
+        private const val CHANNEL_PROVIDER = "DTEK's channel"
+        private const val CHANNEL_URL = "https://t.me/s/${DtekChannelParser.CHANNEL}"
         private const val MAX_BYTES = 1L shl 20
 
         private val MAX_AGE = 20.minutes
@@ -104,6 +138,11 @@ class DtekSource(
             name: String,
             region: String,
             file: String,
-        ) = DtekNetwork(SourceInfo(id, name, region, SIX_QUEUES, setOf(Capability.SCHEDULE)), file)
+            names: String,
+        ) = DtekNetwork(
+            SourceInfo(id, name, region, SIX_QUEUES, setOf(Capability.SCHEDULE)),
+            file,
+            Regex(names, RegexOption.IGNORE_CASE),
+        )
     }
 }

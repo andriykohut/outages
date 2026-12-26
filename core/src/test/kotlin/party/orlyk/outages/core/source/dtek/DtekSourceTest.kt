@@ -51,12 +51,18 @@ class DtekSourceTest {
     private val userAgents = mutableSetOf<String?>()
     private var body = ""
     private var status = HttpStatusCode.OK
+    private var channel = channelPost("2026-12-26T06:00:00+00:00", "💡Київ: ситуація зі світлом")
+    private var channelStatus = HttpStatusCode.OK
 
     private val engine =
         MockEngine { request ->
             requested += request.url.toString()
             userAgents += request.headers[HttpHeaders.UserAgent]
-            respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+            if (request.url.host == "t.me") {
+                respond(channel, channelStatus, headersOf(HttpHeaders.ContentType, "text/html"))
+            } else {
+                respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
         }
 
     private fun source(
@@ -130,12 +136,13 @@ class DtekSourceTest {
     }
 
     @Test
-    fun eachNetworkHasItsFile() {
+    fun eachNetworkHasItsFileAndAllHaveOneChannel() {
         for (network in DtekSource.NETWORKS) source(network).fetch(file())
         source(filesUrl = "http://files.test/").fetch(file())
 
         assertEquals(
-            listOf("http://files.test/dtek/odesa.json", "http://files.test/dtek/kyiv-region.json", "http://files.test/odesa.json"),
+            listOf("http://files.test/dtek/odesa.json", "http://files.test/dtek/kyiv-region.json", "http://files.test/odesa.json")
+                .flatMap { listOf(it, "https://t.me/s/dtek_ua") },
             requested,
         )
         assertEquals(setOf<String?>("outages-server/test"), userAgents)
@@ -302,6 +309,57 @@ class DtekSourceTest {
         assertEquals(null, noticeAt("2026-12-26T08:10:00Z", USUAL))
         assertEquals(LocalDateTime(2026, 12, 26, 10, 15), noticeAt("2026-12-26T08:15:00Z", SOMEWHERE))
         assertEquals(LocalDateTime(2026, 12, 27, 0, 1), noticeAt("2026-12-26T22:01:00Z", SOMEWHERE, TOMORROW_KEY))
+    }
+
+    @Test
+    fun anAnnouncementInTheChannelIsANoticeForTodayBesideTheHours() {
+        channel = channelPost("2026-12-26T07:50:00+00:00", "‼️Одещина: за командою Укренерго застосовані екстрені відключення")
+        val data = """{"$TODAY_KEY": ${day()}, "$TOMORROW_KEY": ${day()}}"""
+
+        val current = source().fetch(file(data))
+
+        assertEquals(listOf(LocalDateTime(2026, 12, 26, 9, 50), null), current.versions.map { it.emergencyNoticeAt })
+        assertEquals(
+            listOf(LocalDateTime(2026, 12, 26, 9, 50), LocalDateTime(2026, 12, 26, 9, 38)),
+            current.versions.map { it.publishedAt },
+        )
+        assertTrue(current.versions.all { it.emergency.isEmpty() && it.groups.keys == SIX_QUEUES.toSet() })
+        assertEquals(null, source(DtekSource.NETWORKS.last()).version(file(data)).emergencyNoticeAt)
+    }
+
+    @Test
+    fun theChannelEndsItsOwnNoticeButNotThatOfTheBanner() {
+        val start = channelPost("2026-12-26T07:50:00+00:00", "Одещина: екстрені відключення")
+        val source = source()
+        channel = start
+        assertEquals(LocalDateTime(2026, 12, 26, 9, 50), source.version(file(banner = SOMEWHERE)).emergencyNoticeAt)
+
+        channel = start + channelPost("2026-12-26T07:55:00+00:00", "Одещина: повертаємось до графіків")
+        assertEquals(LocalDateTime(2026, 12, 26, 10, 0, 10), source.version(file(banner = SOMEWHERE)).emergencyNoticeAt)
+
+        val ended = source.version(file())
+        assertEquals(null, ended.emergencyNoticeAt)
+        assertEquals(LocalDateTime(2026, 12, 26, 9, 55), ended.publishedAt)
+    }
+
+    @Test
+    fun theBannerForTheWholeNetworkCountsMoreThanTheChannel() {
+        channel = channelPost("2026-12-26T07:50:00+00:00", "Одещина: екстрені відключення")
+
+        val version = source().version(file(banner = EVERYWHERE))
+
+        assertEquals(SIX_QUEUES.toSet(), version.emergency)
+        assertEquals(null, version.emergencyNoticeAt)
+    }
+
+    /** Hours without the channel could be hours that do not apply. */
+    @Test
+    fun withoutTheChannelThereAreNoHours() {
+        channel = "<html></html>"
+        assertRejected("no messages", file())
+
+        channelStatus = HttpStatusCode.ServiceUnavailable
+        assertFailsWith<SourceFetchException> { source().fetch(file()) }
     }
 
     @Test

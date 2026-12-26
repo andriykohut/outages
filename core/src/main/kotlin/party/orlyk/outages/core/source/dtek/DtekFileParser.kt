@@ -74,7 +74,7 @@ internal object DtekFileParser {
      * Says that emergency shutdowns are over. Nothing may stand between the words: "will be called off", or schedules that
      * are called off because of the shutdowns, are not the end of these.
      */
-    private val over =
+    val over =
         Regex(
             """(?:екстрен|аварійн)\p{L}{0,4} відключення(?: електроенергії)? (?:скасован|припинен|завершен)\p{L}{0,2}|""" +
                 """(?:скасован|припинен|завершен)\p{L}{0,2} (?:екстрен|аварійн)\p{L}{0,4} відключення""",

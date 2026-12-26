@@ -62,7 +62,7 @@ private val YASNO_POLL_INTERVAL = 3.minutes
 
 /**
  * For the Telegram channels of three operators, the other operators' own sites, which are smaller than LOE's and YASNO's APIs, and
- * the files of DTEK's pages.
+ * the files of DTEK's pages with DTEK's own Telegram channel.
  */
 private val OBLENERGO_POLL_INTERVAL = 5.minutes
 
