@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.core.model.Kyiv
+import party.orlyk.outages.data.LanguageStore
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
 import party.orlyk.outages.data.SettingsStore
@@ -54,13 +55,15 @@ class MainViewModel(
     private val cards: PlaceCardFactory,
     sources: SourceList,
     private val settings: SettingsStore,
+    languages: LanguageStore,
     clock: Clock,
     private val resources: Resources,
 ) : ViewModel() {
     /**
      * The places in creation order, rebuilt every minute and whenever a place, a schedule, a source's freshness, the
-     * [SourceList] or the choice to show possible outages changes. When Kyiv's date changes it moves to the new day by
-     * itself: yesterday's tomorrow becomes today, and the day after is unknown until it is published.
+     * [SourceList], the choice to show possible outages or the app's language changes. When Kyiv's date changes it
+     * moves to the new day by itself: yesterday's tomorrow becomes today, and the day after is unknown until it is
+     * published.
      */
     val state: StateFlow<MainUiState> =
         combine(
@@ -68,7 +71,8 @@ class MainViewModel(
             store.observeSync(),
             sources.observe(),
             settings.settings.map { it.showPossible }.distinctUntilChanged(),
-        ) { (now, days), syncs, list, showPossible ->
+            languages.language,
+        ) { (now, days), syncs, list, showPossible, _ ->
             val syncBySource = syncs.associateBy { it.sourceId }
             uiState(now, days.map { cards.card(it, syncBySource[it.place.sourceId], now, list, showPossible) }, loaded = true)
         }.stateIn(viewModelScope, WhileScreenVisible, uiState(clock.now(), places = emptyList(), loaded = false))

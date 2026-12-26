@@ -1,10 +1,12 @@
 package party.orlyk.outages.ui.screens
 
 import android.Manifest
+import android.app.LocaleManager
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.LocaleList
 import android.provider.Settings
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -64,7 +67,7 @@ import kotlin.time.Instant
  * screen tall enough to show each screen whole, because a key below the fold cannot be clicked.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(application = TestOutagesApp::class, qualifiers = "uk-w360dp-h780dp-xhdpi")
+@Config(application = TestOutagesApp::class, qualifiers = "uk-w360dp-h900dp-xhdpi")
 class NavigationTest {
     private val app = ApplicationProvider.getApplicationContext<OutagesApp>()
 
@@ -314,6 +317,18 @@ class NavigationTest {
         compose.onNodeWithContentDescription("Назад").performClick()
 
         waitFor("Додайте перше місце")
+    }
+
+    @Test
+    fun settingsChangeTheLanguageOfTheApp() {
+        val languages = app.getSystemService(LocaleManager::class.java)
+        waitFor("Налаштування", description = true)
+        compose.onNodeWithContentDescription("Налаштування").performClick()
+
+        click("English")
+
+        compose.onNodeWithText("English").assertIsSelected()
+        assertEquals(LocaleList.forLanguageTags("en"), languages.applicationLocales)
     }
 
     @Test

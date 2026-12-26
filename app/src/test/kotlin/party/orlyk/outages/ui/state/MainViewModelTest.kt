@@ -25,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.data.LanguageStore
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
 import party.orlyk.outages.data.SettingsStore
@@ -36,6 +37,7 @@ import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MainDispatcherRule
 import party.orlyk.outages.testing.SchedulerClock
 import party.orlyk.outages.testing.WORK_TODAY
+import party.orlyk.outages.testing.changeLanguage
 import party.orlyk.outages.testing.inMemoryDatabase
 import party.orlyk.outages.testing.place
 import party.orlyk.outages.testing.unreachableServer
@@ -53,7 +55,8 @@ class MainViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
 
-    private val res: Resources get() = ApplicationProvider.getApplicationContext<Application>().resources
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val res: Resources get() = app.resources
     private val today = LocalDate(2026, 12, 16)
     private val tomorrow = LocalDate(2026, 12, 17)
     private val published = LocalDateTime(2026, 12, 16, 8, 0)
@@ -95,7 +98,16 @@ class MainViewModelTest {
     private fun clockAt(instant: String) = SchedulerClock(main.scheduler, Instant.parse(instant))
 
     private fun viewModel(clock: SchedulerClock) =
-        MainViewModel(PlaceRepository(db, clock), ScheduleStore(db, clock), PlaceCardFactory(res), sources, settings, clock, res)
+        MainViewModel(
+            PlaceRepository(db, clock),
+            ScheduleStore(db, clock),
+            PlaceCardFactory(res),
+            sources,
+            settings,
+            LanguageStore(app),
+            clock,
+            res,
+        )
 
     @Test
     fun cardsInCreationOrder() =
@@ -116,6 +128,25 @@ class MainViewModelTest {
             assertEquals(listOf("Дім", "Робота"), state.places.map { it.name })
             assertEquals(listOf(HOME_TODAY, WORK_TODAY), state.places.map { it.today.ranges })
             assertEquals(listOf("Львівобленерго · оновлено 3 хв тому"), state.sourceLines)
+        }
+
+    @Test
+    fun textsFollowAChangeOfTheLanguage() =
+        runTest {
+            val clock = clockAt("2026-12-16T12:05:00Z")
+            db.placeDao().insert(place(1, "Дім", "3.1"))
+            ScheduleStore(db, clock).apply(version(today, published, "3.1" to HOME_TODAY).groupSchedules())
+            val viewModel = viewModel(clock)
+            backgroundScope.launch { viewModel.state.collect {} }
+            runCurrent()
+            assertEquals("Середа, 16 грудня", viewModel.state.value.dateHeader)
+
+            app.changeLanguage("en")
+            runCurrent()
+
+            val state = viewModel.state.value
+            assertEquals("Wednesday, 16 December", state.dateHeader)
+            assertEquals(listOf("Львівобленерго · not updated yet"), state.sourceLines)
         }
 
     @Test

@@ -17,12 +17,15 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import party.orlyk.outages.data.AppLanguage
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.data.ChangeListener
+import party.orlyk.outages.data.LanguageStore
 import party.orlyk.outages.data.SettingsStore
 import party.orlyk.outages.data.ThemeMode
 import party.orlyk.outages.testing.MainDispatcherRule
+import party.orlyk.outages.testing.changeLanguage
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -36,7 +39,8 @@ class SettingsViewModelTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private val res = ApplicationProvider.getApplicationContext<Application>().resources
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val res = app.resources
     private val received = mutableListOf<List<AppliedChange>>()
 
     private class FakePermissions(
@@ -54,7 +58,8 @@ class SettingsViewModelTest {
             SettingsStore(
                 PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { tmp.newFile("settings.preferences_pb") }),
             )
-        val viewModel = SettingsViewModel(store, ChangeDispatcher(setOf(ChangeListener { received += it })), permissions, res)
+        val viewModel =
+            SettingsViewModel(store, LanguageStore(app), ChangeDispatcher(setOf(ChangeListener { received += it })), permissions, res)
         backgroundScope.launch { viewModel.state.collect {} }
         runCurrent()
         return viewModel
@@ -104,6 +109,29 @@ class SettingsViewModelTest {
             assertFalse(state.summaryEnabled)
             assertEquals(ThemeMode.DARK, state.theme)
             assertEquals(4, received.size)
+        }
+
+    @Test
+    fun chosenLanguageIsReflected() =
+        runTest {
+            val viewModel = viewModel()
+            assertEquals(AppLanguage.SYSTEM, viewModel.state.value.language)
+
+            viewModel.setLanguage(AppLanguage.UKRAINIAN)
+            runCurrent()
+
+            assertEquals(AppLanguage.UKRAINIAN, viewModel.state.value.language)
+        }
+
+    @Test
+    fun textsFollowAChangeOfTheLanguage() =
+        runTest {
+            val viewModel = viewModel()
+
+            app.changeLanguage("en")
+            runCurrent()
+
+            assertEquals("Morning summary at 07:00", viewModel.state.value.summaryTitle)
         }
 
     @Test

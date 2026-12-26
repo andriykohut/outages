@@ -30,6 +30,7 @@ import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.core.source.mykolaiv.MykolaivSource
+import party.orlyk.outages.data.AppLanguage
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.ThemeMode
 import party.orlyk.outages.data.db.SourceSync
@@ -254,6 +255,7 @@ class ScreenScreenshotTest {
     fun editor_edit() = shoot("editor_edit") { Editor(flowState(newDraft.copy(placeId = 1, groupId = "3.1"))) }
 
     @Test
+    @Config(qualifiers = "+h880dp")
     fun settings() = shoot("settings") { Settings(settingsState()) }
 
     @Test
@@ -261,6 +263,14 @@ class ScreenScreenshotTest {
         shoot("settings_permissionsMissing") {
             Settings(settingsState().copy(exactAlarmsAllowed = false, notificationsAllowed = false))
         }
+
+    @Test
+    fun settingsHaveNoLanguageWhereAndroidKeepsNone() {
+        compose.setContent { OutagesTheme { Settings(settingsState().copy(language = null)) } }
+
+        compose.onNodeWithText("Тема").assertExists()
+        compose.onNodeWithText("Мова").assertDoesNotExist()
+    }
 
     private fun home(
         today: List<TimeRange>? = HOME_TODAY,
@@ -377,6 +387,7 @@ class ScreenScreenshotTest {
             summaryEnabled = true,
             summaryTitle = "Ранкове зведення о 07:00",
             theme = ThemeMode.SYSTEM,
+            language = AppLanguage.SYSTEM,
             exactAlarmsAllowed = true,
             notificationsAllowed = true,
             versionName = "0.1.0",
@@ -413,6 +424,7 @@ class ScreenScreenshotTest {
             onQuietEnd = {},
             onSummary = {},
             onTheme = {},
+            onLanguage = {},
             onNotificationCategories = {},
             onAllowExactAlarms = {},
             onAllowNotifications = {},

@@ -37,6 +37,7 @@ import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.ChangeDispatcher
 import party.orlyk.outages.data.ChangeListener
+import party.orlyk.outages.data.LanguageStore
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.ScheduleStore
 import party.orlyk.outages.data.db.OutagesDatabase
@@ -50,6 +51,7 @@ import party.orlyk.outages.testing.MainDispatcherRule
 import party.orlyk.outages.testing.NEW_REGION
 import party.orlyk.outages.testing.SchedulerClock
 import party.orlyk.outages.testing.WORK_TODAY
+import party.orlyk.outages.testing.changeLanguage
 import party.orlyk.outages.testing.inMemoryDatabase
 import party.orlyk.outages.testing.place
 import party.orlyk.outages.testing.sourcesBody
@@ -125,6 +127,7 @@ class PlaceFlowViewModelTest {
                 RefreshScheduler(context, PushAvailability { false }),
                 PlaceCardFactory(res),
                 sources,
+                LanguageStore(context),
                 res,
                 clock,
             )
@@ -138,6 +141,18 @@ class PlaceFlowViewModelTest {
         runCurrent()
         return viewModel
     }
+
+    @Test
+    fun textsFollowAChangeOfTheLanguage() =
+        runTest {
+            val viewModel = newPlace()
+            assertEquals("30 хв", viewModel.state.value.headsUpText)
+
+            context.changeLanguage("en")
+            runCurrent()
+
+            assertEquals("30 min", viewModel.state.value.headsUpText)
+        }
 
     @Test
     fun newDraftDefaults() =
