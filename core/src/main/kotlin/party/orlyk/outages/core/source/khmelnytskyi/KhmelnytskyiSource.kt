@@ -17,6 +17,7 @@ import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceInfo
+import party.orlyk.outages.core.source.between
 import party.orlyk.outages.core.source.dayNear
 import party.orlyk.outages.core.source.getBounded
 import party.orlyk.outages.core.source.htmlLines
@@ -89,8 +90,8 @@ class KhmelnytskyiSource(
 
         private const val MAX_BYTES = 1L shl 20
 
-        private val ARTICLE = Regex("<article.*?</article>", RegexOption.DOT_MATCHES_ALL)
-        private val HEADING = Regex("""class="heading">\s*<a href="([^"]*)"[^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL)
+        /** The start of the link with a post's title. */
+        private val HEADING = Regex("""class="heading">\s*<a href="([^"]*)"[^>]*>""")
         private val POSTED_ON = Regex("""fa-calendar"></i>\s*(\d{1,2}) (\p{L}+) (\d{4})""")
         private val MONTHS = listOf("січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру")
 
@@ -115,14 +116,18 @@ class KhmelnytskyiSource(
          * @throws ScheduleParseException if such a post has no publication date.
          */
         private fun schedulePosts(news: String): List<SchedulePost> {
-            val posts = ARTICLE.findAll(news).mapNotNull { article -> HEADING.find(article.value)?.let { article.value to it } }.toList()
+            val posts =
+                news.between("<article", "</article>").mapNotNull { article ->
+                    val heading = HEADING.find(article) ?: return@mapNotNull null
+                    article.between(heading.value, "</a>").firstOrNull()?.let { Triple(article, heading.groupValues[1], it) }
+                }
             // The site always has older news, so a page without any is a fault and not a time without schedules.
             if (posts.isEmpty()) throw SourceFetchException("Khmelnytskoblenergo answered with a page that has no news")
-            return posts.mapNotNull { (article, heading) ->
-                val title = htmlLines(heading.groupValues[2]).joinToString(" ")
+            return posts.mapNotNull { (article, link, markup) ->
+                val title = htmlLines(markup).joinToString(" ")
                 if (ABOUT_SCHEDULE !in title) return@mapNotNull null
                 val postedOn = postedOn(article) ?: throw ScheduleParseException("no publication date for \"$title\"")
-                SchedulePost(title, heading.groupValues[1], postedOn, DAY.find(title)?.dayNear(postedOn))
+                SchedulePost(title, link, postedOn, DAY.find(title)?.dayNear(postedOn))
             }
         }
 

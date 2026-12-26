@@ -15,6 +15,7 @@ import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.SIX_QUEUES
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceInfo
+import party.orlyk.outages.core.source.readMalformed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -201,6 +202,24 @@ class KhmelnytskyiSourceTest {
     fun aPageWithoutNewsIsAFetchError() {
         for (page in listOf("<html>Just a moment...</html>", "<article><p>За розпорядженням НЕК</p></article>")) {
             assertFailsWith<SourceFetchException> { fetch("2026-12-24T08:00:00Z", page, emptyMap()) }
+        }
+    }
+
+    @Test
+    fun rejectsAMalformedListInTime() {
+        fun assertNoNews(
+            fragment: String,
+            before: String = "",
+            after: String = "",
+        ) {
+            assertFailsWith<SourceFetchException>(fragment) {
+                readMalformed(fragment, before, after) { fetch("2026-12-24T08:00:00Z", it, emptyMap()) }
+            }
+        }
+
+        assertNoNews("<article")
+        for (fragment in listOf("class=\"heading\"><a href=\"", "class=\"heading\"><a href=\"\">")) {
+            assertNoNews(fragment, before = "<article>", after = "</article>")
         }
     }
 }

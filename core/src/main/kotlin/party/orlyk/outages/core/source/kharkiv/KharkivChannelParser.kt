@@ -46,7 +46,6 @@ internal object KharkivChannelParser {
     private val UPDATE =
         Regex("""Оновлений графік погодинних відключень \(ГПВ\) у Харківській області на ${DAY.pattern}:""", RegexOption.IGNORE_CASE)
 
-    private const val SCHEDULES = "(?:графік[^.!?]*погодинних відключень|ГПВ)"
     private const val NOT_IN_FORCE = "(?:не (?:застосов|ді|буд)|скасов)"
 
     /** A range of hours. The operator types it with any dash, and once wrote "17:00:20:30". */
@@ -55,9 +54,17 @@ internal object KharkivChannelParser {
     private val GROUP_LINE = Regex("""(\d\.\d) (?:($HOURS(?:; ?$HOURS)*);?|не вимикається)""")
     private val GROUP_START = Regex("""^\d\.\d(?!\d)""")
 
-    /** A sentence that says that the schedules are not in force, such as "графіки погодинних відключень скасовано". */
+    /**
+     * A sentence that says that the schedules are not in force, such as "графіки погодинних відключень скасовано". The atomic
+     * groups stop at the first of the words that they look for: with each of the later ones tried too, the time would grow
+     * with the cube of the line's length.
+     */
     private val CALLED_OFF =
-        Regex("$SCHEDULES[^.!?]*$NOT_IN_FORCE|$NOT_IN_FORCE[^.!?]*$SCHEDULES", RegexOption.IGNORE_CASE)
+        Regex(
+            "(?>графік[^.!?]*?погодинних відключень|ГПВ)[^.!?]*$NOT_IN_FORCE|" +
+                "$NOT_IN_FORCE(?:[^.!?]*ГПВ|(?>[^.!?]*?графік)[^.!?]*погодинних відключень)",
+            RegexOption.IGNORE_CASE,
+        )
 
     /** The start of a sentence, with the symbols before its first word. */
     private const val SENTENCE_START = """(?:^|[.!?])[^\p{L}\d.!?]*"""

@@ -96,4 +96,27 @@ class SourceTextTest {
         assertRejected("10:00" to "12:00", "11:00" to "13:00")
         assertRejected("14:00" to "16:00", "10:00" to "12:00")
     }
+
+    @Test
+    fun findsWhatIsBetweenAStartAndTheFirstEndAfterIt() {
+        assertEquals(listOf("a", "", "<p>b\n"), "x<p>a</p></p><p></p>y<p><p>b\n</p>".between("<p>", "</p>"))
+        assertEquals(listOf("a"), "<p>a</p><p>b".between("<p>", "</p>"))
+        assertEquals(emptyList(), "</p>a<p>".between("<p>", "</p>"))
+        assertEquals(emptyList(), "".between("<p>", "</p>"))
+    }
+
+    @Test
+    fun removesAStartWithItsEndAndWhatIsBetweenThem() {
+        assertEquals("x</p>y", "x<p>a</p></p><p></p>y<p><p>b\n</p>".without("<p>", "</p>"))
+        assertEquals("x<p>b", "<p>a</p>x<p>b".without("<p>", "</p>"))
+        assertEquals("</p>a<p>", "</p>a<p>".without("<p>", "</p>"))
+        assertEquals("", "".without("<p>", "</p>"))
+    }
+
+    @Test
+    fun readsMalformedMarkupInTime() {
+        for (fragment in listOf("<", "<!--", "<br", "</p ")) {
+            assertEquals(1, readMalformed(fragment, read = ::htmlLines).size, fragment)
+        }
+    }
 }

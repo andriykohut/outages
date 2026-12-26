@@ -2,11 +2,13 @@ package party.orlyk.outages.core.source.kharkiv
 
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import org.junit.jupiter.api.assertTimeoutPreemptively
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.SIX_QUEUES
 import party.orlyk.outages.core.source.ScheduleParseException
+import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -438,5 +440,13 @@ class KharkivChannelParserTest {
         assertFailsWith<ScheduleParseException> { parse(page(evening to schedule()).replace("js-message_text", "text")) }
         assertFailsWith<ScheduleParseException> { parse(page("yesterday" to schedule())) }
         assertFailsWith<ScheduleParseException> { parse(page(evening to schedule(), "yesterday" to emergencyStart)) }
+    }
+
+    @Test
+    fun readsLongLinesAboutSchedulesInTime() {
+        val line = "скасов".repeat(400) + "графік".repeat(400)
+        val page = page(evening to List(10) { line }.joinToString("<br/>"))
+
+        assertEquals(CurrentResult(emptyList(), emptyList()), assertTimeoutPreemptively(Duration.ofSeconds(10)) { parse(page) })
     }
 }

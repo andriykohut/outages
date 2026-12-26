@@ -7,6 +7,7 @@ import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.SPAN
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.SourceInfo
+import party.orlyk.outages.core.source.between
 import party.orlyk.outages.core.source.dottedDate
 import party.orlyk.outages.core.source.dottedDateTime
 import party.orlyk.outages.core.source.htmlLines
@@ -25,8 +26,6 @@ internal object RivneScheduleParser {
     private const val GROUPS_ROW = "Підчерга"
     private const val WAITING = "Очікується"
 
-    private val ROW = Regex("<tr[ >].*?</tr>", RegexOption.DOT_MATCHES_ALL)
-    private val CELL = Regex("<td[^>]*>(.*?)</td>", RegexOption.DOT_MATCHES_ALL)
     private val UPDATED = Regex("""Оновлено: (\d{2}\.\d{2}\.\d{4} \d{2}:\d{2})""")
 
     /**
@@ -75,12 +74,15 @@ internal object RivneScheduleParser {
         val start = page.indexOf(TABLE_START)
         val end = page.indexOf(TABLE_END, startIndex = start.coerceAtLeast(0))
         if (start < 0 || end < 0) fail("no schedule table on the page")
-        return ROW
-            .findAll(page.substring(start, end))
-            .map { row -> CELL.findAll(row.value).map { htmlLines(it.groupValues[1]) }.toList() }
+        return page
+            .substring(start, end)
+            .between("<tr", "</tr>")
+            .map { row -> row.between("<td", "</td>").map(::cell) }
             .filter { it.isNotEmpty() }
-            .toList()
     }
+
+    /** The text lines in [markup], what follows "<td" up to the end of the cell. A cell without the end of that tag is not blank. */
+    private fun cell(markup: String): List<String> = htmlLines(markup.substringAfter('>', missingDelimiterValue = "<td$markup"))
 
     private fun version(
         info: SourceInfo,

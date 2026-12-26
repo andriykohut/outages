@@ -41,9 +41,10 @@ internal const val MAX_DAYS_AHEAD = 2
 internal const val MINUTES_PER_DAY = 1440
 private const val LAST_MINUTE = MINUTES_PER_DAY - 1
 
-private val COMMENT = Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
 private val LINE_END = Regex("""<br\s*/?>|</(?:p|div|li|tr|td|h[1-6])\s*>""", RegexOption.IGNORE_CASE)
-private val TAG = Regex("<[^>]*>")
+
+/** A tag, which has no "<" in it: a search that went past the next one would take quadratic time without a ">". */
+internal val TAG = Regex("<[^<>]*>")
 private val BLANKS = Regex("[\\s\u00a0]+")
 private val DATE =
     LocalDate.Format {
@@ -63,6 +64,47 @@ private val DATE_TIME =
     }
 private val TIME = Regex("""(\d{1,2}):(\d{2})""")
 
+/** The places in this text between each [start] and the first [end] after it, up to a [start] without an [end]. */
+private fun String.placesBetween(
+    start: String,
+    end: String,
+): List<IntRange> {
+    val places = mutableListOf<IntRange>()
+    var at = indexOf(start)
+    while (at >= 0) {
+        val from = at + start.length
+        val to = indexOf(end, from)
+        if (to < 0) break
+        places += from until to
+        at = indexOf(start, to + end.length)
+    }
+    return places
+}
+
+/**
+ * Returns what is between each [start] in this text and the first [end] after it, as a pattern like `<p>(.*?)</p>` finds
+ * it. Such a pattern reads the rest of the text again for each [start] without an [end], which takes minutes on a malformed
+ * page of 1 MiB; the time of this search grows only with the size.
+ */
+internal fun String.between(
+    start: String,
+    end: String,
+): List<String> = placesBetween(start, end).map { substring(it) }
+
+/** Returns this text without each [start], the first [end] after it, and what is between them. */
+internal fun String.without(
+    start: String,
+    end: String,
+): String =
+    buildString {
+        var kept = 0
+        for (place in placesBetween(start, end)) {
+            append(this@without, kept, place.first - start.length)
+            kept = place.last + 1 + end.length
+        }
+        append(this@without, kept, this@without.length)
+    }
+
 /**
  * Returns the text of the HTML fragment [markup] as lines without blank ones, each with single spaces.
  *
@@ -72,7 +114,7 @@ private val TIME = Regex("""(\d{1,2}):(\d{2})""")
  */
 internal fun htmlLines(markup: String): List<String> =
     BLANKS
-        .replace(COMMENT.replace(markup, "").replace("&nbsp;", " "), " ")
+        .replace(markup.without("<!--", "-->").replace("&nbsp;", " "), " ")
         .replace(LINE_END, "\n")
         .replace(TAG, "")
         .lines()
