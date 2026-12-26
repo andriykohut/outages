@@ -31,7 +31,7 @@ data class ScheduleResponse(
     val days: List<ScheduleVersion>,
 )
 
-/** Why a source could not be read. */
+/** Why a poll of a source failed. */
 @Serializable
 enum class SourceErrorKind {
     /** It gave no usable answer: it is down, blocks the server or limits its requests. */
@@ -41,12 +41,16 @@ enum class SourceErrorKind {
     /** It answered with a document that the server does not understand. */
     @SerialName("format")
     FORMAT,
+
+    /** The server itself failed in a way it does not expect, while it read the source or while it sent the pushes. */
+    @SerialName("internal")
+    INTERNAL,
 }
 
 /**
  * The fetch status of one source: when it last succeeded, and the message, time and kind of its last failure.
- * Each field is null while the corresponding event has not happened. [lastErrorKind] is also null for a failure
- * recorded by a server that did not keep kinds.
+ * Each field is null while the corresponding event has not happened. For [SourceErrorKind.INTERNAL] the message is only
+ * the exception's class. [lastErrorKind] is also null for a failure recorded by a server that did not keep kinds.
  */
 @Serializable
 data class SourceHealth(

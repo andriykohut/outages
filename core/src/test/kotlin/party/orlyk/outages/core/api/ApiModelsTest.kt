@@ -19,7 +19,13 @@ class ApiModelsTest {
 
     @Test
     fun errorKindsSerializeInLowerCase() {
-        for ((kind, name) in listOf(SourceErrorKind.UNREACHABLE to "unreachable", SourceErrorKind.FORMAT to "format")) {
+        val names =
+            mapOf(
+                SourceErrorKind.UNREACHABLE to "unreachable",
+                SourceErrorKind.FORMAT to "format",
+                SourceErrorKind.INTERNAL to "internal",
+            )
+        for ((kind, name) in names) {
             val json = ApiJson.json.encodeToString(SourceHealth("loe", null, null, null, kind))
 
             assertContains(json, "\"lastErrorKind\":\"$name\"")

@@ -39,7 +39,7 @@ class MetricsTest {
             # TYPE outages_source_last_success_timestamp_seconds gauge
             outages_source_last_success_timestamp_seconds{source="loe",operator="Львівобленерго"} 1797414900
             outages_source_last_success_timestamp_seconds{source="other",operator="Інший"} 1797412800
-            # HELP outages_source_last_poll_info How the last poll of the source ended: ok, unreachable or format.
+            # HELP outages_source_last_poll_info How the last poll of the source ended: ok, unreachable, format, internal, or none before the first.
             # TYPE outages_source_last_poll_info gauge
             outages_source_last_poll_info{source="loe",result="ok"} 1
             outages_source_last_poll_info{source="other",result="format"} 1
@@ -55,8 +55,14 @@ class MetricsTest {
     @Test
     fun aSourceNeverReadCountsFromTheStart() {
         assertLoe(1797415200, "unreachable", loe(null, at(59), SourceErrorKind.UNREACHABLE).second)
-        assertLoe(1797415200, "ok", loe().second)
+        assertLoe(1797415200, "none", loe().second)
     }
+
+    @Test
+    fun anInternalErrorIsNotOk() = assertLoe(1797412800, "internal", loe(at(20), at(58), SourceErrorKind.INTERNAL).second)
+
+    @Test
+    fun anErrorAtTheTimeOfTheLastSuccessIsNotOk() = assertLoe(1797415080, "internal", loe(at(58), at(58), SourceErrorKind.INTERNAL).second)
 
     @Test
     fun anErrorWithoutAKindIsOk() = assertLoe(1797412800, "ok", loe(at(20), at(58), null).second)
