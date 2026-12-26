@@ -1,6 +1,7 @@
 package party.orlyk.outages.core.source
 
 import party.orlyk.outages.core.model.TimeRange
+import java.util.Locale
 
 /** The number of half-hours in a day's table. */
 internal const val HALF_HOURS = 48
@@ -16,4 +17,4 @@ internal fun halfHourRanges(slots: List<Int>): List<TimeRange> {
 }
 
 /** Returns the start of the half-hour in [slot], its place in the day from 0 to 47, such as "09:30". */
-internal fun halfHourStart(slot: Int): String = "%02d:%02d".format(slot / 2, slot % 2 * HALF_HOUR)
+internal fun halfHourStart(slot: Int): String = "%02d:%02d".format(Locale.ROOT, slot / 2, slot % 2 * HALF_HOUR)

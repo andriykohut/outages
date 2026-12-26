@@ -2,12 +2,17 @@ package party.orlyk.outages.core.source
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.accept
+import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
+import io.ktor.client.request.preparePost
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpStatement
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
 import io.ktor.utils.io.readBuffer
 import kotlinx.io.readByteArray
 import kotlin.coroutines.cancellation.CancellationException
@@ -43,13 +48,41 @@ internal suspend fun HttpClient.getBoundedBytes(
     notFound: (String) -> SourceFetchException = ::SourceFetchException,
     accept: ContentType,
     headers: Map<String, String> = emptyMap(),
-): ByteArray {
-    try {
-        return prepareGet(url) {
+): ByteArray =
+    readBounded(provider, url, maxBytes, notFound) {
+        prepareGet(url) {
             header(HttpHeaders.UserAgent, userAgent)
             accept(accept)
             headers.forEach { (name, value) -> header(name, value) }
-        }.execute { response ->
+        }
+    }
+
+/** Like [getBounded], for an address that takes the fields of a [form] in a POST request. */
+internal suspend fun HttpClient.postFormBounded(
+    provider: String,
+    url: String,
+    userAgent: String,
+    maxBytes: Long,
+    form: Parameters,
+    accept: ContentType,
+): String =
+    readBounded(provider, url, maxBytes, ::SourceFetchException) {
+        preparePost(url) {
+            header(HttpHeaders.UserAgent, userAgent)
+            accept(accept)
+            setBody(FormDataContent(form))
+        }
+    }.decodeToString()
+
+private suspend fun readBounded(
+    provider: String,
+    url: String,
+    maxBytes: Long,
+    notFound: (String) -> SourceFetchException,
+    prepare: suspend () -> HttpStatement,
+): ByteArray {
+    try {
+        return prepare().execute { response ->
             val status = response.status
             val answered = "$provider answered HTTP ${status.value} for $url"
             when {
