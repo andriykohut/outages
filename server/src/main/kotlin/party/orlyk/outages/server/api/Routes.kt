@@ -25,6 +25,9 @@ import kotlin.time.Duration.Companion.minutes
 /** When no source was fetched successfully for longer than this, `/health` answers 503. */
 private val HEALTH_MAX_AGE = 30.minutes
 
+/** An address in an error message; its group is the host. */
+private val ADDRESS = Regex("""https?://([^\s/:,"]+)[^\s,"]*""")
+
 /** Prometheus rejects a scrape whose content type it does not know. */
 private val PROMETHEUS_TEXT = ContentType.parse("text/plain; version=0.0.4; charset=utf-8")
 
@@ -34,7 +37,8 @@ private val PROMETHEUS_TEXT = ContentType.parse("text/plain; version=0.0.4; char
  * - `GET /v1/sources/{id}/schedule`: a [ScheduleResponse] with the stored schedules dated today (in Kyiv, by
  *   [clock]) or later, 404 for an unknown id;
  * - `GET /health`: a [HealthResponse] reporting [pushMode], with status 503 when no source at all was fetched
- *   successfully in the last 30 minutes, which points to this server or its network and not to an operator;
+ *   successfully in the last 30 minutes, which points to this server or its network and not to an operator. The
+ *   errors do not name the addresses that were asked, which can be private; the log does;
  * - `GET /metrics`: the state of each source in Prometheus' text format (see [metricsText]).
  *
  * JSON bodies are encoded with [ApiJson] and the generated serializers, not through Ktor's content negotiation,
@@ -72,7 +76,10 @@ fun Application.module(
 
         get("/health") {
             val now = clock.now()
-            val sourceHealth = sources.map { store.health(it.info.id) }
+            val sourceHealth =
+                sources.map { source ->
+                    store.health(source.info.id).let { it.copy(lastError = it.lastError?.let(::withoutAddresses)) }
+                }
             val healthy = sourceHealth.any { health -> health.lastSuccess?.let { now - it <= HEALTH_MAX_AGE } == true }
             call.response.header(HttpHeaders.CacheControl, "no-store")
             call.respondJson(
@@ -87,6 +94,12 @@ fun Application.module(
             call.respondText(metricsText(sources.map { it.info to store.health(it.info.id) }, startedAt), PROMETHEUS_TEXT)
         }
     }
+}
+
+/** Returns [message] with every address in it, and every other mention of the host of one, replaced by "<address>". */
+private fun withoutAddresses(message: String): String {
+    val hosts = ADDRESS.findAll(message).map { it.groupValues[1] }
+    return hosts.fold(ADDRESS.replace(message, "<address>")) { text, host -> text.replace(host, "<address>") }
 }
 
 private suspend fun <T> ApplicationCall.respondJson(
