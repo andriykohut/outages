@@ -30,6 +30,7 @@ import party.orlyk.outages.core.source.prykarpattia.PrykarpattiaSource
 import party.orlyk.outages.core.source.rivne.RivneSource
 import party.orlyk.outages.core.source.sumy.SumySource
 import party.orlyk.outages.core.source.ternopil.TernopilSource
+import party.orlyk.outages.core.source.vinnytsia.VinnytsiaSource
 import party.orlyk.outages.core.source.volyn.VolynSource
 import party.orlyk.outages.core.source.yasno.YasnoClient
 import party.orlyk.outages.core.source.yasno.YasnoSource
@@ -63,8 +64,8 @@ private const val REQUEST_TIMEOUT_MILLIS = 90_000L
 private val YASNO_POLL_INTERVAL = 3.minutes
 
 /**
- * For the Telegram channels of three operators, the other operators' own sites, which are smaller than LOE's and YASNO's APIs, and
- * the files of DTEK's pages with DTEK's own Telegram channel.
+ * For the Telegram channels of three operators, the other operators' own sites, which are smaller than LOE's and YASNO's APIs,
+ * the files of DTEK's pages with DTEK's own Telegram channel, and the file of Vinnytsiaoblenergo's hours.
  */
 private val OBLENERGO_POLL_INTERVAL = 5.minutes
 
@@ -73,7 +74,7 @@ private val OBLENERGO_POLL_INTERVAL = 5.minutes
  * Ivano-Frankivsk, Kharkiv, Khmelnytskyi, Kirovohrad, Volyn, Sumy, Mykolaiv, Chernivtsi, Ternopil, Zakarpattia,
  * Chernihiv, Poltava and Zaporizhzhia regions in the background, each on its own loop, and serves the HTTP API on the
  * configured port, with settings from the environment (see [Config.fromEnv]). Odesa region and Kyiv oblast are among them
- * when [Config.dtekFilesUrl] is set.
+ * when [Config.dtekFilesUrl] is set, and Vinnytsia region when [Config.vinnytsiaFileUrl] is.
  *
  * Exits with status 1 when the configuration is invalid, when a service-account file is present but unusable (the
  * server never falls back to logging pushes silently, because that would hide a broken production setup), or when
@@ -129,6 +130,7 @@ fun main() {
         config.dtekFilesUrl
             ?.let { url -> DtekSource.NETWORKS.map { DtekSource(http, config.userAgent, clock, url, it) } }
             .orEmpty()
+    val vinnytsia = listOfNotNull(config.vinnytsiaFileUrl?.let { VinnytsiaSource(http, config.userAgent, clock, it) })
 
     fun pollLoop(
         source: ScheduleSource,
@@ -139,7 +141,7 @@ fun main() {
     val loops =
         listOf(pollLoop(loe, loe, config.pollInterval)) +
             yasno.map { pollLoop(it, null, YASNO_POLL_INTERVAL) } +
-            (oblenergos + dtek).map { pollLoop(it, null, OBLENERGO_POLL_INTERVAL) }
+            (oblenergos + dtek + vinnytsia).map { pollLoop(it, null, OBLENERGO_POLL_INTERVAL) }
     // The store is blocking JDBC, so the loops run on the IO dispatcher.
     val polling = SupervisorJob()
     val pollScope = CoroutineScope(polling + Dispatchers.IO)
@@ -147,7 +149,7 @@ fun main() {
 
     val server =
         embeddedServer(ServerCIO, port = config.port, host = "0.0.0.0") {
-            module(store, listOf(loe) + yasno + oblenergos + dtek, push.mode, clock)
+            module(store, listOf(loe) + yasno + oblenergos + dtek + vinnytsia, push.mode, clock)
         }
     server.monitor.subscribe(ApplicationStopped) {
         log.info("Shutting down")
