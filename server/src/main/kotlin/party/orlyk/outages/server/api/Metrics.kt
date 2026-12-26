@@ -26,21 +26,25 @@ internal fun metricsText(
             val time = (health.lastSuccess ?: startedAt).epochSeconds
             append("$LAST_SUCCESS{source=\"${info.id}\",operator=\"${info.name}\"} $time\n")
         }
-        append("# HELP $LAST_POLL How the last poll of the source ended: ok, unreachable or format.\n")
+        append("# HELP $LAST_POLL How the last poll of the source ended: ok, unreachable, format, internal, or none before the first.\n")
         append("# TYPE $LAST_POLL gauge\n")
         for ((info, health) in sources) {
             append("$LAST_POLL{source=\"${info.id}\",result=\"${result(health)}\"} 1\n")
         }
     }
 
-/** The store keeps the last error after a success, so an error counts only if it is the later of the two. */
+/**
+ * The store keeps the last error after a success, so an error counts only if it is the later of the two. With equal times
+ * it is: a poll can fail after its success was stored, but no poll starts at the moment another one failed.
+ */
 private fun result(health: SourceHealth): String {
     val lastSuccess = health.lastSuccess
     val lastErrorAt = health.lastErrorAt
-    val failing = lastErrorAt != null && (lastSuccess == null || lastErrorAt > lastSuccess)
+    val failing = lastErrorAt != null && (lastSuccess == null || lastErrorAt >= lastSuccess)
     return when (health.lastErrorKind.takeIf { failing }) {
         SourceErrorKind.UNREACHABLE -> "unreachable"
         SourceErrorKind.FORMAT -> "format"
-        null -> "ok"
+        SourceErrorKind.INTERNAL -> "internal"
+        null -> if (lastSuccess == null) "none" else "ok"
     }
 }

@@ -4,6 +4,8 @@ package party.orlyk.outages.server.poll
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.io.TempDir
 import party.orlyk.outages.core.api.PushPayload
 import party.orlyk.outages.core.api.PushType
 import party.orlyk.outages.core.api.SourceErrorKind
+import party.orlyk.outages.core.api.SourceHealth
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.Capability
@@ -31,6 +34,7 @@ import party.orlyk.outages.server.push.TestClock
 import party.orlyk.outages.server.store.VersionStore
 import java.nio.file.Path
 import java.sql.DriverManager
+import java.sql.SQLException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -701,6 +705,70 @@ class PollerTest {
             assertEquals("unknown line; missing groups: 6.2", store.health("loe").lastError)
             assertEquals(SourceErrorKind.FORMAT, store.health("loe").lastErrorKind)
             assertNull(store.health("loe").lastSuccess)
+        }
+
+    @Test
+    fun unexpectedFailureIsRecordedByItsClassOnly() =
+        runTest {
+            source.respond = { error("/data/outages.db is locked") }
+
+            val failure = assertFailsWith<IllegalStateException> { poller.pollOnce() }
+
+            assertEquals("/data/outages.db is locked", failure.message)
+            assertEquals(
+                SourceHealth("loe", null, "java.lang.IllegalStateException", clock.current, SourceErrorKind.INTERNAL),
+                store.health("loe"),
+            )
+        }
+
+    @Test
+    fun unexpectedFailureWhilePushingIsRecordedAfterTheSuccess() =
+        runTest {
+            val published = scheduleVersion(tomorrow, at(16, 18, 5))
+            source.serve(published)
+            val broken =
+                object : PushSender {
+                    override val mode = "broken"
+
+                    override suspend fun send(
+                        topic: String,
+                        payload: PushPayload,
+                    ) = error("boom")
+                }
+
+            assertFailsWith<IllegalStateException> { Poller(source, store, broken, clock).pollOnce() }
+
+            assertEquals(published, store.latest("loe", tomorrow))
+            assertEquals(
+                SourceHealth("loe", clock.current, "java.lang.IllegalStateException", clock.current, SourceErrorKind.INTERNAL),
+                store.health("loe"),
+            )
+        }
+
+    @Test
+    fun aFailureThatCannotBeRecordedIsStillTheOneThrown() =
+        runTest {
+            source.respond = {
+                store.close()
+                error("boom")
+            }
+
+            val failure = assertFailsWith<IllegalStateException> { poller.pollOnce() }
+
+            assertEquals("boom", failure.message)
+            assertIs<SQLException>(failure.suppressedExceptions.single())
+        }
+
+    @Test
+    fun aCancelledPollIsNotAnError() =
+        runTest {
+            source.respond = { awaitCancellation() }
+            val poll = launch { poller.pollOnce() }
+            runCurrent()
+
+            poll.cancelAndJoin()
+
+            assertNull(store.health("loe").lastError)
         }
 
     @Test

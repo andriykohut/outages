@@ -143,6 +143,19 @@ class PollLoopTest {
         }
 
     @Test
+    fun aStoreThatFailsDoesNotStopPolling() =
+        runTest {
+            val pollTimes = scriptPolls()
+            backgroundScope.launch { loop().run() }
+            runCurrent()
+            store.close()
+
+            runFor(240.seconds)
+
+            assertEquals(listOf(0L, 120, 240), pollTimes)
+        }
+
+    @Test
     fun archiveFailuresDoNotStopPolling() =
         runTest {
             val archiveTimes = mutableListOf<Long>()

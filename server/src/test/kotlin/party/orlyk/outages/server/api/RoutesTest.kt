@@ -261,6 +261,32 @@ class RoutesTest {
             assertEquals("LOE answered HTTP 500", health.lastError)
         }
 
+    private suspend fun ApplicationTestBuilder.shownFor(message: String): String? {
+        store.markError("loe", SourceErrorKind.UNREACHABLE, message, now)
+        return client
+            .get("/health")
+            .health()
+            .sources
+            .single()
+            .lastError
+    }
+
+    @Test
+    fun healthHidesTheAddressOfARequestAndItsHost() =
+        withApi {
+            assertEquals(
+                "The files request to <address> failed: Connect timeout has expired [url=<address>, connect_timeout=10000 ms]",
+                shownFor(
+                    "The files request to http://fetcher:8080/a.json failed: " +
+                        "Connect timeout has expired [url=http://fetcher:8080/a.json, connect_timeout=10000 ms]",
+                ),
+            )
+            assertEquals(
+                "LOE request to <address> failed: No server host: <address> in the server certificate",
+                shownFor("LOE request to https://relay.test:8443/x failed: No server host: relay.test in the server certificate"),
+            )
+        }
+
     @Test
     fun metricsOfEverySource() =
         withApi(twoSources) {

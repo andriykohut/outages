@@ -25,6 +25,7 @@ import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.server.push.PushSender
 import party.orlyk.outages.server.store.RecordResult
 import party.orlyk.outages.server.store.VersionStore
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
@@ -72,9 +73,29 @@ class Poller(
      * @throws SourceFetchException if the fetch failed; nothing is stored.
      * @throws ScheduleParseException if a published document was not understood, after the documents
      * that were understood have been stored and pushed. Its message joins those of every such document.
-     * Either way the failure is first recorded as the source's last error.
+     * Either way the failure is first recorded as the source's last error. So is any other exception except
+     * cancellation, whether it comes before the source is marked or while the pushes are sent, but by its class
+     * only: `/health` is public, and the message can hold details of the server.
      */
     suspend fun pollOnce() {
+        val failure =
+            try {
+                poll()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SourceFetchException) {
+                throw e
+            } catch (e: Exception) {
+                // The store can be what failed, and then it fails here too.
+                runCatching { store.markError(sourceId, SourceErrorKind.INTERNAL, e.javaClass.name, clock.now()) }
+                    .onFailure(e::addSuppressed)
+                throw e
+            }
+        if (failure != null) throw failure
+    }
+
+    /** Does the work of [pollOnce], but returns the [ScheduleParseException] instead of throwing it. */
+    private suspend fun poll(): ScheduleParseException? {
         val current =
             try {
                 source.fetchCurrent()
@@ -95,7 +116,7 @@ class Poller(
             recordError(SourceErrorKind.FORMAT, failure)
         }
         stored.forEach { pushChanges(it) }
-        if (failure != null) throw failure
+        return failure
     }
 
     /**
