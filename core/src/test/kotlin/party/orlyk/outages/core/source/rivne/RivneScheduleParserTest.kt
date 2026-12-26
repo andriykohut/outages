@@ -6,6 +6,7 @@ import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.SIX_QUEUES
 import party.orlyk.outages.core.source.ScheduleParseException
+import party.orlyk.outages.core.source.readMalformed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -111,6 +112,10 @@ class RivneScheduleParserTest {
     fun aCellWithOtherTextIsRejected() = assertDayRejected(page.replaceFirst("Очікується", "Без змін"), "Без змін", remaining = 26)
 
     @Test
+    fun aCellWithABrokenTagIsNotABlankOne() =
+        assertDayRejected(page.replaceFirst(Regex("<td[^>]*><p[^>]*>08:00 - 11:00</p></td>"), "<td </td>"), "<td", remaining = 27)
+
+    @Test
     fun hoursThatMakeNoSenseAreRejected() = assertDayRejected(page.replaceFirst("11:00 - 14:00", "14:00 - 11:00"), "1.1", remaining = 27)
 
     @Test
@@ -144,4 +149,16 @@ class RivneScheduleParserTest {
 
     @Test
     fun aPageWithoutTheTableIsRejected() = assertRejected("<html>Just a moment...</html>", "no schedule table")
+
+    @Test
+    fun rejectsAMalformedTableInTime() {
+        val start = "<table id=\"fetched-data-container\">"
+        for (fragment in listOf("<tr ", "<tr><td", "<td", "<td>")) {
+            for (row in listOf("", "<tr>")) {
+                assertFailsWith<ScheduleParseException>(row + fragment) {
+                    readMalformed(fragment, before = start + row, after = "</tr></table>", read = ::parse)
+                }
+            }
+        }
+    }
 }

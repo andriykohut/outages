@@ -5,6 +5,7 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.json.Json
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.ScheduleParseException
+import party.orlyk.outages.core.source.readMalformed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -188,5 +189,12 @@ class LoeScheduleParserTest {
         // The 12.08.2024 entry is a placeholder with zero-length ranges; it is the only one outside the format.
         assertEquals(1, rejected.size)
         assertTrue("на 12.08.2024" in rejected.single())
+    }
+
+    @Test
+    fun rejectsAMalformedDocumentInTime() {
+        for (fragment in listOf("<p>", "<")) {
+            assertFailsWith<ScheduleParseException>(fragment) { readMalformed(fragment, read = LoeScheduleParser::parse) }
+        }
     }
 }

@@ -11,9 +11,11 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.json.JsonPrimitive
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.Capability
+import party.orlyk.outages.core.source.CurrentResult
 import party.orlyk.outages.core.source.SIX_QUEUES
 import party.orlyk.outages.core.source.SourceFetchException
 import party.orlyk.outages.core.source.SourceInfo
+import party.orlyk.outages.core.source.readMalformed
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -421,5 +423,21 @@ class SumySourceTest {
         assertFailsWith<SourceFetchException> { fetch() }
         picture = { ByteArray((4 shl 20) + 1) }
         assertFailsWith<SourceFetchException> { fetch() }
+    }
+
+    @Test
+    fun readsAnEndlessSentenceInTime() {
+        for (fragment in listOf("ГПВ", "скасов")) {
+            for (post in listOf(post(1, title = "@", text = ""), post(1, title = "", text = "@"))) {
+                val (before, after) = page(post, old).split("@")
+                val result =
+                    readMalformed(fragment, before, after) {
+                        pages = listOf(it)
+                        fetch()
+                    }
+
+                assertEquals(CurrentResult(emptyList(), emptyList()), result, fragment)
+            }
+        }
     }
 }

@@ -7,6 +7,9 @@ import kotlinx.datetime.plus
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.ScheduleParseException
+import party.orlyk.outages.core.source.TAG
+import party.orlyk.outages.core.source.between
+import party.orlyk.outages.core.source.without
 
 /**
  * Strict parser for the schedule documents Lvivoblenergo (LOE) publishes.
@@ -30,8 +33,6 @@ object LoeScheduleParser {
     /** The twelve LOE outage groups, "1.1" through "6.2". */
     val GROUPS: List<String> = (1..6).flatMap { listOf("$it.1", "$it.2") }
 
-    private val PARAGRAPH = Regex("<p>(.*?)</p>", RegexOption.DOT_MATCHES_ALL)
-    private val TAG = Regex("<[^>]*>")
     private val BOLD_TAG = Regex("</?b>")
     private val DATE_LINE = Regex("""Графік погодинних відключень на (\d{2})\.(\d{2})\.(\d{4})""")
     private val PUBLISHED_LINE = Regex("""Інформація станом на (\d{2}):(\d{2}) (\d{2})\.(\d{2})\.(\d{4})""")
@@ -58,15 +59,14 @@ object LoeScheduleParser {
     fun parse(rawHtml: String): ScheduleVersion? {
         if (rawHtml.isBlank()) return null
 
-        val textOutsideParagraphs = TAG.replace(PARAGRAPH.replace(rawHtml, ""), "")
+        val textOutsideParagraphs = TAG.replace(rawHtml.without("<p>", "</p>"), "")
         if (textOutsideParagraphs.isNotBlank()) fail("text outside paragraphs", textOutsideParagraphs.trim())
 
         val lines =
-            PARAGRAPH
-                .findAll(rawHtml)
-                .map { BOLD_TAG.replace(it.groupValues[1], "").trim() }
+            rawHtml
+                .between("<p>", "</p>")
+                .map { BOLD_TAG.replace(it, "").trim() }
                 .filter { it.isNotEmpty() }
-                .toList()
         if (lines.size < 2) {
             throw ScheduleParseException("expected a date line and a publication line, found ${lines.size} lines")
         }

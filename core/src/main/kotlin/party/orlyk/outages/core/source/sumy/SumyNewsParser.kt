@@ -51,9 +51,7 @@ internal object SumyNewsParser {
     private val ABOUT_SCHEDULE = Regex("ГПВ|погодинних відключень", RegexOption.IGNORE_CASE)
     private val DAY = Regex("""(?<!\d)(\d{2})-(\d{2})-(\d{4})(?!\d)""")
     private val PICTURE = Regex("""<img[^<>]* src="([^"]*)"""")
-    private const val NOT_IN_FORCE = "(?:не (?:застосов|ді)|скасов)"
-    private const val HOURLY = "(?:ГПВ|погодинних відключень)"
-    private val CALLED_OFF = Regex("$HOURLY[^.!?]*$NOT_IN_FORCE|$NOT_IN_FORCE[^.!?]*$HOURLY", RegexOption.IGNORE_CASE)
+    private val NOT_IN_FORCE = Regex("не (?:застосов|ді)|скасов", RegexOption.IGNORE_CASE)
 
     private val EMERGENCY = Regex("введен[іо] (?:спеціальні )?графіки аварійних відключень", RegexOption.IGNORE_CASE)
 
@@ -130,12 +128,15 @@ internal object SumyNewsParser {
             title = entry.title,
             listedOn = LocalDate.parse(entry.date),
             publishedAt = publishedAt,
-            isSchedule = isAboutSchedules && (days.isNotEmpty() || pictures.isNotEmpty() || texts.any { CALLED_OFF in it }),
+            isSchedule = isAboutSchedules && (days.isNotEmpty() || pictures.isNotEmpty() || texts.any(::callsOff)),
             day = days.singleOrNull()?.let { dayNear(it, publishedAt.date) },
             pictures = pictures,
             announcements = if (EMERGENCY in entry.title) announcements(entry.title, publishedAt, lines) else emptyList(),
         )
     }
+
+    /** Whether a sentence in [text] says that the schedules are not in force. */
+    private fun callsOff(text: String): Boolean = text.split('.', '!', '?').any { ABOUT_SCHEDULE in it && NOT_IN_FORCE in it }
 
     /** Returns the date that is written as [text], or null if it is not within [MAX_DAYS_AHEAD] days after [published]. */
     private fun dayNear(
