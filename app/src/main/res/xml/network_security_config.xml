@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The certificate of Запоріжжяобленерго's site comes from a root that Android knows only since version 14. -->
+<network-security-config>
+    <domain-config>
+        <domain includeSubdomains="false">www.zoe.com.ua</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/certum_trusted_root_ca" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
