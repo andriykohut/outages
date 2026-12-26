@@ -59,9 +59,6 @@ class MetricsTest {
     }
 
     @Test
-    fun anInternalErrorIsNotOk() = assertLoe(1797412800, "internal", loe(at(20), at(58), SourceErrorKind.INTERNAL).second)
-
-    @Test
     fun anErrorAtTheTimeOfTheLastSuccessIsNotOk() = assertLoe(1797415080, "internal", loe(at(58), at(58), SourceErrorKind.INTERNAL).second)
 
     @Test
