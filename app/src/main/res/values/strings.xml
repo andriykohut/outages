@@ -38,6 +38,7 @@
     <string name="possible_line">Можливі відключення: %1$s</string>
 
     <string name="no_outages">без відключень</string>
+    <string name="none_announced">відключень не оголошено</string>
     <string name="change_added">додано %1$s</string>
     <string name="change_cancelled">скасовано %1$s</string>
     <string name="day_today">Сьогодні</string>
@@ -47,6 +48,7 @@
     <string name="bar_span">з %1$s до %2$s</string>
     <string name="bar_and">і</string>
     <string name="bar_none">%1$s без відключень</string>
+    <string name="bar_none_announced">%1$s відключень не оголошено</string>
     <string name="bar_possible">%1$s. Можливі відключення %2$s</string>
     <string name="today_unknown">Графік на сьогодні ще не отримано</string>
     <string name="tomorrow_unpublished">Графік на завтра ще не опубліковано</string>
@@ -84,6 +86,8 @@
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">графік ще не отримано</string>
     <string name="summary_emergency">екстрені відключення, графік не діє</string>
+    <string name="summary_possible">можливо %1$s</string>
+    <string name="summary_also_possible">%1$s, можливо %2$s</string>
     <string name="summary_notice">%1$s, аварійні відключення</string>
     <string name="channel_changes">Зміни графіка</string>
     <string name="channel_published">Опублікований графік</string>

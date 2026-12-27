@@ -100,7 +100,10 @@ fun Resources.powerBackNotification(
         getString(R.string.notif_power_back_text, formatTime(end, today, this)),
     )
 
-/** The morning summary with one line per place about its today. Its title names outages only when no place is under emergency. */
+/**
+ * The morning summary with one line per place about its today, which has the place's possible outages too, unless they are
+ * null. Its title names outages only when no place is under emergency.
+ */
 fun Resources.summaryNotification(entries: List<Pair<String, PlaceDays>>): NotificationText =
     NotificationText(
         getString(
@@ -111,7 +114,8 @@ fun Resources.summaryNotification(entries: List<Pair<String, PlaceDays>>): Notif
                 if (days.todayEmergency) {
                     getString(R.string.summary_emergency)
                 } else {
-                    days.today?.let { summaryHours(it, days.todayNoticeAt != null) } ?: getString(R.string.summary_unknown)
+                    days.today?.let { summaryHours(it, days.todayPossible.orEmpty(), days.todayNoticeAt != null) }
+                        ?: getString(R.string.summary_unknown)
                 }
             getString(R.string.notif_summary_line, label, today)
         },
@@ -119,5 +123,14 @@ fun Resources.summaryNotification(entries: List<Pair<String, PlaceDays>>): Notif
 
 private fun Resources.summaryHours(
     ranges: List<TimeRange>,
+    possible: List<TimeRange>,
     hasNotice: Boolean,
-): String = rangesText(ranges).let { if (hasNotice) getString(R.string.summary_notice, it) else it }
+): String {
+    val hours =
+        when {
+            possible.isEmpty() -> rangesText(ranges)
+            ranges.isEmpty() -> getString(R.string.summary_possible, rangesText(possible))
+            else -> getString(R.string.summary_also_possible, rangesText(ranges), rangesText(possible))
+        }
+    return if (hasNotice) getString(R.string.summary_notice, hours) else hours
+}

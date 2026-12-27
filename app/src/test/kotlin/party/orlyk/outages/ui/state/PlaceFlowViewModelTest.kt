@@ -32,6 +32,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.kherson.KhersonSource
 import party.orlyk.outages.core.source.loe.LoeScheduleParser
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.AppliedChange
@@ -580,6 +582,35 @@ class PlaceFlowViewModelTest {
                 "Графік на сьогодні ще не отримано",
                 viewModel.state.value.groupPreview
                     ?.text,
+            )
+        }
+
+    @Test
+    fun previewHasPossibleOutagesOnlyOfASourceThatAnnouncesLate() =
+        runTest {
+            serverSources = sourcesBody(*(SourceList.BuiltIn + KhersonSource.INFO).toTypedArray())
+            sources.refresh()
+            for (sourceId in listOf("loe", "kherson")) {
+                val day = version(LocalDate(2026, 12, 16), LocalDateTime(2026, 12, 16, 8, 0), "2.1" to emptyList(), sourceId = sourceId)
+                store.apply(day.copy(possible = mapOf("2.1" to HOME_TODAY)).groupSchedules())
+            }
+            val viewModel = newPlace()
+            viewModel.chooseRegion("loe")
+            viewModel.chooseGroup("2.1")
+            runCurrent()
+            assertEquals(
+                "без відключень" to emptyList<TimeRange>(),
+                viewModel.state.value.groupPreview
+                    ?.run { text to possible },
+            )
+
+            viewModel.chooseRegion("kherson")
+            viewModel.chooseGroup("2.1")
+            runCurrent()
+            assertEquals(
+                "відключень не оголошено" to HOME_TODAY,
+                viewModel.state.value.groupPreview
+                    ?.run { text to possible },
             )
         }
 

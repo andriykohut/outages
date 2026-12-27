@@ -9,6 +9,7 @@ import party.orlyk.outages.R
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.model.format
+import party.orlyk.outages.core.source.SourceInfo
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.time.Duration.Companion.days
@@ -53,15 +54,22 @@ fun Resources.changeText(
 /**
  * The spoken description of a day bar, such as "Сьогодні без світла з 06:00 до 09:30 і з 16:30 до 20:00".
  * The spans are joined with ", ", and the last one with the word for "and". The hours of [possible], if there are any,
- * follow as "Можливі відключення з 02:00 до 06:00".
+ * follow as "Можливі відключення з 02:00 до 06:00". With [announcesLate], as in [SourceInfo.announcesLate], a day without
+ * ranges reads as one with no outage announced.
  */
 fun Resources.dayBarDescription(
     day: DayLabel,
     ranges: List<TimeRange>,
     possible: List<TimeRange> = emptyList(),
+    announcesLate: Boolean = false,
 ): String {
     val label = getString(if (day == DayLabel.TODAY) R.string.day_today else R.string.day_tomorrow)
-    val outages = if (ranges.isEmpty()) getString(R.string.bar_none, label) else getString(R.string.bar_off, label, spokenSpans(ranges))
+    val outages =
+        when {
+            ranges.isNotEmpty() -> getString(R.string.bar_off, label, spokenSpans(ranges))
+            announcesLate -> getString(R.string.bar_none_announced, label)
+            else -> getString(R.string.bar_none, label)
+        }
     return if (possible.isEmpty()) outages else getString(R.string.bar_possible, outages, spokenSpans(possible))
 }
 

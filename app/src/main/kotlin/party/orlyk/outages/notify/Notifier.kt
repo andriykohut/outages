@@ -26,6 +26,7 @@ import party.orlyk.outages.alarm.countdownIntent
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.model.toKyivInstant
+import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.SettingsStore
 import party.orlyk.outages.data.db.Place
@@ -190,9 +191,18 @@ class Notifier(
         resources.powerBackNotification(label(place), end, Kyiv.today(clock)),
     )
 
-    /** Lists today's outages of every place in [places] in one notification. */
-    suspend fun postSummary(places: List<PlaceDays>) =
-        post(Channels.SUMMARY, SummaryId, null, resources.summaryNotification(places.map { label(it.place) to it }))
+    /**
+     * Lists today's outages of every place in [places] in one notification, with the possible ones where the place's source,
+     * one of [sources], [announces outages late][SourceInfo.announcesLate].
+     */
+    suspend fun postSummary(
+        places: List<PlaceDays>,
+        sources: List<SourceInfo>,
+    ) {
+        val late = sources.filter { it.announcesLate }.map { it.id }
+        val entries = places.map { label(it.place) to if (it.place.sourceId in late) it else it.copy(todayPossible = null) }
+        post(Channels.SUMMARY, SummaryId, null, resources.summaryNotification(entries))
+    }
 
     /**
      * Makes the pinned countdowns exactly [countdowns] as of [now]: posts or updates each and takes down every other one.

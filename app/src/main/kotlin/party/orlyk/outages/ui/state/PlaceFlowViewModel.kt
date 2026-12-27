@@ -303,7 +303,8 @@ class PlaceFlowViewModel(
             if (source != null && groupId != null) {
                 val today = now.kyivDate()
                 val stored = days.firstOrNull { it.sourceId == source.id && it.groupId == groupId && it.date == today }
-                cards.dayView(DayLabel.TODAY, stored?.knownRanges, now, stored?.emergency == true)
+                val possible = stored?.possible?.takeIf { source.announcesLate }.orEmpty()
+                cards.dayView(DayLabel.TODAY, stored?.knownRanges, now, stored?.emergency == true, possible, source.announcesLate)
             } else {
                 null
             }

@@ -110,9 +110,10 @@ private fun Preview(
         if (ranges == null) {
             UnknownDay(day.text, Modifier.padding(top = 10.dp))
         } else {
-            DayBar(ranges, day.nowMinute, day.description, Modifier.padding(top = 9.dp))
+            DayBar(ranges, day.nowMinute, day.description, Modifier.padding(top = 9.dp), possible = day.possible)
             val label = if (ranges.isEmpty()) null else stringResource(R.string.off_label)
             RangesInWords(label, day.text, Modifier.padding(top = 8.dp), fontSize = 13.5.sp)
+            day.possibleText?.let { PossibleLine(it) }
         }
     }
 }

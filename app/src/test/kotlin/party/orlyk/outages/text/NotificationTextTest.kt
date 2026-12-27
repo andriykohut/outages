@@ -174,6 +174,23 @@ class NotificationTextTest {
     }
 
     @Test
+    fun summaryHasThePossibleHoursItIsGiven() {
+        val entries =
+            listOf(
+                "Дім · 1.1" to today(HOME_TODAY).copy(todayPossible = WORK_TODAY),
+                "Робота · 2.1" to today(emptyList()).copy(todayPossible = WORK_TODAY),
+                "Дача · 3.1" to today(emptyList()).copy(todayPossible = emptyList()),
+            )
+
+        assertEquals(
+            "Дім · 1.1 — 06:00–09:30, 16:30–20:00, можливо 09:30–12:30, 18:30–20:30\n" +
+                "Робота · 2.1 — можливо 09:30–12:30, 18:30–20:30\n" +
+                "Дача · 3.1 — без відключень",
+            res.summaryNotification(entries).text,
+        )
+    }
+
+    @Test
     fun notice() {
         assertEquals(
             NotificationText("Дім · 3.1: аварійні відключення", "Оголошено о 09:32, графік сьогодні може не діяти"),

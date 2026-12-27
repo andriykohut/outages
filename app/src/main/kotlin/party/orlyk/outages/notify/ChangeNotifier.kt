@@ -9,11 +9,13 @@ import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.model.toKyivInstant
+import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.ChangeListener
 import party.orlyk.outages.data.GroupSchedule
 import party.orlyk.outages.data.PlaceRepository
 import party.orlyk.outages.data.db.Place
+import party.orlyk.outages.sync.SourceList
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -29,7 +31,8 @@ fun futurePart(
  * - A change to a past day is never announced, and a change to today only when the time that is still to come moved.
  * - A day's first schedule is announced to the places that were saved before it was published. One that was out already
  *   when the user added the place is no news: the first sync of a place announces nothing. A place whose saving time is
- *   still to come was added while the device's clock was ahead, and counts as saved before.
+ *   still to come was added while the device's clock was ahead, and counts as saved before. Nor is it news that a day has
+ *   no outages when its source [announces them late][SourceInfo.announcesLate].
  * - Emergency shutdowns are announced when they start today and when they replace hours that were stored for tomorrow.
  *   Tomorrow's are not announced when no hours were stored for it, nor again when that day begins.
  * - Today's schedule that applies again after emergency shutdowns is announced as such, and tomorrow's as that day's
@@ -38,13 +41,14 @@ fun futurePart(
  *   an alert about the hours if those changed too, and only to the places that were saved before the source announced it.
  *   Its end is not announced.
  *
- * It only reads the places and posts, so it finishes in bounded time even where the caller cannot cancel it.
+ * It only reads the places and the stored list of sources and posts, so it finishes in bounded time even where the caller cannot cancel it.
  */
 @Inject
 @ContributesIntoSet(AppScope::class)
 class ChangeNotifier(
     private val places: PlaceRepository,
     private val notifier: Notifier,
+    private val sources: SourceList,
     private val clock: Clock,
 ) : ChangeListener {
     override suspend fun onChange(changes: List<AppliedChange>) {
@@ -53,6 +57,7 @@ class ChangeNotifier(
         val now = instant.toLocalDateTime(Kyiv.zone)
         val nowMinute = now.hour * 60 + now.minute
         val alertPlaces = places.places().filter { it.changeAlerts }
+        val late = sources.current().filter { it.announcesLate }.map { it.id }
         for (change in changes) {
             val schedule = change.schedule
             for (place in alertPlaces.filter { it.sourceId == schedule.sourceId && it.groupId == schedule.groupId }) {
@@ -78,7 +83,7 @@ class ChangeNotifier(
                         if (place.savedBefore(schedule.publishedAt, instant)) {
                             if (schedule.emergency) {
                                 if (schedule.date == now.date) notifier.postEmergency(place, schedule.date)
-                            } else if (schedule.date >= now.date) {
+                            } else if (schedule.date >= now.date && (schedule.ranges.isNotEmpty() || schedule.sourceId !in late)) {
                                 notifier.postPublished(place, schedule.date, schedule.ranges)
                             }
                         }

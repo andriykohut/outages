@@ -38,6 +38,7 @@
     <string name="possible_line">Possible outages: %1$s</string>
 
     <string name="no_outages">no outages</string>
+    <string name="none_announced">no outages announced</string>
     <string name="change_added">added %1$s</string>
     <string name="change_cancelled">cancelled %1$s</string>
     <string name="day_today">Today</string>
@@ -47,6 +48,7 @@
     <string name="bar_span">from %1$s to %2$s</string>
     <string name="bar_and">and</string>
     <string name="bar_none">%1$s no outages</string>
+    <string name="bar_none_announced">%1$s no outages announced</string>
     <string name="bar_possible">%1$s. Outages possible %2$s</string>
     <string name="today_unknown">Today\'s schedule not received yet</string>
     <string name="tomorrow_unpublished">Tomorrow\'s schedule not published yet</string>
@@ -84,6 +86,8 @@
     <string name="notif_summary_line">%1$s — %2$s</string>
     <string name="summary_unknown">schedule not received yet</string>
     <string name="summary_emergency">emergency outages, schedule does not apply</string>
+    <string name="summary_possible">possible %1$s</string>
+    <string name="summary_also_possible">%1$s, possible %2$s</string>
     <string name="summary_notice">%1$s, emergency outages</string>
     <string name="channel_changes">Schedule changes</string>
     <string name="channel_published">Published schedule</string>

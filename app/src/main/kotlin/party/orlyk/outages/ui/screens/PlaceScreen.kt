@@ -46,6 +46,8 @@ fun PlaceScreen(
         PlaceCardSurface(onClick = null, Modifier.padding(top = 16.dp).fillMaxWidth()) {
             StatusBlock(card)
             TodayBlock(card.today)
+            // The switch has today's possible hours in its note.
+            if (card.possibleSwitch == null) card.today.possibleText?.let { PossibleLine(it) }
             card.noticeTime?.let { Notice(it) }
             card.possibleSwitch?.let { PossibleSwitchRow(it, onShowPossible) }
         }

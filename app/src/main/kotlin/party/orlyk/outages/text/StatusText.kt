@@ -10,6 +10,7 @@ import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.R
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.toKyivInstant
+import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.status.MinutesPerDay
 import party.orlyk.outages.status.PowerStatus
 import kotlin.time.Duration
@@ -63,12 +64,14 @@ private fun clockAndDay(
  * The text lines for [status] as of [now]. [StatusLines.remaining] counts real minutes until the next change, rounded up.
  *
  * With [bySchedule] the headline and the compact line say what the schedule says, such as «За графіком світло є», and
- * not that the power is on or off, because the schedule may not hold.
+ * not that the power is on or off, because the schedule may not hold. With [announcesLate], as in
+ * [SourceInfo.announcesLate], power that has no known end reads as no outage announced, not as no more outages.
  */
 fun Resources.statusLines(
     status: PowerStatus,
     now: Instant,
     bySchedule: Boolean = false,
+    announcesLate: Boolean = false,
 ): StatusLines {
     val today = now.toLocalDateTime(Kyiv.zone).date
     return when (status) {
@@ -76,7 +79,8 @@ fun Resources.statusLines(
             val until = status.until
             val headline = getString(if (bySchedule) R.string.status_on_by_schedule else R.string.status_on)
             if (until == null) {
-                StatusLines(headline, getString(R.string.on_no_more), remaining = null, compact = headline, nextTime = null, nextDay = null)
+                val none = getString(if (announcesLate) R.string.none_announced else R.string.on_no_more)
+                StatusLines(headline, none, remaining = null, compact = headline, nextTime = null, nextDay = null)
             } else {
                 val time = formatTime(until, today, this)
                 val (clock, later) = clockAndDay(until, today)

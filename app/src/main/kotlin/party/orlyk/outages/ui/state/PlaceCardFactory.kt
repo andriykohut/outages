@@ -30,7 +30,7 @@ import kotlin.time.Instant
  * and [nowLabel] (such as "14:05") place the bar's marker of the present and are set only for today.
  *
  * [possible] are the hours to mark as those in which an outage is only possible, and [possibleText] says them in words. They
- * are empty and null when there are none, or when the user has not switched them on.
+ * are empty and null when there are none, or when the place has a switch for them and it is off.
  */
 data class DayView(
     val ranges: List<TimeRange>?,
@@ -58,8 +58,9 @@ data class PossibleSwitch(
  * then speak for the schedule only, and [status] is what the schedule says. It is null without such a notice, and on a
  * day without hours.
  *
- * [possibleSwitch] is null on a place whose source does not mark the hours in which an outage is only possible. Those hours
- * change neither [status] nor [lines].
+ * [possibleSwitch] is null on a place whose source does not mark the hours in which an outage is only possible, or
+ * [announces outages late][SourceInfo.announcesLate], so that its days always have them. Those hours change neither [status]
+ * nor [lines].
  */
 data class PlaceCard(
     val placeId: Long,
@@ -83,7 +84,8 @@ class PlaceCardFactory(
      * The card of [days]' place at [now]. [sync] is the freshness of the place's source; null reads as never updated.
      * The source is named from [sources], and by its id when it is not in the list.
      * A place under emergency shutdowns today has [PowerStatus.Emergency], and one whose schedule for today is unknown
-     * has [PowerStatus.Unknown]. The days have their possible outages only with [showPossible].
+     * has [PowerStatus.Unknown]. The days have their possible outages with [showPossible], and always when the source
+     * [announces outages late][SourceInfo.announcesLate].
      */
     fun card(
         days: PlaceDays,
@@ -93,27 +95,38 @@ class PlaceCardFactory(
         showPossible: Boolean = false,
     ): PlaceCard {
         val place = days.place
-        val sourceName = sources.firstOrNull { it.id == place.sourceId }?.name ?: place.sourceId
+        val source = sources.firstOrNull { it.id == place.sourceId }
+        val announcesLate = source?.announcesLate == true
+        val withPossible = showPossible || announcesLate
         val status = powerStatus(now, days.today, days.tomorrow, days.todayEmergency)
         val noticeAt = days.todayNoticeAt?.takeIf { days.today != null }
         return PlaceCard(
             placeId = place.id,
             name = place.name,
             group = place.groupId,
-            sourceLine = resources.sourceLine(sourceName, sync?.checkedAt, now),
+            sourceLine = resources.sourceLine(source?.name ?: place.sourceId, sync?.checkedAt, now),
             status = status,
-            lines = resources.statusLines(status, now, bySchedule = noticeAt != null),
-            today = dayView(DayLabel.TODAY, days.today, now, days.todayEmergency, days.todayPossible.takeIf { showPossible }.orEmpty()),
+            lines = resources.statusLines(status, now, bySchedule = noticeAt != null, announcesLate),
+            today =
+                dayView(
+                    DayLabel.TODAY,
+                    days.today,
+                    now,
+                    days.todayEmergency,
+                    days.todayPossible.takeIf { withPossible }.orEmpty(),
+                    announcesLate,
+                ),
             tomorrow =
                 dayView(
                     DayLabel.TOMORROW,
                     days.tomorrow,
                     now,
                     days.tomorrowEmergency,
-                    days.tomorrowPossible.takeIf { showPossible }.orEmpty(),
+                    days.tomorrowPossible.takeIf { withPossible }.orEmpty(),
+                    announcesLate,
                 ),
             noticeTime = noticeAt?.let { formatTime(it, it.date, resources) },
-            possibleSwitch = possibleSwitch(days, showPossible),
+            possibleSwitch = if (announcesLate) null else possibleSwitch(days, showPossible),
         )
     }
 
@@ -135,7 +148,8 @@ class PlaceCardFactory(
     /**
      * The view of [day] with the stored [ranges], or with a placeholder text when they are null (unknown). Under
      * [emergency] the view has no ranges, whatever [ranges] holds, and its text says that the schedule does not apply.
-     * [possible] are the hours in which an outage is only possible; a view without ranges leaves them out.
+     * [possible] are the hours in which an outage is only possible; a view without ranges leaves them out. With
+     * [announcesLate], as in [SourceInfo.announcesLate], empty [ranges] read as no outage announced.
      */
     fun dayView(
         day: DayLabel,
@@ -143,6 +157,7 @@ class PlaceCardFactory(
         now: Instant,
         emergency: Boolean = false,
         possible: List<TimeRange> = emptyList(),
+        announcesLate: Boolean = false,
     ): DayView {
         val wallClock = now.toLocalDateTime(Kyiv.zone)
         val isToday = day == DayLabel.TODAY
@@ -161,8 +176,8 @@ class PlaceCardFactory(
         }
         return DayView(
             ranges,
-            resources.rangesText(ranges),
-            resources.dayBarDescription(day, ranges, possible),
+            if (announcesLate && ranges.isEmpty()) resources.getString(R.string.none_announced) else resources.rangesText(ranges),
+            resources.dayBarDescription(day, ranges, possible, announcesLate),
             nowMinute,
             nowLabel,
             possible,

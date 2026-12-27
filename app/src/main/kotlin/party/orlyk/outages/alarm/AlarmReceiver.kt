@@ -98,7 +98,7 @@ class AlarmReceiver : BroadcastReceiver() {
         try {
             if (settingsStore.current().morningSummary && now - dueAt < SummaryWindow) {
                 val days = placeRepository.placeDays(kyivDate(now))
-                if (days.any { it.today != null || it.todayEmergency }) notifier.postSummary(days)
+                if (days.any { it.today != null || it.todayEmergency }) notifier.postSummary(days, sourceList.current())
             }
         } finally {
             alarmScheduler.reschedule()

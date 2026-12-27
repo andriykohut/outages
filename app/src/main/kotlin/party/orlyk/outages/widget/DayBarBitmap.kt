@@ -53,7 +53,8 @@ object DayBarBitmap {
     /**
      * Draws a day on a transparent bitmap of [widthPx] by [heightPx]: a capsule for each of [ranges], and a needle at
      * [nowMinute], a wall-clock minute of the day, when there is one. An empty [ranges] is a day with power throughout;
-     * a day whose schedule is unknown has no bar, so there is nothing to pass for it.
+     * a day whose schedule is unknown has no bar, so there is nothing to pass for it. [possible], the hours in which an
+     * outage is only possible, are hollow slots.
      *
      * The scale spans the whole width and stands on the bottom edge: [HeightWithRim] of it at [density] px per dp, or
      * [HeightWithNeedle] with a needle. A bitmap lower than that cuts the top off, and a taller one stays transparent
@@ -67,6 +68,7 @@ object DayBarBitmap {
         heightPx: Int,
         colors: OutagesColors,
         density: Float,
+        possible: List<TimeRange> = emptyList(),
     ): Bitmap {
         val bitmap = createBitmap(widthPx, heightPx)
         val canvas = Canvas(bitmap)
@@ -116,6 +118,15 @@ object DayBarBitmap {
                 width = line,
                 height = (if (long) scale.sixHourTick else scale.hourTick).px(),
             )
+        }
+
+        val slotHeight = scale.capsule.px() / 2
+        for (range in possible) {
+            // A slot that touches an outage runs on under its capsule, so that no gap shows between two round ends.
+            val left = minuteX(range.start) - if (ranges.any { it.end == range.start }) slotHeight else 0f
+            val right = minuteX(range.end) + if (ranges.any { it.start == range.end }) slotHeight else 0f
+            capsule(colors.slot, left, slotHeight / 2, right - left, slotHeight)
+            capsule(colors.bg, left + line, slotHeight / 2 + line, right - left - 2 * line, slotHeight - 2 * line)
         }
 
         for (range in ranges) {

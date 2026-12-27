@@ -7,6 +7,9 @@ import android.app.NotificationManager
 import androidx.core.app.NotificationCompat
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -24,6 +27,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.kherson.KhersonSource
+import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.data.AppliedChange
 import party.orlyk.outages.data.GroupSchedule
 import party.orlyk.outages.data.PlaceRepository
@@ -31,11 +36,14 @@ import party.orlyk.outages.data.ScheduleStore
 import party.orlyk.outages.data.SettingsStore
 import party.orlyk.outages.data.db.OutagesDatabase
 import party.orlyk.outages.di.DeviceZone
+import party.orlyk.outages.sync.ServerApi
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MutableClock
 import party.orlyk.outages.testing.WORK_TODAY
 import party.orlyk.outages.testing.inMemoryDatabase
+import party.orlyk.outages.testing.sourcesBody
 import party.orlyk.outages.testing.version
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -57,6 +65,7 @@ class ChangeNotifierTest {
 
     private lateinit var db: OutagesDatabase
     private lateinit var places: PlaceRepository
+    private lateinit var sources: SourceList
     private lateinit var changeNotifier: ChangeNotifier
 
     @Before
@@ -66,7 +75,11 @@ class ChangeNotifierTest {
         places = PlaceRepository(db, clock)
         val settings = SettingsStore(PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("t.preferences_pb") }))
         val notifier = Notifier(application, settings, clock, DeviceZone { Kyiv.zone }, application.resources)
-        changeNotifier = ChangeNotifier(places, notifier, clock)
+        val sourceStore = PreferenceDataStoreFactory.create(produceFile = { tmp.newFile("sources.preferences_pb") })
+        val server =
+            MockEngine { respond(sourcesBody(LoeSource.INFO, KhersonSource.INFO)) }
+        sources = SourceList(sourceStore, ServerApi(HttpClient(server), "https://server.test", "outages-android/test"))
+        changeNotifier = ChangeNotifier(places, notifier, sources, clock)
     }
 
     @After
@@ -110,6 +123,28 @@ class ChangeNotifierTest {
     private fun Notification.title() = extras.getString(Notification.EXTRA_TITLE)
 
     private fun Notification.text() = extras.getString(Notification.EXTRA_TEXT)
+
+    @Test
+    fun aDayWithoutAnnouncedOutagesIsNoNewsFromASourceThatAnnouncesLate() =
+        runTest {
+            sources.refresh()
+            val createdAt = clock.now
+            clock.now = Instant.parse("2026-12-15T12:05:00Z")
+            places.add("Дім", "kherson", "2.1", changeAlerts = true, headsUpMinutes = 30)
+            clock.now = createdAt
+            val none = GroupSchedule("kherson", "2.1", today, published, emptyList(), possible = HOME_TODAY)
+            val evening = listOf(TimeRange(1080, 1260))
+
+            changeNotifier.onChange(listOf(AppliedChange.FirstPublished(none), AppliedChange.FirstPublished(none.copy(date = tomorrow))))
+            assertEquals(emptyList(), posted)
+
+            changeNotifier.onChange(listOf(AppliedChange.Changed(none.copy(ranges = evening), old = emptyList())))
+            assertEquals("Дім · 2.1: графік змінився", posted.single().title())
+
+            manager.cancelAll()
+            changeNotifier.onChange(listOf(AppliedChange.FirstPublished(none.copy(ranges = evening))))
+            assertEquals("Дім · 2.1: графік на сьогодні", posted.single().title())
+        }
 
     @Test
     fun laterTodayChangeNotifies() =

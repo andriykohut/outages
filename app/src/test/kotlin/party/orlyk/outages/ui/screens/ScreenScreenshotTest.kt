@@ -28,6 +28,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.SourceInfo
+import party.orlyk.outages.core.source.kherson.KhersonSource
 import party.orlyk.outages.core.source.loe.LoeSource
 import party.orlyk.outages.core.source.mykolaiv.MykolaivSource
 import party.orlyk.outages.data.AppLanguage
@@ -155,6 +156,35 @@ class ScreenScreenshotTest {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f)) {
                 PlaceScreen(mykolaiv("1.1"), onBack = {}, onEdit = {}, onShowPossible = {})
             }
+        }
+
+    @Test
+    fun main_kherson() =
+        shoot("main_kherson") {
+            Main(
+                mainState(kherson("2.3"), kherson("5.1", listOf(TimeRange(720, 900))))
+                    .copy(dateHeader = resources.dateHeader(LocalDate(2026, 12, 27))),
+            )
+        }
+
+    @Test
+    fun place_kherson() =
+        shoot("place_kherson") {
+            PlaceScreen(kherson("2.3"), onBack = {}, onEdit = {}, onShowPossible = {})
+        }
+
+    @Test
+    fun place_kherson_announced() =
+        shoot("place_kherson_announced") {
+            PlaceScreen(kherson("5.1", listOf(TimeRange(720, 900))), onBack = {}, onEdit = {}, onShowPossible = {})
+        }
+
+    @Test
+    fun group_kherson() =
+        shoot("group_kherson") {
+            val source = KhersonSource.INFO
+            val state = flowState(newDraft.copy(sourceId = source.id, groupId = "2.3"), source)
+            GroupScreen(state.copy(groupPreview = kherson("2.3").today), onBack = {}, onGroup = {}, onNext = {})
         }
 
     @Test
@@ -318,6 +348,24 @@ class ScreenScreenshotTest {
                     ).takeIf { tomorrow },
             )
         return cards.card(days, SourceSync(MykolaivSource.INFO.id, checkedAt = at - 3.minutes), at, SourceList.BuiltIn, showPossible)
+    }
+
+    /** Kherson's [group], of the second or the fifth queue, on 27 December 2026 at 12:30, with the [announced] outages. */
+    private fun kherson(
+        group: String,
+        announced: List<TimeRange> = emptyList(),
+    ): PlaceCard {
+        val at = Instant.parse("2026-12-27T10:30:00Z")
+        val table = listOf(TimeRange(180, 360), TimeRange(720, 900), TimeRange(1260, 1440))
+        val days =
+            PlaceDays(
+                place(1, if (announced.isEmpty()) "Дім" else "Робота", group, "kherson"),
+                today = announced,
+                tomorrow = emptyList(),
+                todayPossible = table - announced.toSet(),
+                tomorrowPossible = table,
+            )
+        return cards.card(days, SourceSync("kherson", checkedAt = at - 3.minutes), at, listOf(KhersonSource.INFO))
     }
 
     private fun possibleState() =

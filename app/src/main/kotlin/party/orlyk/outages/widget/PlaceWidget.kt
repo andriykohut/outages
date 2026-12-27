@@ -509,7 +509,7 @@ private fun DayBar(
     val height = if (day.nowMinute != null) DayBarBitmap.HeightWithNeedle else DayBarBitmap.HeightWithRim
     Spacer(GlanceModifier.height(BarGap - (height - DayBarBitmap.Height)))
     Drawn(GlanceModifier.fillMaxWidth().height(height), description = day.description) { colors, density ->
-        DayBarBitmap.render(ranges, day.nowMinute, width.px(density), height.px(density), colors, density)
+        DayBarBitmap.render(ranges, day.nowMinute, width.px(density), height.px(density), colors, density, day.possible)
     }
 }
 

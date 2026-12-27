@@ -30,11 +30,13 @@ import party.orlyk.outages.alarm.CountdownEvent
 import party.orlyk.outages.alarm.CountdownReceiver
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.kherson.KhersonSource
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.SettingsStore
 import party.orlyk.outages.data.db.Place
 import party.orlyk.outages.di.DeviceZone
 import party.orlyk.outages.status.Outage
+import party.orlyk.outages.sync.SourceList
 import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.HOME_TOMORROW
 import party.orlyk.outages.testing.MutableClock
@@ -394,16 +396,19 @@ class NotifierTest {
 
             notifier.postSummary(
                 listOf(
-                    PlaceDays(home, HOME_TODAY, null),
+                    PlaceDays(home, HOME_TODAY, null, todayPossible = WORK_TODAY),
                     PlaceDays(work, WORK_TODAY, null),
+                    PlaceDays(place(9, "Дача", "2.3", sourceId = "kherson"), emptyList(), null, todayPossible = HOME_TODAY),
                 ),
+                sources = SourceList.BuiltIn + KhersonSource.INFO,
             )
 
             val n = posted.single()
             assertEquals(Channels.SUMMARY, n.channelId)
             assertEquals("Сьогодні без світла", n.extras.getString(Notification.EXTRA_TITLE))
             assertEquals(
-                "Дім · 3.1 — 06:00–09:30, 16:30–20:00\nРобота · 2.1 — 09:30–12:30, 18:30–20:30",
+                "Дім · 3.1 — 06:00–09:30, 16:30–20:00\nРобота · 2.1 — 09:30–12:30, 18:30–20:30\n" +
+                    "Дача · 2.3 — можливо 06:00–09:30, 16:30–20:00",
                 n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString(),
             )
             assertEquals(listOf(1), manager.activeNotifications.map { it.id })

@@ -63,6 +63,7 @@ import org.xmlpull.v1.XmlPullParser
 import party.orlyk.outages.MainActivity
 import party.orlyk.outages.R
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.kherson.KhersonSource
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.db.Place
 import party.orlyk.outages.sync.SourceList
@@ -416,6 +417,7 @@ class PlaceWidgetTest {
                         "off past midnight" to
                             card(today = listOf(TimeRange(1290, 1440)), tomorrow = listOf(TimeRange(0, 120)), at = evening + 1.hours),
                         "no outage ahead" to card(today = emptyList()),
+                        "none announced" to khersonCard(),
                         "four outages" to card(today = FourOutages, tomorrow = FourOutages),
                         "unknown" to card(today = null),
                         "emergency" to card(today = null, todayEmergency = true, tomorrowEmergency = true),
@@ -586,6 +588,12 @@ class PlaceWidgetTest {
     fun widget_medium_emergency() = shoot("widget_medium_emergency", MediumSize, card(today = null, todayEmergency = true))
 
     @Test
+    fun widget_medium_kherson() = shoot("widget_medium_kherson", MediumSize, khersonCard())
+
+    @Test
+    fun widget_large_kherson() = shoot("widget_large_kherson", LargeSize, khersonCard())
+
+    @Test
     fun widget_medium_deleted() = shoot("widget_medium_deleted", MediumSize, card = null)
 
     @Test
@@ -633,6 +641,18 @@ class PlaceWidgetTest {
             now = at,
             sources = SourceList.BuiltIn,
         )
+
+    /** A card of a source that announces outages late, on a day with possible ones only. */
+    private fun khersonCard(): PlaceCard {
+        val possible = listOf(TimeRange(180, 360), TimeRange(720, 900), TimeRange(1260, 1440))
+        val place = home.copy(sourceId = "kherson", groupId = "2.3")
+        return cards.card(
+            PlaceDays(place, emptyList(), emptyList(), todayPossible = possible, tomorrowPossible = possible),
+            sync = null,
+            now = now,
+            sources = listOf(KhersonSource.INFO),
+        )
+    }
 
     /** Composes the widget of [card] at [size] and runs [assertions] on what it emits. */
     private fun widget(

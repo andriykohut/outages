@@ -9,6 +9,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.source.kherson.KhersonSource
 import party.orlyk.outages.data.PlaceDays
 import party.orlyk.outages.data.db.SourceSync
 import party.orlyk.outages.status.PowerStatus
@@ -159,6 +160,41 @@ class PlaceCardFactoryTest {
         assertNull(today.today.possibleText)
         assertEquals(PossibleSwitch(on = true, "Якщо обмеження посилять"), unknown.possibleSwitch)
         assertEquals(possible, unknown.tomorrow.possible)
+    }
+
+    @Test
+    fun aSourceThatAnnouncesLateAlwaysShowsPossibleOutages() {
+        val place = place(1, "Дім", "2.3", sourceId = "kherson")
+        val days = PlaceDays(place, emptyList(), emptyList(), todayPossible = possible, tomorrowPossible = possible)
+
+        for (showPossible in listOf(false, true)) {
+            val card = factory.card(days, sync = null, now = now, sources = listOf(KhersonSource.INFO), showPossible = showPossible)
+
+            assertNull(card.possibleSwitch)
+            assertEquals(PowerStatus.On(until = null), card.status)
+            assertEquals("відключень не оголошено", card.lines.until)
+            for (day in listOf(card.today, card.tomorrow)) {
+                assertEquals("відключень не оголошено", day.text)
+                assertEquals(possible, day.possible)
+                assertEquals("02:00–\u206006:00, 14:00–\u206016:30", day.possibleText)
+            }
+            assertEquals(
+                "Сьогодні відключень не оголошено. Можливі відключення з 02:00 до 06:00 і з 14:00 до 16:30",
+                card.today.description,
+            )
+        }
+    }
+
+    @Test
+    fun aSourceThatAnnouncesLateHasAnnouncedOutagesAsOthersDo() {
+        val place = place(1, "Дім", "2.3", sourceId = "kherson")
+        val announced = PlaceDays(place, HOME_TODAY, null, todayPossible = possible)
+        val late = factory.card(announced, sync = null, now = now, sources = listOf(KhersonSource.INFO))
+        val other = factory.card(announced.copy(place = home), sync = null, now = now, sources = SourceList.BuiltIn, showPossible = true)
+
+        assertEquals(other.today, late.today)
+        assertEquals(other.tomorrow, late.tomorrow)
+        assertEquals(other.lines, late.lines)
     }
 
     @Test

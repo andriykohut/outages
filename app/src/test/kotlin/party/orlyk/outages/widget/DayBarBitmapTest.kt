@@ -53,13 +53,17 @@ class DayBarBitmapTest {
     @Test
     fun empty() = shoot("empty", emptyList(), nowMinute = null)
 
+    @Test
+    fun possible() = shoot("possible", HOME_TODAY, nowMinute = 845, possible = listOf(TimeRange(0, 180), TimeRange(570, 720)))
+
     private fun shoot(
         name: String,
         ranges: List<TimeRange>,
         nowMinute: Int?,
+        possible: List<TimeRange> = emptyList(),
     ) {
         for ((theme, colors) in listOf("light" to LightColors, "dark" to DarkColors)) {
-            val bar = DayBarBitmap.render(ranges, nowMinute, px(BarWidth), px(DayBarBitmap.HeightWithNeedle), colors, PxPerDp)
+            val bar = DayBarBitmap.render(ranges, nowMinute, px(BarWidth), px(DayBarBitmap.HeightWithNeedle), colors, PxPerDp, possible)
             val margin = px(24.dp)
             val onSurface = Bitmap.createBitmap(bar.width + 2 * margin, bar.height + 2 * margin, Bitmap.Config.ARGB_8888)
             Canvas(onSurface).apply {
