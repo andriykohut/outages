@@ -55,7 +55,34 @@ internal suspend fun HttpClient.getBoundedBytes(
             accept(accept)
             headers.forEach { (name, value) -> header(name, value) }
         }
-    }
+    }.bytes
+
+/** An answer with the body [bytes] and the time that the server says it was [lastModified] at, as it writes it. */
+internal class Answer(
+    val status: HttpStatusCode,
+    val lastModified: String?,
+    val bytes: ByteArray,
+)
+
+/**
+ * Like [getBoundedBytes], for a document that seldom changes. Returns null if it is still the one of the answer that was
+ * [lastModified] then.
+ */
+internal suspend fun HttpClient.getBoundedIfChanged(
+    provider: String,
+    url: String,
+    userAgent: String,
+    maxBytes: Long,
+    accept: ContentType,
+    lastModified: String?,
+): Answer? =
+    readBounded(provider, url, maxBytes, ::SourceFetchException, canBeUnchanged = lastModified != null) {
+        prepareGet(url) {
+            header(HttpHeaders.UserAgent, userAgent)
+            accept(accept)
+            lastModified?.let { header(HttpHeaders.IfModifiedSince, it) }
+        }
+    }.takeIf { it.status != HttpStatusCode.NotModified }
 
 /** Like [getBounded], for an address that takes the fields of a [form] in a POST request. */
 internal suspend fun HttpClient.postFormBounded(
@@ -72,15 +99,16 @@ internal suspend fun HttpClient.postFormBounded(
             accept(accept)
             setBody(FormDataContent(form))
         }
-    }.decodeToString()
+    }.bytes.decodeToString()
 
 private suspend fun readBounded(
     provider: String,
     url: String,
     maxBytes: Long,
     notFound: (String) -> SourceFetchException,
+    canBeUnchanged: Boolean = false,
     prepare: suspend () -> HttpStatement,
-): ByteArray {
+): Answer {
     try {
         return prepare().execute { response ->
             val status = response.status
@@ -88,12 +116,13 @@ private suspend fun readBounded(
             when {
                 status == HttpStatusCode.TooManyRequests -> throw SourceRateLimitedException(answered)
                 status == HttpStatusCode.NotFound -> throw notFound(answered)
+                status == HttpStatusCode.NotModified && canBeUnchanged -> Unit
                 status.value !in 200..299 -> throw SourceFetchException(answered)
             }
             // One byte past the cap tells "exactly maxBytes" from "more than maxBytes" without reading the rest.
             val bytes = response.bodyAsChannel().readBuffer(maxBytes + 1).readByteArray()
             if (bytes.size > maxBytes) throw SourceFetchException("$provider response for $url exceeds $maxBytes bytes")
-            bytes
+            Answer(status, response.headers[HttpHeaders.LastModified], bytes)
         }
     } catch (e: SourceFetchException) {
         // Already classified above; only unclassified failures are wrapped below.

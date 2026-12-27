@@ -41,6 +41,10 @@ enum class Capability { SCHEDULE, ADDRESS_LOOKUP, LIVE_OUTAGES, ARCHIVE }
  * Describes one outage-schedule source: [id] is the stable identifier used in storage and push
  * topics, [name] and [region] are display strings, and [groups] lists the group ids its
  * schedules use, such as "3.1".
+ *
+ * With [announcesLate] the source has a regular schedule of hours in which outages are only
+ * [possible][ScheduleVersion.possible], and announces each outage shortly before it starts. A day without
+ * outages then only means that none was announced so far, so the possible ones have to be shown with it.
  */
 @Serializable
 data class SourceInfo(
@@ -49,6 +53,7 @@ data class SourceInfo(
     val region: String,
     val groups: List<String>,
     val capabilities: Set<Capability>,
+    val announcesLate: Boolean = false,
 )
 
 /** A region's schedule publisher. */
