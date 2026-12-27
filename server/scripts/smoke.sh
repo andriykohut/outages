@@ -36,7 +36,7 @@ container=$(docker run --detach --memory=128m --mount type=volume,dst=/data \
   --add-host=www.soe.com.ua:127.0.0.1 --add-host=off.energy.mk.ua:127.0.0.1 \
   --add-host=oblenergo.cv.ua:127.0.0.1 --add-host=api-poweron.toe.com.ua:127.0.0.1 \
   --add-host=api-outage-zakarpat-energy.inneti.net:127.0.0.1 --add-host=www.poe.pl.ua:127.0.0.1 \
-  --add-host=www.zoe.com.ua:127.0.0.1 \
+  --add-host=www.zoe.com.ua:127.0.0.1 --add-host=ksoe.com.ua:127.0.0.1 \
   --env DTEK_FILES_URL=http://127.0.0.1:1 --env ZHYTOMYR_FILE_URL=http://127.0.0.1:1/zhytomyr.json \
   --publish 127.0.0.1::8080 "$image")
 
@@ -49,7 +49,7 @@ until [ "$(curl --silent --max-time 2 --output "$body" --write-out '%{http_code}
   fi
   sleep 0.5
 done
-ids="loe dtek-kem dtek-dnem cek cherkasy rivne prykarpattia kharkiv khmelnytskyi kirovohrad volyn sumy mykolaiv chernivtsi ternopil ternopil-south zakarpattia chernihiv poltava zaporizhzhia dtek-oem dtek-krem zhytomyr"
+ids="loe dtek-kem dtek-dnem cek cherkasy rivne prykarpattia kharkiv khmelnytskyi kirovohrad volyn sumy mykolaiv chernivtsi ternopil ternopil-south zakarpattia chernihiv poltava zaporizhzhia kherson dtek-oem dtek-krem zhytomyr"
 for id in $ids; do
   if ! grep -q "\"$id\"" "$body"; then
     echo "FAIL: /v1/sources does not list $id: $(cat "$body")" >&2

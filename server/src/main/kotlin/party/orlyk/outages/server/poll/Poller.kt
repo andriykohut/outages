@@ -22,6 +22,7 @@ import party.orlyk.outages.core.source.Capability
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.SourceFetchException
+import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.server.push.PushSender
 import party.orlyk.outages.server.store.RecordResult
 import party.orlyk.outages.server.store.VersionStore
@@ -230,7 +231,9 @@ class Poller(
      * - the first version of today or a later date is a PUBLISHED push for every group, because no device
      *   has seen a schedule for that date yet;
      * - otherwise each group whose ranges differ from the latest version before it, or that has come under emergency,
-     *   gets a SCHEDULE_CHANGED push, and so does every group when a notice of emergency shutdowns appears or goes.
+     *   gets a SCHEDULE_CHANGED push, and so does every group when a notice of emergency shutdowns appears or goes;
+     * - a group's first hours for a date get no push if they have no outage and the source
+     *   [announces late][SourceInfo.announcesLate]: they only say that nothing was announced so far.
      *
      * A change of nothing but the hours in which an outage is only possible gets no push: they cause no alert, and the app
      * reads the schedule whenever it is opened.
@@ -247,6 +250,7 @@ class Poller(
         val type = if (previous == null) PushType.PUBLISHED else PushType.SCHEDULE_CHANGED
         coroutineScope {
             for (change in diff(previous, version)) {
+                if (source.info.announcesLate && change.old == null && change.new.isEmpty() && !change.emergency) continue
                 val payload =
                     PushPayload(
                         type = type,

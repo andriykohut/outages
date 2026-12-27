@@ -478,6 +478,30 @@ class PollerTest {
         }
 
     @Test
+    fun aSourceThatAnnouncesLatePushesOnlyAnnouncedOutages() =
+        runTest {
+            val late = FakeScheduleSource(live.info.copy(announcesLate = true))
+            val latePoller = Poller(late, store, push, clock)
+            val possible = LoeScheduleParser.GROUPS.associateWith { newRanges }
+            val none = scheduleVersion(today, at(16, 8)).let { it.copy(groups = it.groups.mapValues { emptyList() }, possible = possible) }
+            val one = none.copy(publishedAt = at(16, 9), groups = none.groups + ("3.1" to newRanges))
+
+            late.serve(none.copy(groups = none.groups - "2.1"), one.copy(date = tomorrow))
+            latePoller.pollOnce()
+            assertEquals(listOf("loe-3.1" to tomorrow), push.sent.map { it.first to it.second.date })
+
+            push.sent.clear()
+            late.serve(one)
+            latePoller.pollOnce()
+            assertEquals(listOf("loe-3.1" to PushType.SCHEDULE_CHANGED), push.sent.map { it.first to it.second.type })
+
+            push.sent.clear()
+            late.serve(none.copy(publishedAt = at(16, 10)))
+            latePoller.pollOnce()
+            assertEquals(listOf("loe-3.1" to emptyList<TimeRange>()), push.sent.map { it.first to it.second.ranges })
+        }
+
+    @Test
     fun aNoticeIsPushedOnceEachWay() =
         runTest {
             alreadyStored(hoursBefore)
