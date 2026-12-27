@@ -75,7 +75,7 @@ class ChangeNotifier(
                         } else if (movedUpcomingTime(schedule, old, now.date, nowMinute)) {
                             val oldLeft = if (schedule.date == now.date) old.filter { it.end > nowMinute } else old
                             val new = if (schedule.date == now.date) schedule.ranges.filter { it.end > nowMinute } else schedule.ranges
-                            notifier.postChange(place, schedule.date, oldLeft, new)
+                            notifier.postChange(place, schedule.date, oldLeft, new, announcesLate = schedule.sourceId in late)
                         }
                     }
 

@@ -20,7 +20,8 @@ fun Resources.changeNotification(
     label: String,
     old: List<TimeRange>,
     new: List<TimeRange>,
-): NotificationText = NotificationText(getString(R.string.notif_change_title, label), changeText(old, new))
+    announcesLate: Boolean = false,
+): NotificationText = NotificationText(getString(R.string.notif_change_title, label), changeText(old, new, announcesLate))
 
 /** The alert for emergency shutdowns that replace the schedule of [day] at the place [label]. */
 fun Resources.emergencyNotification(

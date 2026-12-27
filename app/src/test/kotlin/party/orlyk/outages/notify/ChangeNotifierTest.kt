@@ -140,6 +140,7 @@ class ChangeNotifierTest {
 
             changeNotifier.onChange(listOf(AppliedChange.Changed(none.copy(ranges = evening), old = emptyList())))
             assertEquals("Дім · 2.1: графік змінився", posted.single().title())
+            assertEquals("додано 18:00–21:00", posted.single().text())
 
             manager.cancelAll()
             changeNotifier.onChange(listOf(AppliedChange.FirstPublished(none.copy(ranges = evening))))

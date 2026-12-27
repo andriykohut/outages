@@ -66,6 +66,15 @@ class ScheduleTextTest {
     }
 
     @Test
+    fun changeOfASourceThatAnnouncesLateNeverSaysNoOutages() {
+        val evening = listOf(TimeRange(1260, 1380))
+
+        assertEquals("додано 21:00–23:00", res.changeText(emptyList(), evening, announcesLate = true))
+        assertEquals("скасовано 21:00–23:00", res.changeText(evening, emptyList(), announcesLate = true))
+        assertEquals("16:30–20:00 → 21:00–23:00", res.changeText(listOf(TimeRange(990, 1200)), evening, announcesLate = true))
+    }
+
+    @Test
     fun barDescriptionTwo() {
         assertEquals("Сьогодні без світла з 06:00 до 09:30 і з 16:30 до 20:00", res.dayBarDescription(DayLabel.TODAY, HOME_TODAY))
     }

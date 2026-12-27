@@ -35,6 +35,7 @@ import party.orlyk.outages.status.Outage
 import party.orlyk.outages.text.DayLabel
 import party.orlyk.outages.text.NotificationText
 import party.orlyk.outages.text.changeNotification
+import party.orlyk.outages.text.changeText
 import party.orlyk.outages.text.countdownNotification
 import party.orlyk.outages.text.emergencyNotification
 import party.orlyk.outages.text.headsUpNotification
@@ -93,13 +94,19 @@ class Notifier(
     private val zone: DeviceZone,
     private val resources: Resources,
 ) {
-    /** Tells the user that [place]'s ranges on [date] changed from [old] to [new]. */
+    /** Tells the user that [place]'s ranges on [date] changed from [old] to [new]; for [announcesLate] see [changeText]. */
     suspend fun postChange(
         place: Place,
         date: LocalDate,
         old: List<TimeRange>,
         new: List<TimeRange>,
-    ) = post(Channels.CHANGES, notificationId(KindChange, place.id, date), place.id, resources.changeNotification(label(place), old, new))
+        announcesLate: Boolean = false,
+    ) = post(
+        Channels.CHANGES,
+        notificationId(KindChange, place.id, date),
+        place.id,
+        resources.changeNotification(label(place), old, new, announcesLate),
+    )
 
     /**
      * Tells the user that emergency shutdowns replace the schedule of [date] at [place]; the text says today, or tomorrow

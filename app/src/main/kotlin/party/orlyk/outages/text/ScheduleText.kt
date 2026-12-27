@@ -36,17 +36,19 @@ fun possibleText(ranges: List<TimeRange>): String = ranges.joinToString(", ") { 
  * Ranges that were only added read "додано 21:00–23:00" and ranges that were only cancelled read "скасовано 16:30–20:00",
  * so long as the other list still has ranges. Otherwise both sides are shown as "old ranges → new ranges", and a side with
  * no ranges reads as "no outages": "без відключень → 21:00–23:00" for the first outage of a day, and
- * "16:30–20:00 → без відключень" for the last one cancelled.
+ * "16:30–20:00 → без відключень" for the last one cancelled. With [announcesLate], as in [SourceInfo.announcesLate], these two
+ * read as added and cancelled too, because a day without ranges is then not known to have no outages.
  */
 fun Resources.changeText(
     old: List<TimeRange>,
     new: List<TimeRange>,
+    announcesLate: Boolean = false,
 ): String {
     val removed = old.filter { it !in new }
     val added = new.filter { it !in old }
     return when {
-        removed.isEmpty() && old.isNotEmpty() -> getString(R.string.change_added, rangesText(added))
-        added.isEmpty() && new.isNotEmpty() -> getString(R.string.change_cancelled, rangesText(removed))
+        removed.isEmpty() && (old.isNotEmpty() || announcesLate) -> getString(R.string.change_added, rangesText(added))
+        added.isEmpty() && (new.isNotEmpty() || announcesLate) -> getString(R.string.change_cancelled, rangesText(removed))
         else -> "${rangesText(removed)} → ${rangesText(added)}"
     }
 }
