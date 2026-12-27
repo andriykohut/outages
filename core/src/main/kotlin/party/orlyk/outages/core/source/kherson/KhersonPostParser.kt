@@ -35,7 +35,9 @@ internal object KhersonPostParser {
         )
     private val TIME = Regex("""Орієнтовний час(?: відключення)?: (?:з ){1,2}(\d{1,2}:\d{2}) до (\d{1,2}:\d{2})""")
     private val QUEUE = Regex("""[Чч]ерг[аи] ?(\d) ?\((?:підчерг[аи] ?)?([^()]*)\)""")
-    private val PART = Regex("""\d\.\d""")
+
+    /** A comma is a slip for the dot only after a part with a dot, because "1 (1,2)" can also mean 1.1 and 1.2. */
+    private val PART = Regex("""\d\.\d|(?<=\d\.\d, )\d,\d""")
 
     /** What can stand between queues, and at the end of the message. */
     private val JOINS = Regex("А також|та|[.,; ]")
@@ -96,7 +98,7 @@ internal object KhersonPostParser {
             .findAll(list)
             .flatMap { match ->
                 val (queue, named) = match.destructured
-                val parts = PART.findAll(named).map { it.value }.toList()
+                val parts = PART.findAll(named).map { it.value.replace(',', '.') }.toList()
                 val known = parts.isNotEmpty() && parts.all { it.startsWith(queue) } && JOINS.replace(PART.replace(named, ""), "").isEmpty()
                 if (!known) throw problem("queue $queue with \"$named\"")
                 parts

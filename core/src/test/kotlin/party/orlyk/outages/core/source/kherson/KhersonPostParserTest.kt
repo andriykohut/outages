@@ -77,6 +77,17 @@ class KhersonPostParserTest {
     }
 
     @Test
+    fun aCommaCanStandForTheDotOnlyAfterAGroupWithADot() {
+        val text =
+            "$INTRO черги 3 (підчерги 3.1, 3.2, 3,3), черги 6 (підчерги 6.1, 6.2, 6.3).<br/><br/>" +
+                "Орієнтовний час відключення: з 15:00 до 18:00.<br/><br/>$LINK"
+        assertEquals(listOf("3.1", "3.2", "3.3", "6.1", "6.2", "6.3").associateWith { listOf(TimeRange(900, 1080)) }, hours(text))
+        for (list in listOf("1,2", "1,1, 1.2", "1.1,1,2", "1.1, 1,2,3", "1.1, 2,3")) {
+            assertRejected("queue 1 with \"$list\"", "$INTRO черги 1 (підчерги $list). Орієнтовний час відключення: з 12:00 до 15:00.")
+        }
+    }
+
+    @Test
     fun theDayEndsAtMidnight() {
         for (end in listOf("24:00", "00:00")) {
             val text = "$INTRO черги 2 (підчерга 2.1). Орієнтовний час відключення: з 21:00 до $end."
