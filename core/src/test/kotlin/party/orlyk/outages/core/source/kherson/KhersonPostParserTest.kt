@@ -83,8 +83,8 @@ class KhersonPostParserTest {
             assertEquals(mapOf("2.1" to listOf(TimeRange(1260, 1440))), hours(text))
         }
         assertEquals(
-            mapOf("2.1" to listOf(TimeRange(360, 540))),
-            hours("$INTRO черги 2 (підчерга 2.1). Орієнтовний час відключення: з 6:00 до 9:00."),
+            mapOf("2.1" to listOf(TimeRange(540, 720))),
+            hours("$INTRO черги 2 (підчерга 2.1). Орієнтовний час відключення: з 9:00 до 12:00."),
         )
     }
 
@@ -132,6 +132,8 @@ class KhersonPostParserTest {
         assertRejected("unknown words \"окрім лікарень\"", "$INTRO $list окрім лікарень. $time")
         assertRejected("unknown words \"черги 2\"", "$INTRO черги 2. $time")
         assertRejected("unknown words \"Можливі зміни\"", "$INTRO $list. $time Можливі зміни.")
+        assertRejected("unknown words \"Відключення скасовано\"", "$INTRO $list. $time $LINK<br/>Відключення скасовано.")
+        assertRejected("its hours are over", "$INTRO $list. Орієнтовний час відключення: з 0:00 до 3:00.")
         assertRejected("no groups before a time", "$INTRO $list. $time $time")
         assertRejected("no time", "$INTRO $list. $LINK")
         assertRejected("queue 2 with \"3.1\"", "$INTRO черги 2 (підчерга 3.1). $time")

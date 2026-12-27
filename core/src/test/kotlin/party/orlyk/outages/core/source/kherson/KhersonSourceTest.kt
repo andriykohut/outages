@@ -333,6 +333,47 @@ class KhersonSourceTest {
     }
 
     @Test
+    fun aMessageThatIsNotUnderstoodIsReportedForAnHour() {
+        post(101, "09:50", text = "Черги 1.1 і 1.2: з 12:00")
+        post(102, "09:50", "черги 6 (підчерга 6.1, 6.2, 6.2)", "з 15:00 до 18:00")
+        assertEquals(2, fetch().parseFailures.size)
+
+        clock.time += 49.minutes
+        assertEquals(2, fetch().parseFailures.size)
+
+        clock.time += 2.minutes
+        assertEquals(listOf(TimeRange(900, 1080)), versions().getValue(today).groups["6.2"])
+    }
+
+    @Test
+    fun asksForTheTableLessOftenAfterAFailure() {
+        versions()
+        requests.clear()
+        tableStatus = HttpStatusCode.TooManyRequests
+
+        val asked = mutableListOf<Int>()
+        for (minute in 0..50 step 5) {
+            if (minute == 45) tableStatus = HttpStatusCode.OK
+            versions()
+            if (requests.any { it.url.host != "t.me" }) asked += minute
+            requests.clear()
+            clock.time += 5.minutes
+        }
+        assertEquals(listOf(0, 15, 30, 45, 50), asked)
+    }
+
+    @Test
+    fun aTableThatWasNeverReadIsReportedWhileItIsNotAskedForAgain() {
+        tableStatus = HttpStatusCode.BadGateway
+        val failures = fetch().parseFailures.map { it.message }
+        assertEquals(listOf("the table cannot be fetched: Khersonoblenergo answered HTTP 502 for $TABLE_URL"), failures)
+
+        clock.time += 5.minutes
+        assertEquals(failures, fetch().parseFailures.map { it.message })
+        assertEquals(1, requests.count { it.url.host != "t.me" })
+    }
+
+    @Test
     fun withoutTheChannelNothingIsKnown() {
         messages.clear()
         val current = fetch()

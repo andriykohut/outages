@@ -10,6 +10,8 @@ import kotlinx.datetime.toLocalDateTime
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.core.model.toKyivInstant
+import party.orlyk.outages.core.source.Answer
 import party.orlyk.outages.core.source.Capability
 import party.orlyk.outages.core.source.ChannelMessage
 import party.orlyk.outages.core.source.CurrentResult
@@ -27,6 +29,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import java.time.Instant as JavaInstant
 
@@ -40,9 +43,10 @@ import java.time.Instant as JavaInstant
  *
  * One fetch asks for the table, which is sent only when it has changed, and for the channel's newest messages, and goes back
  * to the start of the day or to those it has read before. It takes the table of the last answer for up to a day when the
- * operator's site cannot be reached. Without a table the only groups are those with announced outages. That, a table with other
- * groups than [info] has, and every message of today about queues that is not understood are parse failures. Without the channel
- * there is no version, because the announced outages would seem to be called off.
+ * operator's site cannot be reached, and asks that site again only 15 minutes after a failure. Without a table the only groups
+ * are those with announced outages. That and a table with other groups than [info] has are parse failures. A message about queues
+ * that is not understood is one for an hour after its publication. Without the channel there is no version, because the announced
+ * outages would seem to be called off.
  *
  * Every answer is read through a 1 MiB cap.
  */
@@ -64,6 +68,10 @@ class KhersonSource(
     @Volatile
     private var known: Table? = null
 
+    /** Why and when the last request for the table failed, or null if it did not. */
+    @Volatile
+    private var failure: Pair<SourceFetchException, Instant>? = null
+
     /** The channel's messages of the day of the last fetch, oldest first. */
     @Volatile
     private var messages: List<ChannelMessage> = emptyList()
@@ -84,8 +92,18 @@ class KhersonSource(
             failures += ScheduleParseException("the table has other groups: ${table.hours.keys.joinToString()}")
         }
         val ofToday = reporting { messagesOf(today) } ?: return CurrentResult(emptyList(), failures)
-        val posts = ofToday.mapNotNull { reporting { KhersonPostParser.parse(info.groups, it) } }
-        failures += posts.flatMap { it.problems }
+        val posts =
+            ofToday.mapNotNull { message ->
+                val (post, problems) =
+                    try {
+                        KhersonPostParser.parse(info.groups, message).let { it to it?.problems.orEmpty() }
+                    } catch (e: ScheduleParseException) {
+                        null to listOf(e)
+                    }
+                // The source counts as not read while there are failures, so one odd message must not make the others look old all day.
+                if (clock.now() - message.publishedAt().toKyivInstant() < REPORTED_FOR) failures += problems
+                post
+            }
         return CurrentResult(
             listOfNotNull(version(today, table, posts), version(today.plus(1, DateTimeUnit.DAY), table, emptyList())),
             failures,
@@ -114,14 +132,7 @@ class KhersonSource(
         val old = known
         val answer =
             try {
-                http.getBoundedIfChanged(
-                    "Khersonoblenergo",
-                    TABLE_URL,
-                    userAgent,
-                    MAX_BYTES,
-                    ContentType.Application.Pdf,
-                    old?.lastModified,
-                )
+                newTable(old?.lastModified)
             } catch (e: SourceFetchException) {
                 if (old != null && clock.now() - old.readAt < KEPT_FOR) return old
                 throw ScheduleParseException("the table cannot be fetched: ${e.message}")
@@ -132,6 +143,19 @@ class KhersonSource(
         val hours = KhersonTableParser.parse(readPdfText(answer.bytes))
         val lastModified = answer.lastModified.orEmpty()
         return Table(hours, lastModified, publishedAt(lastModified), clock.now()).also { known = it }
+    }
+
+    /** Asks for the table, and returns null if it is still that of [lastModified]. After a failure it throws the same one for a while. */
+    private suspend fun newTable(lastModified: String?): Answer? {
+        failure?.let { (reason, time) -> if (clock.now() - time < TABLE_WAIT) throw reason }
+        try {
+            return http
+                .getBoundedIfChanged("Khersonoblenergo", TABLE_URL, userAgent, MAX_BYTES, ContentType.Application.Pdf, lastModified)
+                .also { failure = null }
+        } catch (e: SourceFetchException) {
+            failure = e to clock.now()
+            throw e
+        }
     }
 
     private fun publishedAt(lastModified: String): LocalDateTime =
@@ -172,5 +196,7 @@ class KhersonSource(
         /** The most messages in a day were 83. A page has 20. */
         private const val MAX_PAGES = 10
         private val KEPT_FOR = 24.hours
+        private val TABLE_WAIT = 15.minutes
+        private val REPORTED_FOR = 1.hours
     }
 }

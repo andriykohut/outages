@@ -39,7 +39,7 @@ internal object KhersonPostParser {
 
     /** What can stand between queues, and at the end of the message. */
     private val JOINS = Regex("А також|та|[.,; ]")
-    private val LINK = Regex("Детальніше - за посиланням.*")
+    private val LINK = Regex("Детальніше - за посиланням(?:: https?://[^ ]+)?")
 
     /** Marks of a message about queues, so that one in a form not known above is reported and not missed. */
     private val ABOUT_QUEUES = Regex("""підчерг|черг[аиу]? ?\d|планується відключення електроенергії""", RegexOption.IGNORE_CASE)
@@ -50,7 +50,8 @@ internal object KhersonPostParser {
      * Its date has to be that of its publication or of the day before, because the text of an earlier message is sometimes used
      * again with its date.
      *
-     * @throws ScheduleParseException if the message is about queues and is not understood as a whole.
+     * @throws ScheduleParseException if the message is about queues and is not understood as a whole, or announces hours that were
+     * over when it was published, which are probably meant for the next day.
      */
     fun parse(
         groups: List<String>,
@@ -75,8 +76,9 @@ internal object KhersonPostParser {
             if (parts.isEmpty()) throw problem("no groups before a time")
             problems += parts.groupBy { it }.filterValues { it.size > 1 }.map { problem("${it.key} is there twice") }
             problems += parts.filter { it !in groups }.map { problem("unknown group $it") }
-            val range = outageHours(listOf(time.groupValues[1] to time.groupValues[2]), "the message of $at")
-            for (part in parts.toSet().filter { it in groups }) hours[part] = hours[part].orEmpty() + range
+            val ranges = outageHours(listOf(time.groupValues[1] to time.groupValues[2]), "the message of $at")
+            if (ranges.last().end <= at.hour * 60 + at.minute) throw problem("its hours are over")
+            for (part in parts.toSet().filter { it in groups }) hours[part] = hours[part].orEmpty() + ranges
             read = time.range.last + 1
         }
         if (read == intro.range.last + 1) throw problem("no time")
