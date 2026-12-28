@@ -118,8 +118,11 @@ class DtekSource(
                     "ДТЕК Київські регіональні електромережі",
                     "Київська область",
                     "kyiv-region.json",
-                    // "Київ" alone is the city, which is another network.
-                    """Київщин|Київськ\p{L}+(?:(?:,| та| і| й) \p{L}+)* област""",
+                    // "Київ" alone is the city, which is another network. A headline can name only districts of the region, and
+                    // without "район" such a name can be a street in the city.
+                    """Київщин|Київськ\p{L}+(?:(?:,| та| і| й) \p{L}+)* област|""" +
+                        """(?:Білоцерківськ|Бориспільськ|Броварськ|Бучанськ|Вишгородськ|Обухівськ|Фастівськ)""" +
+                        """\p{L}+(?:(?:,| та| і| й) \p{L}+)* район""",
                 ),
             )
 
