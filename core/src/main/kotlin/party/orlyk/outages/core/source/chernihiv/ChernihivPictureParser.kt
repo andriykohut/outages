@@ -102,7 +102,10 @@ internal class ChernihivPictureParser private constructor(
         if (lines.isEmpty()) throw ScheduleParseException("group $group has an empty card")
         val spans =
             lines.map { line ->
-                val times = characters(Text.TIMES, columns, line).joinToString("") { character(it, line).toString() }
+                val times =
+                    characters(Text.TIMES, columns, line).joinToString("") {
+                        if (it.count() > MAX_TIME_DIGIT_WIDTH) touchingDigits(it, line) else character(it, line).toString()
+                    }
                 val span = TIMES.matchEntire(times) ?: throw ScheduleParseException("group $group: unknown times \"$times\"")
                 span.groupValues[1] to span.groupValues[2]
             }
@@ -124,6 +127,23 @@ internal class ChernihivPictureParser private constructor(
             val letters = characters(Text.TIMES, columns, line).map { it.first }
             letters.size == expected.size && letters.zip(expected).all { (x, place) -> abs(x - letters.first() - place) <= 1 }
         }
+    }
+
+    /** The two digits of a time that touch in [columns], or [UNKNOWN] if they are not clear or not two. */
+    private fun touchingDigits(
+        columns: IntRange,
+        rows: IntRange,
+    ): String {
+        val digits = characters(Text.TIMES, columns, rows, TOUCHING_EDGE)
+        if (digits.size != 2) return UNKNOWN.toString()
+        val (left, right) = digits
+
+        // A gap is one or two columns wide, so one of them can stay with a digit, and its ink can make an 8 of a 9.
+        fun read(
+            digit: IntRange,
+            withoutGap: IntRange,
+        ): Char = character(digit, rows).takeIf { character(withoutGap, rows) in setOf(it, UNKNOWN) } ?: UNKNOWN
+        return "${read(left, left.first until left.last)}${read(right, right.first + 1..right.last)}"
     }
 
     /** The character of a time in [columns] of a line of text that covers [rows], or [UNKNOWN]. */
@@ -215,12 +235,13 @@ internal class ChernihivPictureParser private constructor(
         rows: IntRange,
     ): List<IntRange> = runs(rows) { y -> columns.any { x -> lightness(text, x, y) < text.edge } }
 
-    /** The columns among [columns] with any ink in [rows], those without a gap between them together. */
+    /** The columns among [columns] with any ink, darker than [edge], in [rows], those without a gap between them together. */
     private fun characters(
         text: Text,
         columns: IntRange,
         rows: IntRange,
-    ): List<IntRange> = runs(columns) { x -> rows.any { y -> lightness(text, x, y) < text.edge } }
+        edge: Double = text.edge,
+    ): List<IntRange> = runs(columns) { x -> rows.any { y -> lightness(text, x, y) < edge } }
 
     private fun runs(
         range: IntRange,
@@ -245,6 +266,12 @@ internal class ChernihivPictureParser private constructor(
         private val DAY_COLUMNS = 165..319
         private val DAY_ROWS = 42..79
         private const val MAX_DAY_DIGIT_WIDTH = 18
+
+        /** On 62 pictures no character of a time was wider. Anything wider is digits that touch. */
+        private const val MAX_TIME_DIGIT_WIDTH = 8
+
+        /** The lightness from which a column is the gap between digits that touch. All strokes are darker, see [DARK]. */
+        private const val TOUCHING_EDGE = 0.2
 
         private val TIMES = Regex("""(\d\d:\d\d)-(\d\d:\d\d)""")
         private const val UNKNOWN = '?'

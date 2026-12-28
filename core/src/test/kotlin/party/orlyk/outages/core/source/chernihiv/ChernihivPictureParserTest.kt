@@ -99,6 +99,41 @@ class ChernihivPictureParserTest {
     }
 
     @Test
+    fun readsDigitsThatTouch() {
+        // The 0 and the 7 of "07:00" touch in groups 1.1 and 2.2.
+        assertEquals(
+            mapOf(
+                "1.1" to "01:00–04:00, 07:00–12:00, 16:00–21:30",
+                "1.2" to "01:00–04:00, 07:00–12:00, 16:00–21:30",
+                "2.1" to "01:00–04:00, 07:00–10:00, 13:30–17:00, 21:30–24:00",
+                "2.2" to "01:00–04:00, 07:00–10:00, 13:30–17:00, 21:30–24:00",
+                "3.1" to "01:00–04:00, 07:00–10:00, 15:00–20:30",
+                "3.2" to "01:00–04:00, 07:00–10:00, 15:00–20:30",
+                "4.1" to "04:00–07:00, 10:00–13:30, 17:00–21:30",
+                "4.2" to "04:00–07:00, 10:00–13:30, 17:00–21:30",
+                "5.1" to "04:00–07:00, 10:00–15:00, 21:30–24:00",
+                "5.2" to "04:00–07:00, 10:00–15:00, 21:30–24:00",
+                "6.1" to "04:00–07:00, 12:00–16:00, 20:30–24:00",
+                "6.2" to "04:00–07:00, 12:00–16:00, 20:30–24:00",
+            ),
+            hours(samplePicture("2026-12-28"), LocalDate(2026, 12, 28)),
+        )
+    }
+
+    @Test
+    fun aNarrowDigitThatTouchesTheNextOneIsRead() {
+        // The foot of the gap between the 1 and the 3 in the "13:30" of group 1.1, in a shade that counts as ink.
+        val picture = edited { fill(Color(60, 50, 45), 51, 287, 2, 3) }
+        assertEquals("03:00–08:00, 13:30–20:30", hours(picture).getValue("1.1"))
+    }
+
+    @Test
+    fun aDigitThatTheGapBesideItChangesIsRejected() {
+        // The foot of the gap in the "05:00" of group 2.1. With its ink the 5 looks like a 6.
+        assertRejected("group 2.1: unknown times \"03:00-0?:00\"", edited { fill(Color(42, 42, 42), 408, 241, 2, 6) })
+    }
+
+    @Test
     fun aPictureForAnotherDayIsRejected() {
         assertRejected("the picture is for another day, 15", samplePicture("2026-12-15"), LocalDate(2026, 12, 16))
     }
