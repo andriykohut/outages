@@ -15,6 +15,12 @@ sealed interface Key : NavKey {
         val placeId: Long,
     ) : Key
 
+    /** The history and statistics of the saved place [placeId]. */
+    @Serializable
+    data class History(
+        val placeId: Long,
+    ) : Key
+
     /** Step 1 of adding a place. */
     @Serializable
     data object Region : Key

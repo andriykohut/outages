@@ -228,9 +228,9 @@ internal fun Notice(time: String) {
     }
 }
 
-/** An engraved groove across a card. */
+/** An engraved groove across a card, or between two rows on the bare surface. */
 @Composable
-private fun Groove() {
+internal fun Groove() {
     val colors = OutagesTheme.colors
     Spacer(
         Modifier.fillMaxWidth().height(2.dp).drawBehind {

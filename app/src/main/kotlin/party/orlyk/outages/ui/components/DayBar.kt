@@ -184,19 +184,7 @@ internal fun DrawScope.drawDayScale(
 
     for (range in ranges) {
         val left = minuteX(range.start)
-        val well = Size(minuteX(range.end) - left, scale.capsule.toPx())
-        // From the back: the lit lower lip and the shaded upper lip of an engraved edge, then the rim, which
-        // covers both where the theme has one, then the well and the shade under its top edge.
-        drawCapsule(colors.hairLip, Offset(left, line), well)
-        drawCapsule(colors.hair.copy(alpha = 0.8f), Offset(left, -line), well)
-        drawCapsule(colors.capRim, Offset(left - line, -line), Size(well.width + 2 * line, well.height + 2 * line))
-        drawRoundRect(
-            Brush.verticalGradient(listOf(colors.capTop, colors.capBottom), startY = 0f, endY = well.height),
-            Offset(left, 0f),
-            well,
-            CornerRadius(well.minDimension / 2),
-        )
-        translate(left = left) { with(shade) { draw(well) } }
+        drawWell(colors, left, Size(minuteX(range.end) - left, scale.capsule.toPx()), shade)
     }
 
     if (nowMinute != null) {
@@ -212,6 +200,28 @@ internal fun DrawScope.drawDayScale(
         )
         drawRoundRect(colors.needle, Offset(centre - line, top), needle, CornerRadius(line))
     }
+}
+
+/** Draws the dark capsule that stands for hours without power: a well of the size [well], sunk into the surface at [left] and y = 0. */
+internal fun DrawScope.drawWell(
+    colors: OutagesColors,
+    left: Float,
+    well: Size,
+    shade: Painter,
+) {
+    val line = 1.dp.toPx()
+    // From the back: the lit lower lip and the shaded upper lip of an engraved edge, then the rim, which
+    // covers both where the theme has one, then the well and the shade under its top edge.
+    drawCapsule(colors.hairLip, Offset(left, line), well)
+    drawCapsule(colors.hair.copy(alpha = 0.8f), Offset(left, -line), well)
+    drawCapsule(colors.capRim, Offset(left - line, -line), Size(well.width + 2 * line, well.height + 2 * line))
+    drawRoundRect(
+        Brush.verticalGradient(listOf(colors.capTop, colors.capBottom), startY = 0f, endY = well.height),
+        Offset(left, 0f),
+        well,
+        CornerRadius(well.minDimension / 2),
+    )
+    translate(left = left) { with(shade) { draw(well) } }
 }
 
 /** Draws the hollow slot that stands for hours in which an outage is only possible: the bare surface inside an outline of 1 dp. */

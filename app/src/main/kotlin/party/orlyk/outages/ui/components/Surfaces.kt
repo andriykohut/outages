@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import party.orlyk.outages.ui.theme.OutagesTheme
 import party.orlyk.outages.ui.theme.Relief
@@ -55,7 +56,10 @@ fun PlaceCardSurface(
     )
 }
 
-/** A place's group, such as «група 3.1», in a shallow well next to the place's name. */
+/**
+ * A place's group, such as «група 3.1», in a shallow well next to the place's name. A [text] that does not fit is cut in
+ * the middle, so that a group at its end stays.
+ */
 @Composable
 fun GroupPill(
     text: String,
@@ -63,7 +67,13 @@ fun GroupPill(
 ) {
     val colors = OutagesTheme.colors
     Box(modifier.relief(Relief.PressedS, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp)) {
-        BasicText(text, style = OutagesTheme.type.caption, color = { colors.ink2 })
+        BasicText(
+            text,
+            style = OutagesTheme.type.caption,
+            color = { colors.ink2 },
+            overflow = TextOverflow.MiddleEllipsis,
+            maxLines = 1,
+        )
     }
 }
 

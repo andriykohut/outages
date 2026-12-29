@@ -90,7 +90,7 @@ class HistoryViewFactoryTest {
             listOf(
                 ChangeRow("14:20", "останнє", "16:30–20:00 → 17:00–20:30", HOME_TODAY to moved),
                 ChangeRow("05:40", null, "Додано 16:30–20:00", morning to HOME_TODAY),
-                ChangeRow("21:32", "учора", "Перший графік на 16 грудня:\nбез світла 06:00–09:30", bars = null),
+                ChangeRow("21:32", "учора", "Перший графік на 16 грудня:\nбез світла 06:00–09:30", bars = null, isFirstSchedule = true),
             ),
             changes.rows,
         )
@@ -102,7 +102,10 @@ class HistoryViewFactoryTest {
         val changes = changes(hours(at(14, 21), emptyList()))
 
         assertEquals("Сьогодні оновлень не було", changes.summary)
-        assertEquals(listOf(ChangeRow("21:00", "14.12", "Перший графік на 16 грудня:\nбез відключень", bars = null)), changes.rows)
+        assertEquals(
+            listOf(ChangeRow("21:00", "14.12", "Перший графік на 16 грудня:\nбез відключень", bars = null, isFirstSchedule = true)),
+            changes.rows,
+        )
     }
 
     @Test

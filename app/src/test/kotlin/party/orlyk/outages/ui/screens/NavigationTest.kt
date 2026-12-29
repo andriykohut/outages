@@ -57,6 +57,13 @@ import party.orlyk.outages.testing.HOME_TODAY
 import party.orlyk.outages.testing.MutableClock
 import party.orlyk.outages.testing.TestOutagesApp
 import party.orlyk.outages.testing.version
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -70,17 +77,35 @@ import kotlin.time.Instant
 @Config(application = TestOutagesApp::class, qualifiers = "uk-w360dp-h900dp-xhdpi")
 class NavigationTest {
     private val app = ApplicationProvider.getApplicationContext<OutagesApp>()
+    private val refusedRequests = AtomicInteger()
 
     /**
      * Runs before the activity starts. Background work would read the schedule from the network, so the work the
      * application queued when it started is cancelled, and everything queued from here on goes to a WorkManager that
      * runs nothing by itself. Every database is closed when its use ends: an open one makes Robolectric log when it
-     * is collected.
+     * is collected. The graph's HTTP client asks [ProxySelector] where to connect, and is sent to a port on which
+     * nothing listens, so that no test reads the real server.
      */
     @get:Rule(order = 0)
     val environment =
         object : ExternalResource() {
+            private val systemProxies = ProxySelector.getDefault()
+
             override fun before() {
+                ProxySelector.setDefault(
+                    object : ProxySelector() {
+                        override fun select(uri: URI): List<Proxy> {
+                            refusedRequests.incrementAndGet()
+                            return listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 1)))
+                        }
+
+                        override fun connectFailed(
+                            uri: URI,
+                            address: SocketAddress,
+                            cause: IOException,
+                        ) = Unit
+                    },
+                )
                 val startedByTheApplication = WorkManagerImpl.getInstance(app)
                 startedByTheApplication.cancelAllWork().result.get()
                 startedByTheApplication.closeDatabase()
@@ -89,6 +114,7 @@ class NavigationTest {
             }
 
             override fun after() {
+                ProxySelector.setDefault(systemProxies)
                 app.graph.database.close()
                 WorkManagerImpl.getInstance(app).closeDatabase()
                 WorkManagerImpl.setDelegate(null)
@@ -273,6 +299,58 @@ class NavigationTest {
 
         waitFor("Додайте перше місце")
         compose.onAllNodesWithText("Сповіщати про зміни графіка").assertCountEquals(0)
+    }
+
+    @Test
+    fun historyOpensFromThePlace() {
+        addHome()
+        openHome()
+
+        click("Історія та статистика")
+
+        waitFor("Зміни графіка")
+        compose.onNodeWithText("Зміни графіка").assertIsSelected()
+        compose.onNodeWithText("Дім · 3.1").assertIsDisplayed()
+        click("Статистика")
+        compose.onNodeWithText("Статистика").assertIsSelected()
+        compose.activityRule.scenario.recreate()
+        waitFor("Статистика")
+        compose.onNodeWithText("Статистика").assertIsSelected()
+
+        compose.onNodeWithContentDescription("Назад").performClick()
+
+        waitFor("Редагувати", description = true)
+    }
+
+    @Test
+    fun historyWithoutAServerOffersToTryAgain() {
+        addHome()
+        openHome()
+
+        click("Історія та статистика")
+
+        waitFor("Не вдалося отримати історію")
+        val requests = refusedRequests.get()
+        click("Спробувати ще раз")
+        compose.waitUntil(5_000) {
+            // The request is made by work on the main looper, which only runs while the rule waits for idleness.
+            compose.waitForIdle()
+            refusedRequests.get() > requests
+        }
+        waitFor("Не вдалося отримати історію")
+    }
+
+    @Test
+    fun historyClosesWhenItsPlaceIsDeleted() {
+        val id = addHome()
+        openHome()
+        click("Історія та статистика")
+        waitFor("Зміни графіка")
+
+        runBlocking { app.graph.placeRepository.delete(id) }
+
+        waitFor("Додайте перше місце")
+        compose.onAllNodesWithText("Зміни графіка").assertCountEquals(0)
     }
 
     @Test

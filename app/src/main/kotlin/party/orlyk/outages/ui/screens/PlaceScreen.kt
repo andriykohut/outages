@@ -2,6 +2,7 @@ package party.orlyk.outages.ui.screens
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -14,6 +15,7 @@ import party.orlyk.outages.R
 import party.orlyk.outages.ui.components.AppBar
 import party.orlyk.outages.ui.components.DayBar
 import party.orlyk.outages.ui.components.GroupPill
+import party.orlyk.outages.ui.components.InsetRow
 import party.orlyk.outages.ui.components.PlaceCardSurface
 import party.orlyk.outages.ui.components.RoundIconButton
 import party.orlyk.outages.ui.state.PlaceCard
@@ -22,7 +24,7 @@ import party.orlyk.outages.ui.theme.OutagesTheme
 
 /**
  * One place: its power state and today's scale on a card, then tomorrow, on a card of its own when it has hours and
- * as a line of text when it has none, and last how fresh the place's source is. Where the source marks possible outages,
+ * as a line of text when it has none, the way to the place's history, and last how fresh the place's source is. Where the source marks possible outages,
  * today's card ends with the switch that shows them.
  */
 @Composable
@@ -31,6 +33,7 @@ fun PlaceScreen(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onShowPossible: (Boolean) -> Unit,
+    onHistory: () -> Unit,
 ) {
     val colors = OutagesTheme.colors
     val type = OutagesTheme.type
@@ -72,6 +75,12 @@ fun PlaceScreen(
                 card.tomorrow.possibleText?.let { PossibleLine(it) }
             }
         }
+        InsetRow(
+            stringResource(R.string.history_open),
+            description = null,
+            onHistory,
+            Modifier.padding(top = 14.dp).fillMaxWidth().heightIn(min = 48.dp),
+        )
         BasicText(
             card.sourceLine,
             Modifier.padding(start = TextInset, top = 14.dp, end = TextInset),

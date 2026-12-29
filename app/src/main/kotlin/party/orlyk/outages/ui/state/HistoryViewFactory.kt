@@ -42,12 +42,16 @@ data class ChangesView(
     val foot: String,
 )
 
-/** One change of the schedule. [bars] are the day's hours before and after it, null unless it changed them. */
+/**
+ * One change of the schedule, or with [isFirstSchedule] the hours that the day began with. [bars] are the day's hours
+ * before and after it, null unless it changed them.
+ */
 data class ChangeRow(
     val time: String,
     val timeNote: String?,
     val text: String,
     val bars: Pair<List<TimeRange>, List<TimeRange>>?,
+    val isFirstSchedule: Boolean = false,
 )
 
 /**
@@ -132,6 +136,7 @@ class HistoryViewFactory(
                         timeNote(update, history.today, isLatest, isCurrent),
                         text(update, date, announcesLate),
                         bars(update),
+                        isFirstSchedule = update.old == null && update.new is GroupState.Hours,
                     )
                 },
             foot = resources.getString(R.string.history_changes_foot, sourceName, history.group),

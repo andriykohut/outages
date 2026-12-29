@@ -17,15 +17,20 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.plus
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import party.orlyk.outages.core.api.HistoryDay
+import party.orlyk.outages.core.api.HistoryResponse
+import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.core.source.kherson.KhersonSource
@@ -43,6 +48,8 @@ import party.orlyk.outages.testing.assertTouchTargetsAreLargeEnough
 import party.orlyk.outages.testing.place
 import party.orlyk.outages.text.DayLabel
 import party.orlyk.outages.text.dateHeader
+import party.orlyk.outages.ui.state.HistoryUiState
+import party.orlyk.outages.ui.state.HistoryViewFactory
 import party.orlyk.outages.ui.state.MainUiState
 import party.orlyk.outages.ui.state.PlaceCard
 import party.orlyk.outages.ui.state.PlaceCardFactory
@@ -113,7 +120,7 @@ class ScreenScreenshotTest {
     @Test
     fun place_notice() =
         shoot("place_notice") {
-            PlaceScreen(home(tomorrow = HOME_TOMORROW, noticeAt = noticeAt), onBack = {}, onEdit = {}, onShowPossible = {})
+            PlaceScreen(home(tomorrow = HOME_TOMORROW, noticeAt = noticeAt), onBack = {}, onEdit = {}, onShowPossible = {}, onHistory = {})
         }
 
     @Test
@@ -130,13 +137,13 @@ class ScreenScreenshotTest {
     @Test
     fun place_possible_off() =
         shoot("place_possible_off") {
-            PlaceScreen(mykolaiv("1.1", showPossible = false), onBack = {}, onEdit = {}, onShowPossible = {})
+            PlaceScreen(mykolaiv("1.1", showPossible = false), onBack = {}, onEdit = {}, onShowPossible = {}, onHistory = {})
         }
 
     @Test
     fun place_possible() =
         shoot("place_possible") {
-            PlaceScreen(mykolaiv("1.1", tomorrow = true), onBack = {}, onEdit = {}, onShowPossible = {})
+            PlaceScreen(mykolaiv("1.1", tomorrow = true), onBack = {}, onEdit = {}, onShowPossible = {}, onHistory = {})
         }
 
     @Test
@@ -147,6 +154,7 @@ class ScreenScreenshotTest {
                 onBack = {},
                 onEdit = {},
                 onShowPossible = {},
+                onHistory = {},
             )
         }
 
@@ -154,7 +162,7 @@ class ScreenScreenshotTest {
     fun place_possible_font150() =
         shoot("place_possible_font150", themes = listOf(false)) {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f)) {
-                PlaceScreen(mykolaiv("1.1"), onBack = {}, onEdit = {}, onShowPossible = {})
+                PlaceScreen(mykolaiv("1.1"), onBack = {}, onEdit = {}, onShowPossible = {}, onHistory = {})
             }
         }
 
@@ -170,13 +178,13 @@ class ScreenScreenshotTest {
     @Test
     fun place_kherson() =
         shoot("place_kherson") {
-            PlaceScreen(kherson("2.3"), onBack = {}, onEdit = {}, onShowPossible = {})
+            PlaceScreen(kherson("2.3"), onBack = {}, onEdit = {}, onShowPossible = {}, onHistory = {})
         }
 
     @Test
     fun place_kherson_announced() =
         shoot("place_kherson_announced") {
-            PlaceScreen(kherson("5.1", listOf(TimeRange(720, 900))), onBack = {}, onEdit = {}, onShowPossible = {})
+            PlaceScreen(kherson("5.1", listOf(TimeRange(720, 900))), onBack = {}, onEdit = {}, onShowPossible = {}, onHistory = {})
         }
 
     @Test
@@ -197,6 +205,7 @@ class ScreenScreenshotTest {
                     onBack = {},
                     onEdit = {},
                     onShowPossible = { changes += it },
+                    onHistory = {},
                 )
             }
         }
@@ -221,7 +230,8 @@ class ScreenScreenshotTest {
     @Test
     fun place_emergency() =
         shoot("place_emergency") {
-            PlaceScreen(home(today = null, todayEmergency = true, tomorrowEmergency = true), onBack = {}, onEdit = {}, onShowPossible = {})
+            PlaceScreen(home(today = null, todayEmergency = true, tomorrowEmergency = true), onBack = {
+            }, onEdit = {}, onShowPossible = {}, onHistory = {})
         }
 
     @Test
@@ -236,7 +246,93 @@ class ScreenScreenshotTest {
     fun main_firstRun() = shoot("main_firstRun") { Main(mainState()) }
 
     @Test
-    fun place() = shoot("place") { PlaceScreen(home(), onBack = {}, onEdit = {}, onShowPossible = {}) }
+    fun place() = shoot("place") { PlaceScreen(home(), onBack = {}, onEdit = {}, onShowPossible = {}, onHistory = {}) }
+
+    @Test
+    fun history_changes() =
+        shoot("history_changes") {
+            val moved = listOf(TimeRange(360, 570), TimeRange(1020, 1230))
+            History(
+                history(
+                    LocalDate(2026, 12, 16),
+                    versions =
+                        listOf(
+                            homeVersion(LocalDateTime(2026, 12, 15, 21, 32), HOME_TODAY.take(1)),
+                            homeVersion(LocalDateTime(2026, 12, 16, 5, 40), HOME_TODAY),
+                            homeVersion(LocalDateTime(2026, 12, 16, 14, 20), moved),
+                        ),
+                ),
+            )
+        }
+
+    @Test
+    fun history_changes_emergency() =
+        shoot("history_changes_emergency") {
+            val noticeAt = LocalDateTime(2026, 12, 16, 7, 10)
+            History(
+                history(
+                    LocalDate(2026, 12, 16),
+                    versions =
+                        listOf(
+                            homeVersion(LocalDateTime(2026, 12, 15, 21, 32), HOME_TODAY),
+                            homeVersion(noticeAt, HOME_TODAY).copy(emergencyNoticeAt = noticeAt),
+                            homeVersion(LocalDateTime(2026, 12, 16, 9, 5), ranges = null).copy(emergency = setOf("3.1")),
+                            homeVersion(LocalDateTime(2026, 12, 16, 12, 0), ranges = null),
+                            homeVersion(LocalDateTime(2026, 12, 16, 13, 45), HOME_TODAY.drop(1)),
+                            homeVersion(LocalDateTime(2026, 12, 16, 14, 0), ranges = null).copy(emergency = setOf("3.1")),
+                        ),
+                ),
+            )
+        }
+
+    @Test
+    fun history_stats() = shootStats("history_stats", mockupsDays())
+
+    @Test
+    fun history_stats_font150() =
+        shootStats("history_stats_font150", mockupsDays(), placeLabel = "Батьківська квартира · 3.1", fontScale = 1.5f)
+
+    @Test
+    fun history_stats_kyiv() =
+        shootStats(
+            "history_stats_kyiv",
+            history(
+                LocalDate(2026, 12, 29),
+                (24..29).map { day ->
+                    HistoryDay(LocalDate(2026, 12, day), listOf(TimeRange(0, 1050)).takeIf { day == 27 }, emergency = true)
+                },
+            ),
+        )
+
+    @Test
+    fun history_stats_onlyEmergency() =
+        shootStats(
+            "history_stats_onlyEmergency",
+            history(LocalDate(2026, 12, 29), (24..29).map { HistoryDay(LocalDate(2026, 12, it), ranges = null, emergency = true) }),
+        )
+
+    /**
+     * A year like Lviv's: long outages in January, few in spring, two days under emergency and one that was not read. The
+     * screen is tall enough to show all twelve months.
+     */
+    @Test
+    @Config(qualifiers = "uk-w360dp-h960dp-xhdpi")
+    fun history_stats_year() {
+        val today = LocalDate(2026, 12, 29)
+        val days =
+            daysUntil(today, from = LocalDate(2026, 1, 1))
+                .filter { it != LocalDate(2026, 12, 12) }
+                .map { date ->
+                    val minutes = listOf(480, 300, 15, 0, 0, 30, 60, 0, 0, 45, 150, 90)[date.month.ordinal]
+                    val emergency = date in LocalDate(2026, 12, 9)..LocalDate(2026, 12, 10)
+                    HistoryDay(date, if (minutes == 0) emptyList() else listOf(TimeRange(0, minutes)), emergency)
+                        .let { if (emergency) it.copy(ranges = null) else it }
+                }
+        shootStats("history_stats_year", history(today, days), themes = listOf(false))
+    }
+
+    @Test
+    fun history_failed() = shoot("history_failed") { HistoryScreen("Дім · 3.1", HistoryUiState.Failed, onBack = {}, onRetry = {}) }
 
     @Test
     fun region() = shoot("region") { RegionScreen(regions, onBack = {}, onRegion = {}) }
@@ -443,6 +539,56 @@ class ScreenScreenshotTest {
             privacyUrl = "https://example.org/privacy",
         )
 
+    private fun history(
+        today: LocalDate,
+        days: List<HistoryDay> = emptyList(),
+        versions: List<ScheduleVersion> = emptyList(),
+    ) = HistoryResponse(loe.id, "3.1", today, days, versions)
+
+    private fun homeVersion(
+        publishedAt: LocalDateTime,
+        ranges: List<TimeRange>?,
+    ) = ScheduleVersion(loe.id, LocalDate(2026, 12, 16), publishedAt, ranges?.let { mapOf("3.1" to it) }.orEmpty())
+
+    /** The hours of the mockup's days, weeks and months. */
+    private fun mockupsDays(): HistoryResponse {
+        val today = LocalDate(2026, 12, 16)
+        val november = mapOf(19 to 570, 26 to 660).mapKeys { LocalDate(2026, 11, it.key) }
+        val december = mapOf(1 to 240, 3 to 660, 10 to 180, 14 to 420, 15 to 90, 16 to 420).mapKeys { LocalDate(2026, 12, it.key) }
+        val minutes = november + december
+        val days =
+            daysUntil(today, from = LocalDate(2026, 11, 1)).map { date ->
+                HistoryDay(date, listOfNotNull(minutes[date]?.let { TimeRange(0, it) }))
+            }
+        return history(today, days)
+    }
+
+    private fun daysUntil(
+        today: LocalDate,
+        from: LocalDate,
+    ): List<LocalDate> = generateSequence(from) { it.plus(1, DateTimeUnit.DAY) }.takeWhile { it <= today }.toList()
+
+    private fun shootStats(
+        name: String,
+        history: HistoryResponse,
+        placeLabel: String = "Дім · 3.1",
+        fontScale: Float = 1f,
+        themes: List<Boolean> = if (fontScale == 1f) listOf(false, true) else listOf(false),
+    ) = shoot(name, themes, before = { compose.onNodeWithText("Статистика").performClick() }) {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { History(history, placeLabel) }
+    }
+
+    @Composable
+    private fun History(
+        history: HistoryResponse,
+        placeLabel: String = "Дім · 3.1",
+    ) = HistoryScreen(
+        placeLabel,
+        HistoryUiState.Loaded(HistoryViewFactory(resources).view(history, loe, history.today)),
+        onBack = {},
+        onRetry = {},
+    )
+
     @Composable
     private fun Main(state: MainUiState) = MainScreen(state, onPlace = {}, onAddPlace = {}, onSettings = {})
 
@@ -482,16 +628,18 @@ class ScreenScreenshotTest {
 
     /**
      * Records or verifies `<name>_light.png` and `<name>_dark.png`, the whole screen in each theme;
-     * [themes] lists the themes to shoot as "is it dark". Everything on the screen that can be tapped must have a
+     * [themes] lists the themes to shoot as "is it dark", and [before] acts on the screen first. Everything on the screen that can be tapped must have a
      * large enough touch target.
      */
     private fun shoot(
         name: String,
         themes: List<Boolean> = listOf(false, true),
+        before: () -> Unit = {},
         screen: @Composable () -> Unit,
     ) {
         var dark by mutableStateOf(themes.first())
         compose.setContent { OutagesTheme(dark = dark) { screen() } }
+        before()
         for (theme in themes) {
             dark = theme
             compose.waitForIdle()

@@ -40,12 +40,14 @@ import kotlinx.coroutines.launch
 import party.orlyk.outages.R
 import party.orlyk.outages.ui.components.ConfirmDialog
 import party.orlyk.outages.ui.screens.GroupScreen
+import party.orlyk.outages.ui.screens.HistoryScreen
 import party.orlyk.outages.ui.screens.MainScreen
 import party.orlyk.outages.ui.screens.PlaceEditorScreen
 import party.orlyk.outages.ui.screens.PlaceScreen
 import party.orlyk.outages.ui.screens.RegionScreen
 import party.orlyk.outages.ui.screens.SettingsScreen
 import party.orlyk.outages.ui.state.AndroidSystemPermissions
+import party.orlyk.outages.ui.state.HistoryViewModel
 import party.orlyk.outages.ui.state.MainViewModel
 import party.orlyk.outages.ui.state.PlaceFlowState
 import party.orlyk.outages.ui.state.PlaceFlowViewModel
@@ -58,10 +60,11 @@ private fun NavKey.isOfPlaceFlow() = this is Key.Region || this is Key.Group || 
  *
  * A new place goes Main → Region → Group → Editor, and a saved one Main → Place → Editor, from where its group line
  * opens Group. Saving returns to where the flow began: Main for a new place, the place's screen for a saved one.
- * Deleting returns to Main. A place's screen whose place does not exist leaves the stack by itself.
+ * Deleting returns to Main. A place's history opens from its screen. Both leave the stack by themselves when the place
+ * does not exist.
  *
  * [MainViewModel] and [PlaceFlowViewModel] live in the activity, so that every screen of a flow sees one draft;
- * [SettingsViewModel] lives as long as the settings screen is on the stack. The draft is not saved with the stack:
+ * [SettingsViewModel] and [HistoryViewModel] live as long as their screens are on the stack. The draft is not saved with the stack:
  * flow screens that a restored stack holds without a draft are dropped.
  *
  * On Android 13 and later the app asks for the notification permission right after the first place is saved. If the user
@@ -125,6 +128,23 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
                                 open(Key.Editor)
                             },
                             onShowPossible = main::setShowPossible,
+                            onHistory = { open(Key.History(key.placeId)) },
+                        )
+                    } else if (mainState.loaded) {
+                        LaunchedEffect(key) { backStack.remove(key) }
+                    }
+                }
+                entry<Key.History> { key ->
+                    val history = metroViewModel<HistoryViewModel>()
+                    val state by history.state.collectAsStateWithLifecycle()
+                    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { history.load(key.placeId) }
+                    val card = mainState.places.firstOrNull { it.placeId == key.placeId }
+                    if (card != null) {
+                        HistoryScreen(
+                            stringResource(R.string.place_label, card.name, card.group),
+                            state,
+                            onBack = { close(key) },
+                            onRetry = { history.load(key.placeId) },
                         )
                     } else if (mainState.loaded) {
                         LaunchedEffect(key) { backStack.remove(key) }
