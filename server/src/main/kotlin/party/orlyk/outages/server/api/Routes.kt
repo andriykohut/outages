@@ -10,14 +10,18 @@ import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.minus
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.builtins.ListSerializer
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.api.HealthResponse
+import party.orlyk.outages.core.api.HistoryResponse
 import party.orlyk.outages.core.api.ScheduleResponse
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.source.ScheduleSource
 import party.orlyk.outages.core.source.SourceInfo
+import party.orlyk.outages.server.poll.RETENTION_DAYS
 import party.orlyk.outages.server.store.VersionStore
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -36,6 +40,8 @@ private val PROMETHEUS_TEXT = ContentType.parse("text/plain; version=0.0.4; char
  * - `GET /v1/sources`: the [SourceInfo] of every one of [sources];
  * - `GET /v1/sources/{id}/schedule`: a [ScheduleResponse] with the stored schedules dated today (in Kyiv, by
  *   [clock]) or later, 404 for an unknown id;
+ * - `GET /v1/sources/{id}/groups/{group}/history`: a [HistoryResponse] for one group up to today, 404 for an unknown id or
+ *   a group that the source does not have;
  * - `GET /health`: a [HealthResponse] reporting [pushMode], with status 503 when no source at all was fetched
  *   successfully in the last 30 minutes, which points to this server or its network and not to an operator. The
  *   errors do not name the addresses that were asked, which can be private; the log does;
@@ -72,6 +78,28 @@ fun Application.module(
                 )
             call.response.header(HttpHeaders.CacheControl, "public, max-age=60")
             call.respondJson(ScheduleResponse.serializer(), response)
+        }
+
+        get("/v1/sources/{id}/groups/{group}/history") {
+            val info = sources.firstOrNull { it.info.id == call.parameters["id"] }?.info
+            val group = call.parameters["group"]?.takeIf { it in info?.groups.orEmpty() }
+            if (info == null || group == null) {
+                call.respond(HttpStatusCode.NotFound)
+                return@get
+            }
+            val today = Kyiv.today(clock)
+            val firstDay = today.minus(RETENTION_DAYS, DateTimeUnit.DAY)
+            val versions = store.groupVersions(info.id, group, firstDay, today)
+            val response =
+                HistoryResponse(
+                    sourceId = info.id,
+                    group = group,
+                    today = today,
+                    days = historyDays(versions, store.readDays(info.id, firstDay, today), group),
+                    versions = versions.filter { it.date == today },
+                )
+            call.response.header(HttpHeaders.CacheControl, "public, max-age=60")
+            call.respondJson(HistoryResponse.serializer(), response)
         }
 
         get("/health") {

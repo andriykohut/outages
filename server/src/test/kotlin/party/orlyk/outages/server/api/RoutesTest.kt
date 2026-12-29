@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.io.TempDir
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.api.HealthResponse
+import party.orlyk.outages.core.api.HistoryResponse
 import party.orlyk.outages.core.api.ScheduleResponse
 import party.orlyk.outages.core.api.SourceErrorKind
 import party.orlyk.outages.core.model.ScheduleVersion
@@ -319,4 +320,52 @@ class RoutesTest {
 
             assertContains(client.get("/metrics").bodyAsText(), "} 1797415200\n")
         }
+
+    @Test
+    fun historyHasThePastDaysAndTodaysVersions() =
+        withApi {
+            val moved = listOf(TimeRange(1200, 1260))
+            store.record(scheduleVersion(LocalDate(2026, 12, 15), at(14, 20)), now)
+            store.record(scheduleVersion(LocalDate(2026, 12, 16), at(15, 20)), now)
+            store.record(scheduleVersion(LocalDate(2026, 12, 16), at(16, 0), "3.1" to moved), now)
+            store.record(scheduleVersion(LocalDate(2026, 12, 17), at(16, 11)), now)
+
+            val response = client.get("/v1/sources/loe/groups/3.1/history")
+
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals("public, max-age=60", response.headers[HttpHeaders.CacheControl])
+            val body = response.history()
+            assertEquals("loe" to "3.1", body.sourceId to body.group)
+            assertEquals(LocalDate(2026, 12, 16), body.today)
+            assertEquals(
+                listOf(LocalDate(2026, 12, 15) to baseRanges("3.1"), LocalDate(2026, 12, 16) to moved),
+                body.days.map { it.date to it.ranges },
+            )
+            assertEquals(
+                listOf(mapOf("3.1" to baseRanges("3.1")), mapOf("3.1" to moved)),
+                body.versions.map { it.groups },
+            )
+        }
+
+    @Test
+    fun historyGoesBackAYear() =
+        withApi {
+            for (day in 15..16) store.record(scheduleVersion(LocalDate(2025, 12, day), LocalDateTime(2025, 12, day, 0, 0)), now)
+            store.markSuccess("loe", now)
+
+            val days = client.get("/v1/sources/loe/groups/3.1/history").history().days
+
+            assertEquals(listOf(LocalDate(2025, 12, 16), LocalDate(2026, 12, 16)), days.map { it.date })
+            assertNull(days.last().ranges)
+        }
+
+    @Test
+    fun historyOfAnUnknownSourceOrGroupIs404() =
+        withApi {
+            assertEquals(HttpStatusCode.NotFound, client.get("/v1/sources/nope/groups/3.1/history").status)
+            assertEquals(HttpStatusCode.NotFound, client.get("/v1/sources/loe/groups/9.9/history").status)
+            assertEquals(HttpStatusCode.OK, client.get("/v1/sources/loe/groups/3.1/history").status)
+        }
+
+    private suspend fun HttpResponse.history() = ApiJson.json.decodeFromString(HistoryResponse.serializer(), bodyAsText())
 }

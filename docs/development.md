@@ -69,6 +69,7 @@ The HTTP API:
 
 - `GET /v1/sources`: the supported sources and their groups.
 - `GET /v1/sources/{id}/schedule`: the latest schedule of each day from today (in Kyiv) on, and when the source was last fetched successfully.
+- `GET /v1/sources/{id}/groups/{group}/history`: the hours without power of one group on each day of the last year on which the source was read, whether it was under emergency that day, and every version of today's schedule for it.
 - `GET /health`: each source's last success and last error, with the addresses that the server asked left out, and whether pushes go to FCM or only to the log. It answers 503 when no source at all has been fetched successfully in the last 30 minutes.
 - `GET /metrics`: when each source was last read and how its last poll ended, in Prometheus' text format. Block it in your reverse proxy if it should not be public.
 
