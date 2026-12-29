@@ -12,10 +12,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import party.orlyk.outages.core.api.HistoryResponse
-import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.data.LanguageStore
 import party.orlyk.outages.data.PlaceRepository
@@ -64,7 +65,7 @@ class HistoryViewModel(
 
     val state: StateFlow<HistoryUiState> =
         // The state holds texts, which are made again in a new language.
-        combine(answer, languages.language) { answer, _ ->
+        combine(answer, languages.language, minuteTicks(clock).map { it.kyivDate() }.distinctUntilChanged()) { answer, _, today ->
             when (answer) {
                 Answer.Awaited -> {
                     HistoryUiState.Loading
@@ -75,7 +76,7 @@ class HistoryViewModel(
                 }
 
                 is Answer.Received -> {
-                    HistoryUiState.Loaded(HistoryViewFactory(resources).view(answer.history, answer.source, Kyiv.today(clock)))
+                    HistoryUiState.Loaded(HistoryViewFactory(resources).view(answer.history, answer.source, today))
                 }
             }
         }.stateIn(viewModelScope, WhileScreenVisible, HistoryUiState.Loading)

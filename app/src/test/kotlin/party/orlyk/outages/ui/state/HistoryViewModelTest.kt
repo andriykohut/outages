@@ -13,7 +13,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -39,6 +39,8 @@ import party.orlyk.outages.testing.inMemoryDatabase
 import java.io.IOException
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
@@ -126,10 +128,8 @@ class HistoryViewModelTest {
             val home = home()
             serverIsUp = false
             viewModel.load(home)
-            advanceUntilIdle()
-            assertEquals(HistoryUiState.Failed, viewModel.state.value)
-            // Lets the collector, which advanceUntilIdle does not wait for, take the failure.
             runCurrent()
+            assertEquals(HistoryUiState.Failed, viewModel.state.value)
             states.clear()
 
             serverIsUp = true
@@ -152,11 +152,25 @@ class HistoryViewModelTest {
 
             serverIsUp = false
             viewModel.load(home)
-            advanceUntilIdle()
+            runCurrent()
 
             assertEquals(2, paths.size)
             assertEquals(HistoryUiState.Loaded(shown), viewModel.state.value)
             assertEquals(emptyList(), states)
+        }
+
+    @Test
+    fun whatItKeepsIsNotCalledTodayOnTheNextDay() =
+        runTest {
+            val viewModel = viewModel()
+            viewModel.load(home())
+            assertEquals("Сьогодні, 16 грудня", viewModel.loaded().changes.title)
+
+            clock.now += 1.days
+            advanceTimeBy(1.minutes)
+            runCurrent()
+
+            assertEquals("16 грудня", viewModel.loaded().changes.title)
         }
 
     @Test
@@ -167,7 +181,7 @@ class HistoryViewModelTest {
             viewModel.loaded()
 
             app.changeLanguage("en")
-            advanceUntilIdle()
+            runCurrent()
 
             assertEquals("7 h", viewModel.loaded().stats?.headline)
         }
