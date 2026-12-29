@@ -4,7 +4,7 @@
 
 Застосунок «Відключення» (Outages, `io.github.andriykohut.outages`) показує графіки відключень світла. У ньому немає реєстрації, реклами, аналітики й стеження.
 
-Чинна з 24 грудня 2026 року.
+Чинна з 30 грудня 2026 року.
 
 ## Що зберігається на телефоні
 
@@ -28,7 +28,7 @@
 
 The app «Відключення» (Outages, `io.github.andriykohut.outages`) shows power-outage schedules. It has no sign-up, ads, analytics or tracking.
 
-In effect from 24 December 2026.
+In effect from 30 December 2026.
 
 ## What stays on the phone
 

@@ -48,8 +48,8 @@ android {
         applicationId = "io.github.andriykohut.outages"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.1.8"
+        versionCode = 10
+        versionName = "0.1.9"
 
         buildConfigField("String", "SERVER_URL", "\"https://outages.orlyk.party\"")
         buildConfigField("String", "REPOSITORY_URL", "\"https://github.com/andriykohut/outages\"")
