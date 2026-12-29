@@ -64,4 +64,14 @@ class PastHoursTest {
             update = listOf(TimeRange(540, 780)),
             publishedAt = LocalDateTime(2026, 12, 16, 23, 40),
         )
+
+    /** An operator can still empty the schedule of a day that is over. */
+    @Test
+    fun aVersionFromAfterItsDateKeepsAllHours() =
+        assertHours(
+            expected = listOf(TimeRange(480, 690), TimeRange(1110, 1200)),
+            earlier = listOf(TimeRange(480, 690), TimeRange(1110, 1200)),
+            update = emptyList(),
+            publishedAt = LocalDateTime(2026, 12, 18, 0, 10),
+        )
 }

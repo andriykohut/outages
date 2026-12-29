@@ -363,4 +363,70 @@ class VersionStoreTest {
         }
         withStore { assertEquals(SourceHealth("rivne", null, "x", errorAt, lastErrorKind = null), it.health("rivne")) }
     }
+
+    @Test
+    fun groupVersionsHaveTheGroupAlone() =
+        withStore { store ->
+            val other = "3.2" to listOf(TimeRange(0, 60))
+            val first = version(at(16, 18), morning + other)
+            val second = version(at(17, 7), evening + other).copy(emergencyNoticeAt = at(17, 7), possible = morning)
+            val third = version(at(17, 9), mapOf(other)).copy(emergency = setOf("3.1", "3.3"))
+            for (v in listOf(second, first, third)) store.record(v, fetchedAt)
+            store.record(version(at(17, 20), date = december(18)), fetchedAt)
+            store.record(version(at(17, 7), sourceId = "other"), fetchedAt)
+
+            assertEquals(
+                listOf(
+                    version(at(16, 18)),
+                    version(at(17, 7), evening).copy(emergencyNoticeAt = at(17, 7)),
+                    version(at(17, 9), emptyMap()).copy(emergency = setOf("3.1")),
+                ),
+                store.groupVersions("loe", "3.1", fromDate = december(10), toDate = today),
+            )
+            assertEquals(emptyList(), store.groupVersions("loe", "3.1", fromDate = december(10), toDate = december(16)))
+        }
+
+    @Test
+    fun readDaysAreTheDaysOfSuccessInKyiv() =
+        withStore { store ->
+            // 00:30 on the 29th in Kyiv.
+            repeat(2) { store.markSuccess("rivne", Instant.parse("2026-12-28T22:30:00Z")) }
+            store.markError("rivne", SourceErrorKind.FORMAT, "unknown line", Instant.parse("2026-12-30T10:00:00Z"))
+            store.markSuccess("rivne", Instant.parse("2026-12-31T10:00:00Z"))
+            store.markSuccess("loe", Instant.parse("2026-12-30T10:00:00Z"))
+
+            assertEquals(setOf(december(29), december(31)), store.readDays("rivne", december(1), december(31)))
+            assertEquals(setOf(december(31)), store.readDays("rivne", december(30), december(31)))
+        }
+
+    @Test
+    fun pruneDeletesOldReadDays() =
+        withStore { store ->
+            store.markSuccess("loe", Instant.parse("2026-12-16T10:00:00Z"))
+            store.markSuccess("loe", Instant.parse("2026-12-17T10:00:00Z"))
+
+            assertEquals(0, store.pruneBefore(today))
+            assertEquals(setOf(today), store.readDays("loe", december(1), december(31)))
+        }
+
+    @Test
+    fun fillsReadDaysOfADatabaseFromBeforeThem() {
+        val database = "jdbc:sqlite:${tempDir.resolve("outages.db")}"
+        withStore { store ->
+            store.record(version(at(23, 18), date = december(24)), fetchedAt)
+            store.record(version(at(27, 5), date = december(27)), fetchedAt)
+            for (source in listOf("loe", "rivne")) store.markSuccess(source, Instant.parse("2026-12-29T10:00:00Z"))
+        }
+        DriverManager.getConnection(database).use { connection ->
+            connection.createStatement().use { it.execute("DROP TABLE read_days") }
+        }
+
+        val filled = (24..29).map(::december).toSet()
+        withStore { store ->
+            assertEquals(filled, store.readDays("loe", december(1), december(31)))
+            assertEquals(emptySet(), store.readDays("rivne", december(1), december(31)))
+            store.markSuccess("loe", Instant.parse("2026-12-31T10:00:00Z"))
+        }
+        withStore { assertEquals(filled + december(31), it.readDays("loe", december(1), december(31))) }
+    }
 }

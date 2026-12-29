@@ -3,6 +3,7 @@ package party.orlyk.outages.server.store
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.format.char
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.SetSerializer
@@ -10,6 +11,7 @@ import kotlinx.serialization.builtins.serializer
 import party.orlyk.outages.core.api.ApiJson
 import party.orlyk.outages.core.api.SourceErrorKind
 import party.orlyk.outages.core.api.SourceHealth
+import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import java.sql.Connection
@@ -35,8 +37,8 @@ sealed interface RecordResult {
 }
 
 /**
- * Every distinct published [ScheduleVersion] per source and date, plus each source's fetch status, in one
- * SQLite database file that is created on first use.
+ * Every distinct published [ScheduleVersion] per source and date, plus each source's fetch status and the days on which
+ * it was read, in one SQLite database file that is created on first use.
  *
  * The latest version of a (source, date) is the one with the greatest `publishedAt`; among versions with
  * the same `publishedAt` the one stored last. All methods are safe to call from several threads.
@@ -87,6 +89,7 @@ class VersionStore(
                 if ("last_error_kind" !in statement.columnsOf("source_status")) {
                     statement.execute("ALTER TABLE source_status ADD COLUMN last_error_kind TEXT")
                 }
+                if (statement.columnsOf("read_days").isEmpty()) statement.createReadDays()
             }
         }
 
@@ -183,6 +186,65 @@ class VersionStore(
                 statement.executeQuery().use { rows -> rows.versions() }
             }
 
+    /**
+     * Every version that [sourceId] published for the dates [fromDate] to [toDate], ascending by date and then in the order
+     * in which they became the latest. Each has only [group], in its hours or under emergency, and no
+     * [ScheduleVersion.possible].
+     */
+    @Synchronized
+    fun groupVersions(
+        sourceId: String,
+        group: String,
+        fromDate: LocalDate,
+        toDate: LocalDate,
+    ): List<ScheduleVersion> =
+        connection
+            .prepareStatement(
+                // SQLite picks the group: a year of all groups is too much to decode in this server's small heap.
+                """
+            SELECT date, published_at, json_extract(groups_json, ?), emergency_json, emergency_notice_at FROM versions
+            WHERE source = ? AND date BETWEEN ? AND ?
+            ORDER BY date, published_at, id
+            """,
+            ).use { statement ->
+                statement.setString(1, "$.\"$group\"")
+                statement.setString(2, sourceId)
+                statement.setString(3, fromDate.toString())
+                statement.setString(4, toDate.toString())
+                statement.executeQuery().use { rows ->
+                    buildList {
+                        while (rows.next()) {
+                            val ranges = rows.getString(3)?.let { ApiJson.json.decodeFromString(RANGES_SERIALIZER, it) }
+                            add(
+                                ScheduleVersion(
+                                    sourceId = sourceId,
+                                    date = LocalDate.parse(rows.getString(1)),
+                                    publishedAt = PUBLISHED_AT_FORMAT.parse(rows.getString(2)),
+                                    groups = if (ranges == null) emptyMap() else mapOf(group to ranges),
+                                    emergency =
+                                        ApiJson.json.decodeFromString(EMERGENCY_SERIALIZER, rows.getString(4)).intersect(setOf(group)),
+                                    emergencyNoticeAt = rows.getString(5)?.let(LocalDateTime::parse),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+
+    /** The Kyiv dates from [fromDate] to [toDate] on which [sourceId] was fetched successfully at least once. */
+    @Synchronized
+    fun readDays(
+        sourceId: String,
+        fromDate: LocalDate,
+        toDate: LocalDate,
+    ): Set<LocalDate> =
+        connection.prepareStatement("SELECT date FROM read_days WHERE source = ? AND date BETWEEN ? AND ?").use { statement ->
+            statement.setString(1, sourceId)
+            statement.setString(2, fromDate.toString())
+            statement.setString(3, toDate.toString())
+            statement.executeQuery().use { rows -> buildSet { while (rows.next()) add(LocalDate.parse(rows.getString(1))) } }
+        }
+
     /** True when the store holds no version for [sourceId]. */
     @Synchronized
     fun isEmpty(sourceId: String): Boolean =
@@ -191,15 +253,20 @@ class VersionStore(
             statement.executeQuery().use { rows -> rows.next() && rows.getBoolean(1) }
         }
 
-    /** Deletes the versions of every source dated before [date] and returns how many were deleted. */
+    /** Deletes the versions and the read days of every source dated before [date] and returns how many versions that were. */
     @Synchronized
-    fun pruneBefore(date: LocalDate): Int =
-        connection.prepareStatement("DELETE FROM versions WHERE date < ?").use { statement ->
+    fun pruneBefore(date: LocalDate): Int {
+        connection.prepareStatement("DELETE FROM read_days WHERE date < ?").use { statement ->
             statement.setString(1, date.toString())
             statement.executeUpdate()
         }
+        return connection.prepareStatement("DELETE FROM versions WHERE date < ?").use { statement ->
+            statement.setString(1, date.toString())
+            statement.executeUpdate()
+        }
+    }
 
-    /** Records that [sourceId] was fetched successfully at [at]. Its last error is kept. */
+    /** Records that [sourceId] was fetched successfully at [at], which makes that Kyiv date a read day. Its last error is kept. */
     @Synchronized
     fun markSuccess(
         sourceId: String,
@@ -216,6 +283,11 @@ class VersionStore(
                 statement.setString(2, at.toString())
                 statement.executeUpdate()
             }
+        connection.prepareStatement("INSERT OR IGNORE INTO read_days (source, date) VALUES (?, ?)").use { statement ->
+            statement.setString(1, sourceId)
+            statement.setString(2, at.toLocalDateTime(Kyiv.zone).date.toString())
+            statement.executeUpdate()
+        }
     }
 
     /** Records that fetching [sourceId] failed with [message], a failure of [kind], at [at]. Its last success is kept. */
@@ -308,8 +380,32 @@ class VersionStore(
                 secondFraction(9)
             }
 
-        val GROUPS_SERIALIZER = MapSerializer(String.serializer(), ListSerializer(TimeRange.serializer()))
+        val RANGES_SERIALIZER = ListSerializer(TimeRange.serializer())
+        val GROUPS_SERIALIZER = MapSerializer(String.serializer(), RANGES_SERIALIZER)
         val EMERGENCY_SERIALIZER = SetSerializer(String.serializer())
+
+        /**
+         * Creates `read_days` and fills it for a file that a server without the table wrote: that server read each source
+         * from its first stored date to its last success, and which of the days between it missed is not known.
+         */
+        fun Statement.createReadDays() {
+            execute("BEGIN IMMEDIATE")
+            execute("CREATE TABLE read_days (source TEXT NOT NULL, date TEXT NOT NULL, PRIMARY KEY (source, date)) WITHOUT ROWID")
+            execute(
+                """
+                INSERT INTO read_days (source, date)
+                WITH RECURSIVE days (source, date, last) AS (
+                    SELECT versions.source, MIN(versions.date), date(source_status.last_success)
+                    FROM versions JOIN source_status ON source_status.source = versions.source
+                    GROUP BY versions.source
+                    UNION ALL
+                    SELECT source, date(date, '+1 day'), last FROM days WHERE date < last
+                )
+                SELECT source, date FROM days WHERE date <= last
+                """,
+            )
+            execute("COMMIT")
+        }
 
         fun Statement.columnsOf(table: String): Set<String> =
             executeQuery("PRAGMA table_info($table)").use { rows ->

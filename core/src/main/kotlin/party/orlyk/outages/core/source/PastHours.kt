@@ -9,11 +9,11 @@ import party.orlyk.outages.core.model.TimeRange
  *
  * An outage of [earlier] that was going on at the publication and is not listed any more ends at that minute. One that
  * overlaps an outage listed here is left out, because the update has corrected it. A version published before its date
- * is returned unchanged.
+ * is returned unchanged, and one published after its date keeps every hour of [earlier] that it does not correct.
  */
-internal fun ScheduleVersion.withPastHoursOf(earlier: ScheduleVersion): ScheduleVersion {
+fun ScheduleVersion.withPastHoursOf(earlier: ScheduleVersion): ScheduleVersion {
     if (publishedAt.date < date) return this
-    val now = publishedAt.hour * 60 + publishedAt.minute
+    val now = if (publishedAt.date > date) MINUTES_PER_DAY else publishedAt.hour * 60 + publishedAt.minute
     return copy(
         groups =
             groups.mapValues { (group, listed) ->

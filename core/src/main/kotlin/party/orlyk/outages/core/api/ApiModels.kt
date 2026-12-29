@@ -1,9 +1,11 @@
 package party.orlyk.outages.core.api
 
+import kotlinx.datetime.LocalDate
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import party.orlyk.outages.core.model.ScheduleVersion
+import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.SourceInfo
 import kotlin.time.Instant
 
@@ -29,6 +31,36 @@ data class ScheduleResponse(
     val source: SourceInfo,
     val checkedAt: Instant?,
     val days: List<ScheduleVersion>,
+)
+
+/**
+ * One past or present day of a group, on which its source was read.
+ *
+ * [ranges] are the hours without power by the day's schedule, null when the day ended without a schedule for the group.
+ * [emergency] is true when the group was under emergency shutdowns at any time of the day, also when hours came back
+ * afterwards. With neither, the source published nothing for the group: a day without scheduled outages.
+ */
+@Serializable
+data class HistoryDay(
+    val date: LocalDate,
+    val ranges: List<TimeRange>?,
+    val emergency: Boolean = false,
+)
+
+/**
+ * The history of [group] of the source [sourceId] up to [today], the Kyiv date when the server answered.
+ *
+ * [days] has an entry, ascending by date, for each day of the last year on which the source was read. A date missing
+ * between two of them is a day of which nothing is known. [versions] are the schedules published for [today], the latest
+ * last, with no other group in them and without the hours in which an outage is only possible.
+ */
+@Serializable
+data class HistoryResponse(
+    val sourceId: String,
+    val group: String,
+    val today: LocalDate,
+    val days: List<HistoryDay>,
+    val versions: List<ScheduleVersion>,
 )
 
 /** Why a poll of a source failed. */
