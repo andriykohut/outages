@@ -8,7 +8,7 @@
 
 ## Що зберігається на телефоні
 
-Ваші місця (назва, регіон і група), налаштування та графіки за останні дні зберігаються лише на телефоні. Вони не потрапляють у резервні копії Android. Щоб їх стерти, видаліть застосунок. Доступу до геолокації застосунок не просить.
+Ваші місця (назва, регіон і група), налаштування та графіки за останні дні зберігаються на телефоні. Вони не потрапляють у резервні копії Android. Щоб їх стерти, видаліть застосунок. Що з них надсилається через інтернет, описано нижче. Доступу до геолокації застосунок не просить.
 
 ## Що надсилається через інтернет
 
@@ -32,7 +32,7 @@ In effect from 30 December 2026.
 
 ## What stays on the phone
 
-Your places (name, region and group), your settings and the schedules of the last few days are stored only on the phone. They are not part of Android's backups. Uninstalling the app deletes them. The app does not ask for access to your location.
+Your places (name, region and group), your settings and the schedules of the last few days are stored on the phone. They are not part of Android's backups. Uninstalling the app deletes them. The next section says which of them are sent over the internet. The app does not ask for access to your location.
 
 ## What is sent over the internet
 
