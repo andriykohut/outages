@@ -12,6 +12,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.junit.Test
+import party.orlyk.outages.core.api.ApiJson
+import party.orlyk.outages.core.api.HistoryDay
+import party.orlyk.outages.core.api.HistoryResponse
 import party.orlyk.outages.core.source.Capability
 import party.orlyk.outages.core.source.SourceInfo
 import party.orlyk.outages.testing.HOME_TODAY
@@ -76,6 +79,28 @@ class ServerApiTest {
             val request = requests.single()
             assertEquals("/v1/sources", request.url.encodedPath)
             assertEquals(userAgent, request.headers[HttpHeaders.UserAgent])
+        }
+
+    @Test
+    fun decodesHistory() =
+        runTest {
+            val history =
+                HistoryResponse(
+                    sourceId = "loe",
+                    group = "3.1",
+                    today = LocalDate(2026, 12, 16),
+                    days = listOf(HistoryDay(LocalDate(2026, 12, 16), HOME_TODAY)),
+                    versions = listOf(version(LocalDate(2026, 12, 16), LocalDateTime(2026, 12, 16, 8, 0), "3.1" to HOME_TODAY)),
+                )
+            val requests = mutableListOf<HttpRequestData>()
+            val api =
+                api { request ->
+                    requests += request
+                    respond(ApiJson.json.encodeToString(history), HttpStatusCode.OK, jsonHeaders)
+                }
+
+            assertEquals(history, api.history("loe", "3.1"))
+            assertEquals("/v1/sources/loe/groups/3.1/history", requests.single().url.encodedPath)
         }
 
     @Test

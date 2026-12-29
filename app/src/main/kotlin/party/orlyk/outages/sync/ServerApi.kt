@@ -15,6 +15,7 @@ import kotlinx.io.readByteArray
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import party.orlyk.outages.core.api.ApiJson
+import party.orlyk.outages.core.api.HistoryResponse
 import party.orlyk.outages.core.api.ScheduleResponse
 import party.orlyk.outages.core.source.SourceInfo
 import kotlin.coroutines.cancellation.CancellationException
@@ -42,6 +43,16 @@ class ServerApi(
      */
     suspend fun schedule(sourceId: String): ScheduleResponse =
         get("$baseUrl/v1/sources/$sourceId/schedule", ScheduleResponse.serializer(), "a schedule")
+
+    /**
+     * Fetches the history of [group], one of the groups of [sourceId]. The body is treated as that of [schedule] is.
+     *
+     * @throws ServerException as [schedule] does, for a body that is not a [HistoryResponse].
+     */
+    suspend fun history(
+        sourceId: String,
+        group: String,
+    ): HistoryResponse = get("$baseUrl/v1/sources/$sourceId/groups/$group/history", HistoryResponse.serializer(), "a history")
 
     /**
      * Fetches the sources the server covers. The body is treated as that of [schedule] is.

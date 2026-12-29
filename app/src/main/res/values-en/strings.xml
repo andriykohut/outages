@@ -180,4 +180,53 @@
     <string name="widget_chosen">chosen</string>
     <string name="widget_preview_place">Home · 3.1</string>
     <string name="widget_preview_until">until 16:30</string>
+    <string name="history_open">History and statistics</string>
+    <string name="history_title">History</string>
+    <string name="history_tab_changes">Changes</string>
+    <string name="history_tab_stats">Statistics</string>
+    <string name="history_today">Today, %1$s</string>
+    <plurals name="history_updates">
+        <item quantity="one">%1$d update today, at %2$s</item>
+        <item quantity="other">%1$d updates today, the latest at %2$s</item>
+    </plurals>
+    <string name="history_no_updates">No updates today</string>
+    <string name="history_latest">latest</string>
+    <string name="history_yesterday">yesterday</string>
+    <string name="history_first">First schedule for %1$s:\n%2$s</string>
+    <string name="history_off">power off %1$s</string>
+    <string name="history_back">The schedule applies again: %1$s</string>
+    <string name="history_waiting">Emergency outages are over, no new schedule yet</string>
+    <string name="history_withdrawn">The schedule was withdrawn</string>
+    <string name="history_notice">Emergency outages, the schedule may not hold</string>
+    <string name="history_notice_end">Emergency outages are over</string>
+    <string name="history_was">was</string>
+    <string name="history_now">now</string>
+    <string name="history_changes_foot">%1$s: only the updates that changed something for group %2$s.</string>
+    <string name="history_hours">%1$s h</string>
+    <string name="history_week_note">without power by the schedule\nin the last 7 days</string>
+    <string name="history_since_note">without power by the schedule\nsince %1$s</string>
+    <string name="history_week_unknown">in the last 7 days, hours unknown</string>
+    <string name="history_since_unknown">since %1$s, hours unknown</string>
+    <plurals name="history_emergency_days">
+        <item quantity="one">%1$d day of emergency outages</item>
+        <item quantity="other">%1$d days of emergency outages</item>
+    </plurals>
+    <string name="history_emergency">emergency outages</string>
+    <plurals name="history_unread_days">
+        <item quantity="one">%1$d day without data</item>
+        <item quantity="other">%1$d days without data</item>
+    </plurals>
+    <string name="history_unread">no data</string>
+    <string name="history_days">By day</string>
+    <string name="history_weeks">By week</string>
+    <string name="history_months">By month</string>
+    <string name="history_today_row">today</string>
+    <string name="history_month_from">%1$s (from %2$d)</string>
+    <string name="history_month_to">%1$s (to %2$d)</string>
+    <string name="history_stats_foot">%1$s, group %2$s. These are the schedule\'s hours, not real outages.</string>
+    <string name="history_stats_foot_late">%1$s, group %2$s. Announced outages only.</string>
+    <string name="history_no_data">No data yet</string>
+    <string name="history_loading">Loading…</string>
+    <string name="history_failed">Could not get the history</string>
+    <string name="history_retry">Try again</string>
 </resources>
