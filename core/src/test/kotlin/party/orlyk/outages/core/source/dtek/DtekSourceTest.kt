@@ -86,10 +86,14 @@ class DtekSourceTest {
         readAt: Instant = this.readAt,
         today: String = TODAY_KEY,
     ): String {
-        val text = banner?.let { "\"${it.replace("\n", "\\n").replace("\t", "\\t")}\"" }
         val fact = """{"update": "26.12.2026 09:38", "today": $today, "data": $data}"""
-        return """{"readAt": "$readAt", "fact": $fact, "attention": {"text": $text}}"""
+        return """{"readAt": "$readAt", "fact": $fact, "attention": {"text": ${quoted(banner)}}}"""
     }
+
+    private fun fileWithoutSchedule(banner: String?): String =
+        """{"readAt": "$readAt", "fact": null, "attention": {"text": ${quoted(banner)}}}"""
+
+    private fun quoted(banner: String?): String? = banner?.let { "\"${it.replace("\n", "\\n").replace("\t", "\\t")}\"" }
 
     private fun DtekSource.fetch(text: String): CurrentResult {
         body = text
@@ -235,6 +239,22 @@ class DtekSourceTest {
 
         assertEquals(listOf(TODAY, TOMORROW), current.versions.map { it.date })
         assertEquals(listOf(SIX_QUEUES.toSet(), emptySet()), current.versions.map { it.emergency })
+    }
+
+    /** The other days are left out, so that hours which are already known for tomorrow stay. */
+    @Test
+    fun aPageWithoutAScheduleIsAnEmergencyTodayIfItsBannerSaysSo() {
+        val current = source().fetch(fileWithoutSchedule("$EVERYWHERE\u00a0\n\u00a0"))
+
+        assertEquals(emptyList(), current.parseFailures.map { it.message })
+        assertEquals(
+            listOf(
+                ScheduleVersion("dtek-oem", TODAY, LocalDateTime(2026, 12, 26, 10, 0, 10), emptyMap(), emergency = SIX_QUEUES.toSet()),
+            ),
+            current.versions,
+        )
+        for (banner in listOf(null, USUAL, SOMEWHERE)) assertRejected("no schedule", fileWithoutSchedule(banner))
+        assertRejected("fact", fileWithoutSchedule(EVERYWHERE).replace(""""fact": null, """, ""))
     }
 
     @Test

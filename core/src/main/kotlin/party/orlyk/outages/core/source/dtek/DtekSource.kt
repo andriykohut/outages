@@ -39,9 +39,10 @@ class DtekNetwork(
  * 20 minutes by [clock], or whose page is not of the day on which it was read, is a [SourceFetchException], because its
  * hours can be out of date.
  *
- * The page keeps its hours during emergency shutdowns, and only the banner above them tells of these. Shutdowns in the
- * whole network put every group in [emergency][party.orlyk.outages.core.model.ScheduleVersion.emergency], on today and
- * on every published day. Those in some places, or in words that are not known, are today's
+ * During emergency shutdowns the page can keep its hours, and then only the banner above them tells of these, or have no
+ * schedule at all. Shutdowns in the whole network put every group in
+ * [emergency][party.orlyk.outages.core.model.ScheduleVersion.emergency], on today and on every published day. Those in some
+ * places, or in words that are not known, are today's
  * [emergencyNoticeAt][party.orlyk.outages.core.model.ScheduleVersion.emergencyNoticeAt], if today has hours. The page
  * does not say when they began, so the notice has the time of the day's first reading since which every file had it. It is
  * kept in memory: after a restart it is the time of the next file.

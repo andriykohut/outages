@@ -45,7 +45,8 @@ internal class DtekFile(
  * - `readAt`: the time at which the page was read, such as `2026-12-26T08:00:10Z`.
  * - `fact`: the object `DisconSchedule.fact` of the page. Its `today` and the keys of its `data` are days, as the Unix time
  *   of their midnight in Kyiv, and `update` is when ДТЕК last changed the hours, in Kyiv's time. A day has an entry for
- *   each group, such as `GPV1.1`, with the hours `1` to `24`. Without any published day `data` is an empty list.
+ *   each group, such as `GPV1.1`, with the hours `1` to `24`. Without any published day `data` is an empty list. It is null
+ *   for a page without a schedule, as ДТЕК can show it during emergency shutdowns in the whole network.
  * - `attention`: an object with the `text` of the page's banner, or null for none.
  *
  * Any other form rejects the whole file.
@@ -91,9 +92,10 @@ internal object DtekFileParser {
     /**
      * Parses [document] into the schedules of [info]'s groups: a version for each published day, and one without any group
      * for today or tomorrow if it is not published. During emergency shutdowns in the whole network today and the published
-     * days have every group under emergency.
+     * days have every group under emergency. If the page has no schedule, there is only the version for today.
      *
-     * @throws ScheduleParseException if the file deviates from the format or a day's groups are not exactly those of [info].
+     * @throws ScheduleParseException if the file deviates from the format, a day's groups are not exactly those of [info], or
+     * the page has no schedule while its banner does not tell of emergency shutdowns in the whole network.
      */
     fun parse(
         info: SourceInfo,
@@ -106,11 +108,17 @@ internal object DtekFileParser {
                 fail("unexpected file: ${e.message}")
             }
         val readAt = Instant.parseOrNull(file.readAt) ?: fail("readAt is not a time: \"${file.readAt}\"")
+        val banner = file.attention.text.orEmpty()
+        val everywhere = banner.split(sentenceEnd).any { oneLine(it).equals(EVERYWHERE, ignoreCase = true) }
+        if (file.fact == null) {
+            if (!everywhere) fail("no schedule, and the banner is \"${oneLine(banner).take(100)}\"")
+            val at = readAt.toLocalDateTime(Kyiv.zone)
+            val version = ScheduleVersion(info.id, at.date, at, emptyMap(), emergency = info.groups.toSet())
+            return DtekFile(readAt, at.date, listOf(version), notice = false)
+        }
         val today = midnight(file.fact.today.toString())
         val publishedAt = dottedDateTime(file.fact.update)
         val days = days(file.fact.data).mapValues { (date, day) -> rows(info, date, day) }
-        val banner = file.attention.text.orEmpty()
-        val everywhere = banner.split(sentenceEnd).any { oneLine(it).equals(EVERYWHERE, ignoreCase = true) }
         val notice = !everywhere && emergency.containsMatchIn(over.replace(oneLine(banner), ""))
         val versions =
             (days.keys + today + today.plus(1, DateTimeUnit.DAY)).sorted().map { date ->
@@ -194,7 +202,7 @@ internal object DtekFileParser {
     @Serializable
     private class File(
         val readAt: String,
-        val fact: Fact,
+        val fact: Fact?,
         val attention: Attention,
     )
 
