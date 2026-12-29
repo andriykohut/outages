@@ -237,7 +237,8 @@ private fun StatLine(row: StatRow) {
     val type = OutagesTheme.type
     val figures = type.body.copy(fontSize = 12.5.sp).tabular()
     Row(Modifier.padding(horizontal = TextInset), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.width(textWidth(118.dp)).heightIn(min = 25.dp), contentAlignment = Alignment.CenterStart) {
+        // As wide as the name of a month can be, such as «листопад (до 29-го)».
+        Box(Modifier.width(textWidth(125.dp)).heightIn(min = 25.dp), contentAlignment = Alignment.CenterStart) {
             BasicText(
                 row.label,
                 style = if (row.isToday) figures.copy(fontWeight = FontWeight.SemiBold) else figures,

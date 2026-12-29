@@ -179,6 +179,22 @@ class HistoryViewFactoryTest {
     }
 
     @Test
+    fun aWeekThatEndedYesterdayIsNotCalledTheLastSevenDays() {
+        val week = HistoryResponse("loe", "3.1", today, (10..16).map { HistoryDay(december(it), morning) }, versions = emptyList())
+
+        assertEquals("без світла за графіком\nза останні 7 днів", view(week, today = today).stats?.note)
+        assertEquals("без світла за графіком\nз 10 грудня", view(week, today = december(17)).stats?.note)
+    }
+
+    @Test
+    fun hoursThatRoundToZeroHaveNoBar() {
+        val rows =
+            stats(today, listOf(HistoryDay(december(15), listOf(TimeRange(960, 962))), HistoryDay(today, morning))).sections.first().rows
+
+        assertEquals(listOf("0 год" to 0f, "3,5 год" to 1f), rows.map { it.value to it.share })
+    }
+
+    @Test
     fun kyivsStatistics() {
         val stats = stats(december(29), kyivsDays)
 

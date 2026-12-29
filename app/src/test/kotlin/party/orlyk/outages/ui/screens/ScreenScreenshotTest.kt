@@ -28,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import party.orlyk.outages.R
 import party.orlyk.outages.core.api.HistoryDay
 import party.orlyk.outages.core.api.HistoryResponse
 import party.orlyk.outages.core.model.ScheduleVersion
@@ -318,17 +319,25 @@ class ScreenScreenshotTest {
     @Test
     @Config(qualifiers = "uk-w360dp-h960dp-xhdpi")
     fun history_stats_year() {
-        val today = LocalDate(2026, 12, 29)
+        val today = LocalDate(2026, 11, 29)
         val days =
-            daysUntil(today, from = LocalDate(2026, 1, 1))
-                .filter { it != LocalDate(2026, 12, 12) }
+            daysUntil(today, from = LocalDate(2025, 12, 1))
+                .filter { it != LocalDate(2026, 11, 12) }
                 .map { date ->
                     val minutes = listOf(245, 300, 15, 0, 0, 30, 60, 0, 0, 45, 150, 90)[date.month.ordinal]
-                    val emergency = date in LocalDate(2026, 12, 9)..LocalDate(2026, 12, 10)
+                    val emergency = date in LocalDate(2026, 11, 9)..LocalDate(2026, 11, 10)
                     HistoryDay(date, if (minutes == 0) emptyList() else listOf(TimeRange(0, minutes)), emergency)
                         .let { if (emergency) it.copy(ranges = null) else it }
                 }
         shootStats("history_stats_year", history(today, days), themes = listOf(false))
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h780dp-xhdpi")
+    fun history_stats_firstMonth() {
+        val today = LocalDate(2027, 1, 10)
+        val days = daysUntil(today, from = LocalDate(2026, 12, 24)).map { HistoryDay(it, HOME_TODAY) }
+        shootStats("history_stats_firstMonth", history(today, days), themes = listOf(false))
     }
 
     @Test
@@ -574,7 +583,7 @@ class ScreenScreenshotTest {
         placeLabel: String = "Дім · 3.1",
         fontScale: Float = 1f,
         themes: List<Boolean> = if (fontScale == 1f) listOf(false, true) else listOf(false),
-    ) = shoot(name, themes, before = { compose.onNodeWithText("Статистика").performClick() }) {
+    ) = shoot(name, themes, before = { compose.onNodeWithText(resources.getString(R.string.history_tab_stats)).performClick() }) {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { History(history, placeLabel) }
     }
 

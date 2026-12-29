@@ -230,14 +230,14 @@ class HistoryViewFactory(
     ): StatsView {
         val week = stats.week
         val hoursKnown = week.minutesOff != null
-        val isWholeWeek = stats.days.size == DaysInWeek
+        val isLastWeek = isCurrent && stats.days.size == DaysInWeek
         val since = week.start.text("d MMMM")
         val counts = week.unknownDays()
         return StatsView(
             headline = week.minutesOff?.let(::hoursText) ?: counts.first(),
             note =
                 when {
-                    isWholeWeek -> resources.getString(if (hoursKnown) R.string.history_week_note else R.string.history_week_unknown)
+                    isLastWeek -> resources.getString(if (hoursKnown) R.string.history_week_note else R.string.history_week_unknown)
                     else -> resources.getString(if (hoursKnown) R.string.history_since_note else R.string.history_since_unknown, since)
                 },
             extra = plus(if (hoursKnown) counts else counts.drop(1)),
@@ -274,7 +274,13 @@ class HistoryViewFactory(
     ): StatSection? {
         if (totals.isEmpty()) return null
         val longest = totals.maxOf { minutesOff(it) ?: 0 }
-        val rows = totals.map { row(it, if (longest == 0) 0f else (minutesOff(it) ?: 0) / longest.toFloat()) }
+        val zero = hoursText(0)
+        val rows =
+            totals.map { total ->
+                val minutes = minutesOff(total) ?: 0
+                // A minute or two is written as zero hours, and a bar beside that would contradict it.
+                row(total, if (hoursText(minutes) == zero) 0f else minutes / longest.toFloat())
+            }
         val name = resources.getString(label)
         val spoken = rows.joinToString("; ") { "${it.label} — ${listOfNotNull(it.value, it.note).joinToString(" ")}" }
         return StatSection(name, rows, "$name: $spoken")
