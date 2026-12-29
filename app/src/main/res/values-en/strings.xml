@@ -208,13 +208,13 @@
     <string name="history_week_unknown">in the last 7 days, hours unknown</string>
     <string name="history_since_unknown">since %1$s, hours unknown</string>
     <plurals name="history_emergency_days">
-        <item quantity="one">%1$d day of emergency outages</item>
-        <item quantity="other">%1$d days of emergency outages</item>
+        <item quantity="one">%1$d\u00A0day of emergency outages</item>
+        <item quantity="other">%1$d\u00A0days of emergency outages</item>
     </plurals>
     <string name="history_emergency">emergency outages</string>
     <plurals name="history_unread_days">
-        <item quantity="one">%1$d day without data</item>
-        <item quantity="other">%1$d days without data</item>
+        <item quantity="one">%1$d\u00A0day without data</item>
+        <item quantity="other">%1$d\u00A0days without data</item>
     </plurals>
     <string name="history_unread">no data</string>
     <string name="history_days">By day</string>

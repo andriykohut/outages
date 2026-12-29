@@ -323,7 +323,7 @@ class ScreenScreenshotTest {
             daysUntil(today, from = LocalDate(2026, 1, 1))
                 .filter { it != LocalDate(2026, 12, 12) }
                 .map { date ->
-                    val minutes = listOf(480, 300, 15, 0, 0, 30, 60, 0, 0, 45, 150, 90)[date.month.ordinal]
+                    val minutes = listOf(245, 300, 15, 0, 0, 30, 60, 0, 0, 45, 150, 90)[date.month.ordinal]
                     val emergency = date in LocalDate(2026, 12, 9)..LocalDate(2026, 12, 10)
                     HistoryDay(date, if (minutes == 0) emptyList() else listOf(TimeRange(0, minutes)), emergency)
                         .let { if (emergency) it.copy(ranges = null) else it }

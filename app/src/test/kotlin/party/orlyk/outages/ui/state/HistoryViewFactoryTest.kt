@@ -184,7 +184,7 @@ class HistoryViewFactoryTest {
 
         assertEquals("17,5 год", stats.headline)
         assertEquals("без світла за графіком\nз 24 грудня", stats.note)
-        assertEquals("+ 5 днів екстрених відключень", stats.extra)
+        assertEquals("+ 5\u00A0днів екстрених відключень", stats.extra)
         assertEquals("Львівобленерго, група 3.1. Це години за графіком, а не справжні відключення.", stats.foot)
         val section = stats.sections.single()
         assertEquals("По днях", section.label)
@@ -205,7 +205,7 @@ class HistoryViewFactoryTest {
     fun onlyEmergencyDays() {
         val stats = stats(december(29), (24..29).map { HistoryDay(december(it), ranges = null, emergency = true) })
 
-        assertEquals("6 днів екстрених відключень", stats.headline)
+        assertEquals("6\u00A0днів екстрених відключень", stats.headline)
         assertEquals("з 24 грудня, години невідомі", stats.note)
         assertNull(stats.extra)
         assertFalse("0 год" in stats.toString())
@@ -218,18 +218,18 @@ class HistoryViewFactoryTest {
         val stats = stats(december(29), days)
 
         assertEquals("0 год", stats.headline)
-        assertEquals("+ 1 день без даних", stats.extra)
+        assertEquals("+ 1\u00A0день без даних", stats.extra)
         assertEquals(StatRow("пт, 25.12", value = null, share = 0f, "немає даних"), stats.sections.single().rows[1])
 
         val withEmergency = days.map { if (it.date.day > 27) it.copy(emergency = true) else it }
-        assertEquals("+ 2 дні екстрених відключень, 1 день без даних", stats(december(29), withEmergency).extra)
+        assertEquals("+ 2\u00A0дні екстрених відключень, 1\u00A0день без даних", stats(december(29), withEmergency).extra)
     }
 
     @Test
     fun aWeekThatWasNotRead() {
         val stats = stats(december(29), listOf(HistoryDay(december(10), morning)))
 
-        assertEquals("7 днів без даних", stats.headline)
+        assertEquals("7\u00A0днів без даних", stats.headline)
         assertEquals("за останні 7 днів, години невідомі", stats.note)
         assertNull(stats.extra)
     }
@@ -254,7 +254,7 @@ class HistoryViewFactoryTest {
         val (_, weeks, months) = stats.sections
         assertEquals("По тижнях" to "По місяцях", weeks.label to months.label)
         assertEquals(listOf("25 лист.–1 груд.", "2–8 груд.", "9–15 груд.", "16–22 груд."), weeks.rows.map { it.label })
-        assertEquals(StatRow("2–8 груд.", "5 год", share = 5 / 7f, "+ 2 дні екстрених відключень"), weeks.rows[1])
+        assertEquals(StatRow("2–8 груд.", "5 год", share = 5 / 7f, "+ 2\u00A0дні екстрених відключень"), weeks.rows[1])
         assertEquals(listOf("листопад (з 20-го)", "грудень (до 22-го)"), months.rows.map { it.label })
         assertEquals(listOf("11 год", "20 год"), months.rows.map { it.value })
     }

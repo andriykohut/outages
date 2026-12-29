@@ -254,9 +254,11 @@ private fun StatLine(row: StatRow) {
                     StatBar(row.share, Modifier.weight(1f))
                     BasicText(
                         row.value,
-                        Modifier.width(textWidth(58.dp)),
+                        // As wide as the hours of a month can be, such as «126,3 год».
+                        Modifier.width(textWidth(66.dp)),
                         style = figures.copy(fontWeight = FontWeight.Medium, textAlign = TextAlign.End),
                         color = { colors.ink },
+                        maxLines = 1,
                     )
                 }
             }

@@ -213,17 +213,17 @@
     <string name="history_week_unknown">за останні 7 днів, години невідомі</string>
     <string name="history_since_unknown">з %1$s, години невідомі</string>
     <plurals name="history_emergency_days">
-        <item quantity="one">%1$d день екстрених відключень</item>
-        <item quantity="few">%1$d дні екстрених відключень</item>
-        <item quantity="many">%1$d днів екстрених відключень</item>
-        <item quantity="other">%1$d днів екстрених відключень</item>
+        <item quantity="one">%1$d\u00A0день екстрених відключень</item>
+        <item quantity="few">%1$d\u00A0дні екстрених відключень</item>
+        <item quantity="many">%1$d\u00A0днів екстрених відключень</item>
+        <item quantity="other">%1$d\u00A0днів екстрених відключень</item>
     </plurals>
     <string name="history_emergency">екстрені відключення</string>
     <plurals name="history_unread_days">
-        <item quantity="one">%1$d день без даних</item>
-        <item quantity="few">%1$d дні без даних</item>
-        <item quantity="many">%1$d днів без даних</item>
-        <item quantity="other">%1$d днів без даних</item>
+        <item quantity="one">%1$d\u00A0день без даних</item>
+        <item quantity="few">%1$d\u00A0дні без даних</item>
+        <item quantity="many">%1$d\u00A0днів без даних</item>
+        <item quantity="other">%1$d\u00A0днів без даних</item>
     </plurals>
     <string name="history_unread">немає даних</string>
     <string name="history_days">По днях</string>
