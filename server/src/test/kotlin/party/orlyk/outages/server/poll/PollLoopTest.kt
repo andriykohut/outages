@@ -110,6 +110,20 @@ class PollLoopTest {
         }
 
     @Test
+    fun aMaxBackoffOfThePollIntervalKeepsThePaceAfterFailures() =
+        runTest {
+            val pollTimes = scriptPolls(*Array(3) { fetchFailure })
+            backgroundScope.launch {
+                val clock = virtualClock(start)
+                PollLoop(Poller(source, store, push, clock), null, store, clock, 5.minutes, maxBackoff = 5.minutes).run()
+            }
+
+            runFor(1200.seconds)
+
+            assertEquals(listOf(0L, 300, 600, 900, 1200), pollTimes)
+        }
+
+    @Test
     fun rateLimitingBacksOffLikeAnyFetchFailure() =
         runTest {
             val pollTimes = scriptPolls({ throw SourceRateLimitedException("429") }, success)

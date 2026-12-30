@@ -23,7 +23,7 @@ import kotlin.time.Duration.Companion.seconds
  * prune of versions dated more than [RETENTION_DAYS] days before today.
  *
  * After each consecutive [SourceFetchException] (a rate-limited answer included), whether from a poll, the
- * archive backfill or an archive sync, the wait before the next poll doubles, up to 15 minutes, and returns
+ * archive backfill or an archive sync, the wait before the next poll doubles, up to [maxBackoff], and returns
  * to [pollInterval] after a successful poll. An archive sync that falls due when a poll has just failed that
  * way waits for the next poll that does not, so the source is never asked again right after a failed request.
  * A [ScheduleParseException] means the source changed its format, which waiting longer does not fix:
@@ -38,6 +38,7 @@ class PollLoop(
     private val clock: Clock,
     private val pollInterval: Duration = 120.seconds,
     private val archiveInterval: Duration = 6.hours,
+    private val maxBackoff: Duration = MAX_BACKOFF,
 ) {
     private val log = LoggerFactory.getLogger(PollLoop::class.java)
 
@@ -55,7 +56,7 @@ class PollLoop(
             what: String,
             failure: SourceFetchException,
         ): Duration {
-            backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF)
+            backoff = (backoff * 2).coerceAtMost(maxBackoff)
             log.warn("{}: {} failed: {}; next poll in {}", poller.sourceId, what, failure.message, backoff)
             return backoff
         }
@@ -126,7 +127,7 @@ class PollLoop(
         return null
     }
 
-    private companion object {
+    companion object {
         val MAX_BACKOFF = 15.minutes
     }
 }

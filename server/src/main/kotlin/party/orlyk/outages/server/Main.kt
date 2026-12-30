@@ -139,12 +139,16 @@ fun main() {
         source: ScheduleSource,
         archive: ArchiveSource?,
         interval: Duration,
-    ) = PollLoop(Poller(source, store, push, clock), archive, store, clock, interval)
+        maxBackoff: Duration = PollLoop.MAX_BACKOFF,
+    ) = PollLoop(Poller(source, store, push, clock), archive, store, clock, interval, maxBackoff = maxBackoff)
 
     val loops =
         listOf(pollLoop(loe, loe, config.pollInterval)) +
             yasno.map { pollLoop(it, null, YASNO_POLL_INTERVAL) } +
-            (oblenergos + dtek + zhytomyr).map { pollLoop(it, null, OBLENERGO_POLL_INTERVAL) }
+            oblenergos.map { pollLoop(it, null, OBLENERGO_POLL_INTERVAL) } +
+            // The program that writes these files backs off from the operators' sites. Doing it here too would only show
+            // the hours later.
+            (dtek + zhytomyr).map { pollLoop(it, null, OBLENERGO_POLL_INTERVAL, maxBackoff = OBLENERGO_POLL_INTERVAL) }
     // The store is blocking JDBC, so the loops run on the IO dispatcher.
     val polling = SupervisorJob()
     val pollScope = CoroutineScope(polling + Dispatchers.IO)
