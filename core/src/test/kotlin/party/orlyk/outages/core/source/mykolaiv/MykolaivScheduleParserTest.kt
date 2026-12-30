@@ -189,6 +189,19 @@ class MykolaivScheduleParserTest {
         assertEquals("01:30–08:30, 15:30–19:00", hours(*cells("...pSSSSSSS#####poooo..oooooooopSSSSSp..........")))
     }
 
+    /** The operator saves the added outages after the switching, so an end without switching is not a day that was read too early. */
+    @Test
+    fun anAddedOutageCanEndWithoutSwitching() {
+        val outages =
+            mapOf(
+                // Group 6.2 on 30 December 2026.
+                "oooo....oooooooo....pSSSS##p....pSSSSSSS....p##p" to "10:00–14:00, 16:00–20:00, 22:00–24:00",
+                "....SSS#p......p##S....SS......................." to "02:00–04:30, 07:30–09:30, 11:30–12:30",
+                "...............................................S" to "23:30–24:00",
+            )
+        for ((row, hours) in outages) assertEquals(hours, hours(*cells(row)), row)
+    }
+
     @Test
     fun ofSeveralStatesTheOneThatTheOperatorsSiteShowsCounts() {
         // Between two half-hours in which an outage is possible.
@@ -245,7 +258,8 @@ class MykolaivScheduleParserTest {
             "..............p####................oooooooo.....",
             "...............####p...............oooooooo.....",
             "#...............................................",
-            "...............................................S",
+            // An added outage next to it is saved, but not the switching on the other side.
+            "...........SSSS####................oooooooo.....",
         )) {
             assertDayRejected(day(*cells(row)), "2026-12-25, group 1.1: an outage without switching next to it")
         }

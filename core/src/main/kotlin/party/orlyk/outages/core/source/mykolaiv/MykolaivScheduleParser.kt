@@ -48,8 +48,8 @@ internal object MykolaivScheduleParser {
      * switching around them. Hours in which an outage is only possible are apart, in [ScheduleVersion.possible].
      *
      * A day is a parse failure of its own, beside the versions of the others, if it does not begin at midnight in Kyiv,
-     * has no cells, has a cell with an unknown queue, half-hour or state, or has an outage without the switching around
-     * it. Of a date that is listed twice the cells are joined, as on the operator's site.
+     * has no cells, has a cell with an unknown queue, half-hour or state, or has an outage of the forecast without the
+     * switching around it. Of a date that is listed twice the cells are joined, as on the operator's site.
      *
      * @throws ScheduleParseException if [queues] are not exactly the groups of [info] or [slots] are not the 48
      * half-hours of a day.
@@ -145,16 +145,17 @@ internal object MykolaivScheduleParser {
      * reason; later grids mark them as [HalfHour.POSSIBLE_OUTAGE], but can leave a half-hour of the switching. So one
      * alone at any other time than midnight is a possible outage too.
      *
-     * The operator saves a day cell by cell, first the outages and then the switching around them. A row that has
-     * an outage without the switching was read too early and would give wrong hours.
+     * The operator saves a day cell by cell: first the outages of the forecast, then the switching around them, then the
+     * added outages. A row in which an outage of the forecast ends without switching was read too early and would give
+     * wrong hours. An added outage can end without it.
      */
     private fun hours(
         row: List<HalfHour?>,
         where: String,
     ): Hours {
         val off = row.map { it == HalfHour.OFF || it == HalfHour.SURE_OFF }
-        val besideOutages = runs(off).flatMap { listOf(it.first - 1, it.last + 1) }.filter { it in row.indices }
-        if (besideOutages.any { row[it] == null || row[it] == HalfHour.ENABLE }) {
+        val on = row.map { it == null || it == HalfHour.ENABLE }
+        if (row.indices.any { row[it] == HalfHour.OFF && (on.getOrElse(it - 1) { false } || on.getOrElse(it + 1) { false }) }) {
             throw ScheduleParseException("$where: an outage without switching next to it")
         }
         val switching =
