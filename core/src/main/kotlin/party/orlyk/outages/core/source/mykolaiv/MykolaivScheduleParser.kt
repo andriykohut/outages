@@ -142,10 +142,11 @@ internal object MykolaivScheduleParser {
      * after. The operator's announcements say that the same colour also marks hours in which the power can go off if the
      * limits are raised, so a longer run, or what is left of it next to an outage, is a possible outage. In the grids until
      * 17 December 2026 the hours of an outage that was called off have this colour too, and are possible ones for the same
-     * reason; later grids mark them as [HalfHour.POSSIBLE_OUTAGE].
+     * reason; later grids mark them as [HalfHour.POSSIBLE_OUTAGE], but can leave a half-hour of the switching. So one
+     * alone at any other time than midnight is a possible outage too.
      *
-     * The operator saves a day cell by cell, first the outages and then the switching around them. A row that has the one
-     * without the other was read too early and would give wrong hours.
+     * The operator saves a day cell by cell, first the outages and then the switching around them. A row that has
+     * an outage without the switching was read too early and would give wrong hours.
      */
     private fun hours(
         row: List<HalfHour?>,
@@ -163,10 +164,10 @@ internal object MykolaivScheduleParser {
                         run.first.takeIf { off.getOrElse(it - 1) { false } },
                         run.last.takeIf { off.getOrElse(it + 1) { false } },
                     )
+                val alone = run.count() == 1 && run.first in 1..<SLOTS - 1
                 when {
                     nextToOutage.isNotEmpty() -> nextToOutage
-                    run.count() > LONGEST_SWITCHING_ONLY -> emptyList()
-                    run.count() == 1 && run.first in 1..<SLOTS - 1 -> throw ScheduleParseException("$where: switching without an outage")
+                    run.count() > LONGEST_SWITCHING_ONLY || alone -> emptyList()
                     else -> run
                 }
             }
