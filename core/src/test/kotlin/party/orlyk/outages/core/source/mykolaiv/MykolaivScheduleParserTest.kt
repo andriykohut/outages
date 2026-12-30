@@ -166,6 +166,20 @@ class MykolaivScheduleParserTest {
     }
 
     @Test
+    fun oneHalfHourOfSwitchingAloneIsAPossibleOutage() {
+        val possibleHours =
+            mapOf(
+                // Like group 2.2 on 29 December 2026, when its outage from 22:00 was called off. Which half-hour stayed is not known.
+                "oooo....oooooooo....oooooooo....oooooooo....pooo" to "00:00–02:00, 04:00–08:00, 10:00–14:00, 16:00–20:00, 22:00–24:00",
+                "..............p................................." to "07:00–07:30",
+            )
+        for ((row, possible) in possibleHours) {
+            assertEquals("без відключень", hours(*cells(row)), row)
+            assertEquals(possible, possible(row), row)
+        }
+    }
+
+    @Test
     fun aDayWithoutPossibleOutagesSaysSo() {
         assertEquals(SIX_QUEUES.associateWith { emptyList() }, version(*cells("..p##p..........................................")).possible)
     }
@@ -235,7 +249,6 @@ class MykolaivScheduleParserTest {
         )) {
             assertDayRejected(day(*cells(row)), "2026-12-25, group 1.1: an outage without switching next to it")
         }
-        assertDayRejected(day(*cells("..............p.................................")), "group 1.1: switching without an outage")
     }
 
     @Test
