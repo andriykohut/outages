@@ -15,8 +15,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import party.orlyk.outages.core.model.TimeRange
+import party.orlyk.outages.data.PlaceRepository
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
@@ -168,6 +170,26 @@ class MigrationTest {
                         possible = null,
                     )
                 assertEquals(listOf(expected), db.groupDayDao().from(LocalDate(2026, 12, 16)))
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test
+    fun version6PlacesKeepTheirOrderAndANewOneGoesLast() =
+        runTest {
+            createVersion(6) {
+                it.execSQL(
+                    "INSERT INTO places (id, name, sourceId, groupId, changeAlerts, headsUpMinutes, createdAt) " +
+                        "VALUES (3, 'Дача', 'loe', '1.1', 1, 30, 2), (7, 'Дім', 'loe', '3.1', 1, 30, 1)",
+                )
+            }
+
+            val db = Room.databaseBuilder<OutagesDatabase>(context, file.path).build()
+            try {
+                PlaceRepository(db, Clock.System).add("Робота", "loe", "2.1", changeAlerts = true, headsUpMinutes = 30)
+
+                assertEquals(listOf("Дім", "Дача", "Робота"), db.placeDao().all().map { it.name })
             } finally {
                 db.close()
             }

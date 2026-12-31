@@ -131,6 +131,25 @@ class MainViewModelTest {
         }
 
     @Test
+    fun cardsFollowTheOrderThatIsSaved() =
+        runTest {
+            db.placeDao().insert(place(1, "Дім", "3.1"))
+            db.placeDao().insert(place(2, "Робота", "2.1"))
+            val viewModel = viewModel(clockAt("2026-12-16T12:05:00Z"))
+            backgroundScope.launch { viewModel.state.collect {} }
+            runCurrent()
+
+            viewModel.reorder(listOf(2, 1))
+            runCurrent()
+
+            assertEquals(
+                listOf("Робота", "Дім"),
+                viewModel.state.value.places
+                    .map { it.name },
+            )
+        }
+
+    @Test
     fun textsFollowAChangeOfTheLanguage() =
         runTest {
             val clock = clockAt("2026-12-16T12:05:00Z")

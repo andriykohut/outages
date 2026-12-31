@@ -11,6 +11,8 @@ import kotlin.time.Instant
  * [changeAlerts] turns the alert on a schedule change on or off, [headsUpMinutes] is how long before an outage starts
  * the heads-up alert fires, [powerBackAlerts] turns the alert at the scheduled end of an outage on or off, and [countdown]
  * turns the pinned countdown to an outage and to its end on or off. [id] is 0 until the place is inserted.
+ *
+ * Places are listed by [position], and those with the same one by [createdAt]. Positions can have gaps.
  */
 @Entity(tableName = "places")
 data class Place(
@@ -23,4 +25,5 @@ data class Place(
     val createdAt: Instant,
     @ColumnInfo(defaultValue = "0") val powerBackAlerts: Boolean = false,
     @ColumnInfo(defaultValue = "0") val countdown: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val position: Int = 0,
 )
