@@ -105,6 +105,8 @@
 
     <string name="settings_title">Settings</string>
     <string name="add_place">Add place</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
     <string name="today_off_label">No power today</string>
     <string name="off_label">No power</string>
     <string name="first_run_scale">Your schedule will appear here</string>

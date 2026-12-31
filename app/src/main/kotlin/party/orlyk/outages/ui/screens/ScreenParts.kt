@@ -1,6 +1,7 @@
 package party.orlyk.outages.ui.screens
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,15 +89,16 @@ private const val CautionAir = 2.6f / 24
  * column leaves free, which is how a screen pins its last items to the bottom.
  *
  * [bar] stays at the top. Content scrolls beneath it, and from the first scrolled pixels an engraved groove marks
- * the edge it passes under: the bottom of the bar, or the top of the screen when there is no bar.
+ * the edge it passes under: the bottom of the bar, or the top of the screen when there is no bar. [scroll] is how far
+ * the content is scrolled.
  */
 @Composable
 internal fun ScreenFrame(
     bar: (@Composable () -> Unit)? = null,
+    scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = OutagesTheme.colors
-    val scroll = rememberScrollState()
     Box(Modifier.fillMaxSize().background(colors.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Column(
             Modifier

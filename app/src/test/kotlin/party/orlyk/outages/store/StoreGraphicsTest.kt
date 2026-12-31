@@ -178,6 +178,7 @@ class StoreGraphicsTest {
                 nowLabel = checkNotNull(today.nowLabel),
             ),
             onPlace = {},
+            onReorder = {},
             onAddPlace = {},
             onSettings = {},
         )

@@ -46,6 +46,9 @@ object OutagesIcons {
     /** Points right on an 8 × 14 dp grid: the row opens another screen. */
     val Chevron = stroked("M1 1l6 6-6 6", strokeWidth = 2f, width = 8f, height = 14f)
 
+    /** Two columns of dots on an 8 × 20 dp grid: what holds them can be dragged. */
+    val Grip = stroked("M1.5 4v.01M6.5 4v.01M1.5 10v.01M6.5 10v.01M1.5 16v.01M6.5 16v.01", strokeWidth = 2.6f, width = 8f, height = 20f)
+
     /** Solid, on a 14 × 20 dp grid: power, in widgets and notifications. */
     val Bolt =
         ImageVector

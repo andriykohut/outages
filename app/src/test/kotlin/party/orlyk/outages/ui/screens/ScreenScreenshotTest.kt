@@ -6,15 +6,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.datetime.DateTimeUnit
@@ -244,6 +249,18 @@ class ScreenScreenshotTest {
         }
 
     @Test
+    fun main_dragged() =
+        shoot(
+            "main_dragged",
+            before = {
+                compose.onNode(hasText("Робота") and hasClickAction()).performTouchInput {
+                    down(Offset(width - 22.dp.toPx(), 46.dp.toPx()))
+                    moveBy(Offset(0f, -60.dp.toPx()))
+                }
+            },
+        ) { Main(mainState(home(), work())) }
+
+    @Test
     fun main_firstRun() = shoot("main_firstRun") { Main(mainState()) }
 
     @Test
@@ -439,7 +456,7 @@ class ScreenScreenshotTest {
         val at = Instant.parse("2026-12-25T08:15:00Z")
         val days =
             PlaceDays(
-                place(1, if (group == "1.1") "Дім" else "Робота", group, MykolaivSource.INFO.id),
+                if (group == "1.1") place(1, "Дім", group, MykolaivSource.INFO.id) else place(2, "Робота", group, MykolaivSource.INFO.id),
                 today = day.first,
                 tomorrow = listOf(TimeRange(480, 600), TimeRange(960, 1080)).takeIf { tomorrow },
                 todayNoticeAt = noticeAt,
@@ -464,7 +481,7 @@ class ScreenScreenshotTest {
         val table = listOf(TimeRange(180, 360), TimeRange(720, 900), TimeRange(1260, 1440))
         val days =
             PlaceDays(
-                place(1, if (announced.isEmpty()) "Дім" else "Робота", group, "kherson"),
+                if (announced.isEmpty()) place(1, "Дім", group, "kherson") else place(2, "Робота", group, "kherson"),
                 today = announced,
                 tomorrow = emptyList(),
                 todayPossible = table - announced.toSet(),
@@ -599,7 +616,7 @@ class ScreenScreenshotTest {
     )
 
     @Composable
-    private fun Main(state: MainUiState) = MainScreen(state, onPlace = {}, onAddPlace = {}, onSettings = {})
+    private fun Main(state: MainUiState) = MainScreen(state, onPlace = {}, onReorder = {}, onAddPlace = {}, onSettings = {})
 
     @Composable
     private fun Editor(state: PlaceFlowState) =
