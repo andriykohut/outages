@@ -12,6 +12,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import party.orlyk.outages.core.model.Kyiv
 import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.source.Capability
@@ -79,15 +80,23 @@ class ZakarpattiaSource(
         return CurrentResult(newest, failures)
     }
 
+    /**
+     * The links of the published pictures. The API sends the list of options alone or in a collection, whichever is in its
+     * cache, and an empty one to a request that its bot check turns away.
+     */
     private suspend fun links(): List<String> {
         val url = "$baseUrl/api/options?" + OPTIONS.joinToString("&") { "option_key%5B%5D=$it" }
         val body = http.getBounded(PROVIDER, url, userAgent, MAX_BYTES)
-        val list =
+        val answer =
             try {
-                Json.decodeFromString(JsonArray.serializer(), body)
+                Json.parseToJsonElement(body)
             } catch (e: SerializationException) {
-                throw SourceFetchException("$PROVIDER answered with a body that is not a JSON array for $url", e)
+                throw SourceFetchException("$PROVIDER answered with a body that is not JSON for $url", e)
             }
+        val list =
+            answer as? JsonArray ?: (answer as? JsonObject)?.get("hydra:member") as? JsonArray
+                ?: throw SourceFetchException("$PROVIDER answered without a list of options for $url")
+        if (list.isEmpty()) throw SourceFetchException("$PROVIDER answered with an empty list of options for $url")
         val options =
             try {
                 json.decodeFromJsonElement(ListSerializer(Option.serializer()), list)

@@ -104,6 +104,16 @@ class ZakarpattiaSourceTest {
     }
 
     @Test
+    fun readsTheListInACollection() {
+        options = """{"@type":"hydra:Collection","hydra:member":${options(SAMPLE, "")},"hydra:totalItems":2}"""
+
+        val current = fetch()
+
+        assertEquals(emptyList(), current.parseFailures)
+        assertEquals(LocalDate(2026, 1, 24), current.versions.single().date)
+    }
+
+    @Test
     fun nothingIsPublished() {
         options = options("", "")
 
@@ -187,7 +197,6 @@ class ZakarpattiaSourceTest {
     @Test
     fun rejectsOptionsThatAreNotInTheKnownForm() {
         for (answer in listOf(
-            "[]",
             """[{"id":7}]""",
             """[{"optionKey":"pw_gpv_image_today","value":""}]""",
             options("https://example.com/6973c5e8ea070_GPV.png", ""),
@@ -207,8 +216,15 @@ class ZakarpattiaSourceTest {
     fun aFailedRequestFailsTheFetch() {
         options = null
         assertFailsWith<SourceFetchException> { fetch() }
-        options = "<html>Just a moment...</html>"
-        assertFailsWith<SourceFetchException> { fetch() }
+        for (answer in listOf(
+            "<html>Just a moment...</html>",
+            "{}",
+            "[]",
+            """{"@type":"hydra:Collection","hydra:member":[],"hydra:totalItems":0}""",
+        )) {
+            options = answer
+            assertFailsWith<SourceFetchException>(answer) { fetch() }
+        }
         options = options(SAMPLE, "")
         picture = { null }
         assertFailsWith<SourceFetchException> { fetch() }
