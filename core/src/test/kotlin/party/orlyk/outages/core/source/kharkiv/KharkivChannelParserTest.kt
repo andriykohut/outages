@@ -126,6 +126,8 @@ class KharkivChannelParserTest {
                 "Увага! 24 грудня графіки погодинних відключень (ГПВ) не застосовуватимуться.",
                 "24 грудня графіки погодинних відключень не будуть діяти.",
                 "Скасовано графіки погодинних відключень на 24 грудня!",
+                "Аварійні відключення скасовано, графіки погодинних відключень сьогодні не діють.",
+                "Аварійні відключення та графіки погодинних відключень скасовано.",
             )
         for (message in messages) {
             val result = parse(page(evening to schedule(), "2026-12-24T06:00:00+00:00" to message))
@@ -149,6 +151,19 @@ class KharkivChannelParserTest {
 
         assertNull(version.emergencyNoticeAt)
         assertEquals(LocalDateTime(2026, 12, 23, 21, 31, 8), version.publishedAt)
+    }
+
+    @Test
+    fun aSentenceThatCallsOffOnlyTheEmergencyIsNotAboutTheSchedule() {
+        for (message in listOf(
+            "⚠️Аварійні відключення скасовані: будуть діяти графіки погодинних відключень (ГПВ).",
+            "Аварійні обмеження скасовано, повертаємося до графіків погодинних відключень.",
+            "Графіки погодинних відключень (ГПВ) діють, аварійні відключення скасовано.",
+        )) {
+            val version = todayWith("2026-12-24T06:00:00+00:00" to message)
+
+            assertEquals(listOf(TimeRange(780, 990)), version.groups["1.1"], message)
+        }
     }
 
     @Test

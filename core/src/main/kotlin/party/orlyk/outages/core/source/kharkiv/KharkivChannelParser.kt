@@ -66,6 +66,13 @@ internal object KharkivChannelParser {
             RegexOption.IGNORE_CASE,
         )
 
+    /**
+     * What a sentence says of emergency shutdowns that are called off, which says nothing of the schedules. It has no word
+     * about schedules in it, so "аварійні відключення та графіки погодинних відключень скасовано" is not one.
+     */
+    private val EMERGENCY_CALLED_OFF =
+        Regex("""аварійні (?:відключення|обмеження)(?:(?!графік|погодинн|ГПВ)[^.!?])*?скасован[оі]""", RegexOption.IGNORE_CASE)
+
     /** The start of a sentence, with the symbols before its first word. */
     private const val SENTENCE_START = """(?:^|[.!?])[^\p{L}\d.!?]*"""
 
@@ -143,10 +150,12 @@ internal object KharkivChannelParser {
     private fun schedules(messages: List<ChannelMessage>): List<Schedule> =
         messages.mapNotNull { message ->
             val days = message.lines.flatMap { FIRST.findAll(it) + UPDATE.findAll(it) }
-            if (days.isEmpty() && message.lines.none { GROUP_START in it || SPAN in it || CALLED_OFF in it }) return@mapNotNull null
+            if (days.isEmpty() && message.lines.none { GROUP_START in it || SPAN in it || callsOffSchedules(it) }) return@mapNotNull null
             val publishedAt = message.publishedAt()
             Schedule(message.lines, publishedAt, days.singleOrNull()?.let { DAY.find(it.value) }?.dayNear(publishedAt.date))
         }
+
+    private fun callsOffSchedules(line: String): Boolean = CALLED_OFF in EMERGENCY_CALLED_OFF.replace(line, "")
 
     /**
      * The announcements in [messages]. One that has both a start and an end counts as a start: a notice too many costs
