@@ -50,7 +50,7 @@ data class MainUiState(
 @ViewModelKey
 @ContributesIntoMap(AppScope::class)
 class MainViewModel(
-    places: PlaceRepository,
+    private val places: PlaceRepository,
     store: ScheduleStore,
     private val cards: PlaceCardFactory,
     sources: SourceList,
@@ -60,7 +60,7 @@ class MainViewModel(
     private val resources: Resources,
 ) : ViewModel() {
     /**
-     * The places in creation order, rebuilt every minute and whenever a place, a schedule, a source's freshness, the
+     * The places in the user's order, rebuilt every minute and whenever a place, a schedule, a source's freshness, the
      * [SourceList], the choice to show possible outages or the app's language changes. When Kyiv's date changes it
      * moves to the new day by itself: yesterday's tomorrow becomes today, and the day after is unknown until it is
      * published.
@@ -87,6 +87,11 @@ class MainViewModel(
     /** Shows the hours in which an outage is only possible on every place whose source marks them, or hides them. */
     fun setShowPossible(on: Boolean) {
         viewModelScope.launch { settings.update { it.copy(showPossible = on) } }
+    }
+
+    /** Saves the order of [ids], which names every place, as the order of the places. */
+    fun reorder(ids: List<Long>) {
+        viewModelScope.launch { places.reorder(ids) }
     }
 
     private fun uiState(

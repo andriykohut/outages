@@ -174,6 +174,21 @@ class PlaceRepositoryTest {
         }
 
     @Test
+    fun reorderedPlacesKeepTheirOrderAndANewOneGoesLast() =
+        runTest {
+            val first = repository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30)
+            val second = repository.add("Робота", "loe", "2.1", changeAlerts = true, headsUpMinutes = 30)
+            val third = repository.add("Дача", "loe", "1.1", changeAlerts = true, headsUpMinutes = 30)
+
+            repository.reorder(listOf(third, first, second))
+            repository.update(repository.place(third)!!.copy(name = "Батьки"))
+            val fourth = repository.add("Гараж", "loe", "4.1", changeAlerts = true, headsUpMinutes = 30)
+
+            assertEquals(listOf(third, first, second, fourth), repository.places().map { it.id })
+            assertEquals(listOf(third, first, second, fourth), repository.observePlaces().first().map { it.id })
+        }
+
+    @Test
     fun updateReplacesThePlace() =
         runTest {
             val id = repository.add("Дім", "loe", "3.1", changeAlerts = true, headsUpMinutes = 30)

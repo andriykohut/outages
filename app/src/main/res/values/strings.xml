@@ -105,6 +105,8 @@
 
     <string name="settings_title">Налаштування</string>
     <string name="add_place">Додати місце</string>
+    <string name="move_up">Перемістити вище</string>
+    <string name="move_down">Перемістити нижче</string>
     <string name="today_off_label">Сьогодні без світла</string>
     <string name="off_label">Без світла</string>
     <string name="first_run_scale">Тут з’явиться ваш графік</string>

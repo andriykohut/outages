@@ -1,5 +1,6 @@
 package party.orlyk.outages.data
 
+import androidx.room3.withWriteTransaction
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
@@ -46,16 +47,16 @@ data class PlaceDays(
 @Inject
 @SingleIn(AppScope::class)
 class PlaceRepository(
-    db: OutagesDatabase,
+    private val db: OutagesDatabase,
     private val clock: Clock,
 ) {
     private val placeDao = db.placeDao()
     private val dayDao = db.groupDayDao()
 
-    /** Emits the places in creation order, again after every change. */
+    /** Emits the places in the user's order, again after every change. */
     fun observePlaces(): Flow<List<Place>> = placeDao.observeAll()
 
-    /** The places in creation order, oldest first. */
+    /** The places in the user's order, which is the order they were added in until [reorder] changes it. */
     suspend fun places(): List<Place> = placeDao.all()
 
     /** The place with [id], or null if there is none. */
@@ -72,7 +73,7 @@ class PlaceRepository(
     suspend fun placeDays(today: LocalDate): List<PlaceDays> =
         placeDays(placeDao.all(), dayDao.from(today.minus(1, DateTimeUnit.DAY)), today)
 
-    /** Saves a new place created now and returns its id. */
+    /** Saves a new place created now, after all others, and returns its id. */
     suspend fun add(
         name: String,
         sourceId: String,
@@ -92,11 +93,18 @@ class PlaceRepository(
                 createdAt = clock.now(),
                 powerBackAlerts = powerBackAlerts,
                 countdown = countdown,
+                position = placeDao.nextPosition(),
             ),
         )
 
     /** Replaces the stored place that has [place]'s id. */
     suspend fun update(place: Place) = placeDao.update(place)
+
+    /** Puts the places in the order of [ids], which names all of them. */
+    suspend fun reorder(ids: List<Long>) =
+        db.withWriteTransaction {
+            ids.forEachIndexed { position, id -> placeDao.setPosition(id, position) }
+        }
 
     /** Deletes the place with [id]; nothing happens if there is none. */
     suspend fun delete(id: Long) = placeDao.delete(id)

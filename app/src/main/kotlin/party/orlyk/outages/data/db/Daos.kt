@@ -11,10 +11,10 @@ import kotlinx.datetime.LocalDate
 
 @Dao
 interface PlaceDao {
-    @Query("SELECT * FROM places ORDER BY createdAt, id")
+    @Query("SELECT * FROM places ORDER BY position, createdAt, id")
     fun observeAll(): Flow<List<Place>>
 
-    @Query("SELECT * FROM places ORDER BY createdAt, id")
+    @Query("SELECT * FROM places ORDER BY position, createdAt, id")
     suspend fun all(): List<Place>
 
     @Query("SELECT * FROM places WHERE id = :id")
@@ -26,6 +26,16 @@ interface PlaceDao {
 
     @Update
     suspend fun update(place: Place)
+
+    /** A position after those of all places. */
+    @Query("SELECT COALESCE(MAX(position), 0) + 1 FROM places")
+    suspend fun nextPosition(): Int
+
+    @Query("UPDATE places SET position = :position WHERE id = :id")
+    suspend fun setPosition(
+        id: Long,
+        position: Int,
+    )
 
     @Query("DELETE FROM places WHERE id = :id")
     suspend fun delete(id: Long)

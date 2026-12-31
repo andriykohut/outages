@@ -331,7 +331,7 @@ class PlaceFlowViewModelTest {
 
             val id = viewModel.save()
 
-            assertEquals(listOf(place(id, "Дім", "3.1", createdAt = clock.now())), places.places())
+            assertEquals(listOf(place(id, "Дім", "3.1", createdAt = clock.now()).copy(position = 1)), places.places())
             assertEquals(1, received.size)
         }
 

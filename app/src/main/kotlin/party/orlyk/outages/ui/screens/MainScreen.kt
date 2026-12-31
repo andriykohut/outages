@@ -1,6 +1,8 @@
 package party.orlyk.outages.ui.screens
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -8,13 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -28,9 +35,11 @@ import party.orlyk.outages.ui.components.GroupPill
 import party.orlyk.outages.ui.components.KeyButton
 import party.orlyk.outages.ui.components.PlaceCardSurface
 import party.orlyk.outages.ui.components.PrimaryKey
+import party.orlyk.outages.ui.components.ReorderableColumn
 import party.orlyk.outages.ui.components.RoundIconButton
 import party.orlyk.outages.ui.state.MainUiState
 import party.orlyk.outages.ui.state.PlaceCard
+import party.orlyk.outages.ui.theme.Glyph
 import party.orlyk.outages.ui.theme.OutagesIcons
 import party.orlyk.outages.ui.theme.OutagesTheme
 import party.orlyk.outages.ui.theme.Relief
@@ -44,22 +53,25 @@ private val SocketShape = RoundedCornerShape(28.dp)
 
 /**
  * The main screen: the date, how fresh each source is, and a card per place, the first one large. Under the cards
- * stands tomorrow, and a key that adds a place. With no places it invites the user to add the first one. Until
+ * stands tomorrow, and a key that adds a place. The dots on a card drag it to another place among the cards: [onReorder]
+ * gets the ids of the places in their new order. With no places it invites the user to add the first one. Until
  * [MainUiState.loaded] it shows only the date, so that the invitation does not flash before the places appear.
  */
 @Composable
 fun MainScreen(
     state: MainUiState,
     onPlace: (Long) -> Unit,
+    onReorder: (List<Long>) -> Unit,
     onAddPlace: () -> Unit,
     onSettings: () -> Unit,
 ) {
-    ScreenFrame {
+    val scroll = rememberScrollState()
+    ScreenFrame(scroll = scroll) {
         Header(state, onSettings)
         when {
             !state.loaded -> Unit
             state.places.isEmpty() -> FirstRun(state, onAddPlace)
-            else -> Places(state.places, onPlace, onAddPlace)
+            else -> Places(state.places, scroll, onPlace, onReorder, onAddPlace)
         }
     }
 }
@@ -88,12 +100,30 @@ private fun Header(
 @Composable
 private fun Places(
     places: List<PlaceCard>,
+    scroll: ScrollState,
     onPlace: (Long) -> Unit,
+    onReorder: (List<Long>) -> Unit,
     onAddPlace: () -> Unit,
 ) {
-    places.forEachIndexed { index, card ->
-        PlaceCardSurface(onClick = { onPlace(card.placeId) }, Modifier.padding(top = 16.dp).fillMaxWidth()) {
-            if (index == 0) LargeCard(card) else CompactCard(card)
+    val ids = places.map { it.placeId }
+    val moveUp = stringResource(R.string.move_up)
+    val moveDown = stringResource(R.string.move_down)
+    ReorderableColumn(ids, onReorder, scroll) { id, index, handle ->
+        val card = places.first { it.placeId == id }
+
+        fun move(
+            label: String,
+            to: Int,
+        ) = CustomAccessibilityAction(label) {
+            onReorder((ids - id).toMutableList().apply { add(to, id) })
+            true
+        }
+        val moves = listOfNotNull(move(moveUp, index - 1).takeIf { index > 0 }, move(moveDown, index + 1).takeIf { index < ids.lastIndex })
+        PlaceCardSurface(
+            onClick = { onPlace(id) },
+            Modifier.padding(top = 16.dp).fillMaxWidth().semantics { customActions = moves },
+        ) {
+            if (index == 0) LargeCard(card, handle) else CompactCard(card, handle)
         }
     }
     // One line speaks for all places only when it is true of each of them.
@@ -108,8 +138,14 @@ private fun Places(
 }
 
 @Composable
-private fun LargeCard(card: PlaceCard) {
-    NameAndGroup(card)
+private fun LargeCard(
+    card: PlaceCard,
+    handle: Modifier?,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        NameAndGroup(card, Modifier.weight(1f))
+        handle?.let { Grip(it) }
+    }
     Column(Modifier.padding(top = 10.dp)) { StatusBlock(card) }
     TodayBlock(card.today)
     card.today.possibleText?.let { PossibleLine(it) }
@@ -117,23 +153,29 @@ private fun LargeCard(card: PlaceCard) {
 }
 
 @Composable
-private fun CompactCard(card: PlaceCard) {
+private fun CompactCard(
+    card: PlaceCard,
+    handle: Modifier?,
+) {
     val ink = OutagesTheme.colors.ink
-    FlowRow(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        NameAndGroup(card, Modifier.padding(end = 8.dp))
-        BasicText(
-            card.lines.compact,
-            style =
-                OutagesTheme.type.body
-                    .copy(fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    .tabular(),
-            color = { ink },
-        )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            NameAndGroup(card, Modifier.padding(end = 8.dp))
+            BasicText(
+                card.lines.compact,
+                style =
+                    OutagesTheme.type.body
+                        .copy(fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        .tabular(),
+                color = { ink },
+            )
+        }
+        handle?.let { Grip(it) }
     }
     val ranges = card.today.ranges
     if (ranges == null) {
@@ -144,6 +186,22 @@ private fun CompactCard(card: PlaceCard) {
         card.today.possibleText?.let { PossibleLine(it, compact = true) }
     }
     card.noticeTime?.let { CompactNotice(it) }
+}
+
+/** The dots that drag a card. [handle] reaches past them on all sides, so that a finger finds them. */
+@Composable
+private fun Grip(handle: Modifier) {
+    Box(
+        Modifier
+            // Any wider, and «Світла немає до 15:00» goes to a second line beside «Робота» on a phone 360 dp wide.
+            .padding(start = 7.dp)
+            .size(8.dp, 20.dp)
+            .requiredSize(48.dp)
+            .then(handle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Glyph(OutagesIcons.Grip, OutagesTheme.colors.ink2)
+    }
 }
 
 @Composable

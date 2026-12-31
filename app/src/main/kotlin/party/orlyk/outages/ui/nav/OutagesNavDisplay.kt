@@ -110,6 +110,7 @@ fun OutagesNavDisplay(backStack: NavBackStack<NavKey>) {
                     MainScreen(
                         mainState,
                         onPlace = { open(Key.Place(it)) },
+                        onReorder = main::reorder,
                         onAddPlace = {
                             flow.startNew()
                             open(Key.Region)
