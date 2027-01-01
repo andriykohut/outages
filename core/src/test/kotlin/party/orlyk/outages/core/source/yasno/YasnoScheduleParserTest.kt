@@ -221,12 +221,7 @@ class YasnoScheduleParserTest {
         assertRejected(today11(slots = slots(Triple(0, 600, "Definite"), Triple(630, 1440, "NotPlanned"))), "do not cover")
 
     @Test
-    fun rejectsOverlappingSlots() =
-        assertRejected(today11(slots = slots(Triple(0, 600, "Definite"), Triple(570, 1440, "NotPlanned"))), "do not cover")
-
-    @Test
-    fun rejectsRepeatedSlot() =
-        assertRejected(today11(slots = slots(Triple(0, 1440, "Definite"), Triple(0, 1440, "Definite"))), "do not cover")
+    fun rejectsSlotPastTheEndOfTheDay() = assertRejected(today11(slots = slots(Triple(0, 1470, "Definite"))), "do not cover")
 
     @Test
     fun rejectsReversedSlot() =
@@ -238,10 +233,32 @@ class YasnoScheduleParserTest {
     @Test
     fun rejectsNoOutagesWithADefiniteSlot() = assertRejected(today11("NoOutages", slots(Triple(0, 1440, "Definite"))), "Definite")
 
+    /** The slots of ЦЕК's group 3.2 for 2 January 2027; the operator's channel gave 00:00-03:00 and 20:30-22:00. */
     @Test
-    fun keepsTouchingSlotsAsSent() {
-        val version = parse(today11(slots = slots(Triple(0, 600, "Definite"), Triple(600, 1440, "Definite")))).first()
+    fun outageHoldsWhereASlotWithoutOneOverlapsIt() {
+        val sent =
+            slots(
+                Triple(0, 1230, "NotPlanned"),
+                Triple(0, 180, "Definite"),
+                Triple(180, 1230, "NotPlanned"),
+                Triple(1230, 1320, "Definite"),
+                Triple(1320, 1440, "NotPlanned"),
+            )
 
-        assertEquals(listOf(TimeRange(0, 600), TimeRange(600, 1440)), version.groups["1.1"])
+        assertEquals(listOf(TimeRange(0, 180), TimeRange(1230, 1320)), parse(today11(slots = sent)).first().groups["1.1"])
+    }
+
+    @Test
+    fun outagesInAnyOrderAreSortedAndMerged() {
+        val sent =
+            slots(
+                Triple(900, 1000, "Definite"),
+                Triple(0, 1440, "NotPlanned"),
+                Triple(60, 120, "Definite"),
+                Triple(120, 180, "Definite"),
+                Triple(950, 1100, "Definite"),
+            )
+
+        assertEquals(listOf(TimeRange(60, 180), TimeRange(900, 1100)), parse(today11(slots = sent)).first().groups["1.1"])
     }
 }

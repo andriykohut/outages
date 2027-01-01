@@ -15,6 +15,7 @@ import party.orlyk.outages.core.model.ScheduleVersion
 import party.orlyk.outages.core.model.TimeRange
 import party.orlyk.outages.core.source.ScheduleParseException
 import party.orlyk.outages.core.source.SourceInfo
+import party.orlyk.outages.core.source.merged
 import kotlin.time.Instant
 
 /**
@@ -26,7 +27,7 @@ import kotlin.time.Instant
  * The status says what a day means for a group:
  *
  * - `ScheduleApplies`: the slots, each `Definite` (an outage) or `NotPlanned`, cover 0 to 1440
- *   in order without gaps or overlaps.
+ *   without gaps, in any order. Where they overlap, a `Definite` one holds.
  * - `NoOutages`: no outages; every slot is `NotPlanned`.
  * - `WaitingForSchedule`: not published yet; the slots are ignored.
  * - `EmergencyShutdowns`: emergency shutdowns replace the schedule; the slots are ignored.
@@ -47,7 +48,7 @@ object YasnoScheduleParser {
      * A group without outages maps to an empty list, a group under emergency shutdowns is in
      * [ScheduleVersion.emergency], and a group that waits for a schedule is in neither, so a day
      * that no group has a schedule for yet is a version without any group. Outage slots that
-     * touch are kept as sent, not merged. [ScheduleVersion.publishedAt] is the latest `updatedOn`
+     * overlap or touch become one range. [ScheduleVersion.publishedAt] is the latest `updatedOn`
      * of any group, the same for both days; it can be older than the day it schedules.
      *
      * @throws ScheduleParseException if the document deviates from the format or its groups are
@@ -133,16 +134,16 @@ object YasnoScheduleParser {
         slots: List<Slot>,
     ): List<TimeRange> {
         fun failCoverage(): Nothing =
-            fail("group $group: slots do not cover 0 to $MINUTES_PER_DAY in order: ${slots.joinToString { "${it.start}-${it.end}" }}")
+            fail("group $group: slots do not cover 0 to $MINUTES_PER_DAY: ${slots.joinToString { "${it.start}-${it.end}" }}")
 
-        var covered = 0
+        fun ranges(slots: List<Slot>) = slots.map { TimeRange(it.start, it.end) }.merged()
+
         for (slot in slots) {
             if (slot.type != OUTAGE && slot.type != NO_OUTAGE) fail("group $group: unknown slot type \"${slot.type}\"")
-            if (slot.start != covered || slot.end <= slot.start) failCoverage()
-            covered = slot.end
+            if (slot.start !in 0..<slot.end || slot.end > MINUTES_PER_DAY) failCoverage()
         }
-        if (covered != MINUTES_PER_DAY) failCoverage()
-        return slots.filter { it.type == OUTAGE }.map { TimeRange(it.start, it.end) }
+        if (ranges(slots) != listOf(TimeRange(0, MINUTES_PER_DAY))) failCoverage()
+        return ranges(slots.filter { it.type == OUTAGE })
     }
 
     private fun fail(reason: String): Nothing = throw ScheduleParseException(reason)
