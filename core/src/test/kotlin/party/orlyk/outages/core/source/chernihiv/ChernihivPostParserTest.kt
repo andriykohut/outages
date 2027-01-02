@@ -269,7 +269,20 @@ class ChernihivPostParserTest {
         assertNull(far.schedule)
         assertEquals("the message of 2026-12-15T10:00: the day of the schedule is not near", far.unread.single().message)
         val other = assertNotNull(parse("${ORDER}16 грудня графіки відключень не застосовуватимуться."))
-        assertEquals("the message of 2026-12-15T10:00: about a schedule, but in no known form", other.unread.single().message)
+        assertEquals(
+            "the message of 2026-12-15T10:00: about a schedule, but in no known form: " +
+                "\"За вказівкою НЕК &quot;Укренерго&quot;, 16 грудня графіки відключень не застосовуватимуться.\"",
+            other.unread.single().message,
+        )
+    }
+
+    @Test
+    fun aReportOfAnUnknownFormQuotesOnlyTheStartOfTheMessage() {
+        val text = changed("на 15-16 грудня", "З 12:00 починається відключення для черги 1/1.")
+        val message = assertNotNull(parse(text)?.unread?.single()?.message)
+        val quote = message.substringAfter("in no known form: \"").removeSuffix("\"")
+        assertTrue("на 15-16 грудня ☝️. 🕗 З 12:00 починається відключення для черги 1/1." in quote, "message was: $message")
+        assertEquals(200, quote.length)
     }
 
     @Test

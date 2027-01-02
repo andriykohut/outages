@@ -108,6 +108,7 @@ internal object ChernihivPostParser {
 
     /** How many minutes after its start an outage can be announced. The most seen was 29. */
     private const val MAX_DELAY = 60
+    private const val LONGEST_QUOTE = 200
 
     /**
      * Returns what [message] says about schedules, or null if it is about something else. If its headline or a line about all
@@ -133,7 +134,9 @@ internal object ChernihivPostParser {
         val headline = lines.firstOrNull { ANNOUNCED.matches(it) || CHANGED.matches(it) }
         if (headline == null) {
             val isRead = announcement != null && lines.none { ABOUT_HOURS in it }
-            return if (isRead) post() else post(unread = listOf("about a schedule, but in no known form"))
+            if (isRead) return post()
+            val start = lines.joinToString(" ").take(LONGEST_QUOTE)
+            return post(unread = listOf("about a schedule, but in no known form: \"$start\""))
         }
         val changed = CHANGED.matchEntire(headline)?.groups
         val dates = dates(headline, at)
